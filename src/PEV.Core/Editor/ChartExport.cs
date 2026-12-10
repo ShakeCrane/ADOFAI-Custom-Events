@@ -34,8 +34,8 @@ namespace PEV.Editor
                     foreach (var entry in state.Entries)
                     {
                         if (string.IsNullOrEmpty(entry.File)) continue;
-                        string path = Path.Combine(directory, entry.File);
-                        if (known.Add(path)) __result.Add(path);
+                        string path = ChartPackages.ResolveChartAsset(entry.File, directory);
+                        if (path != null && known.Add(path)) __result.Add(path);
                     }
                     foreach (var data in ChartDependencies.UsedEvents(root))
                     {
@@ -47,6 +47,9 @@ namespace PEV.Editor
                             string.Equals(Path.GetFileName(manifest.SourcePath), package, StringComparison.OrdinalIgnoreCase));
                         var matches = candidates.Take(2).ToList();
                         if (matches.Count != 1) continue;
+                        // Legacy and subsidiary charts may have carriers but no pevEvents filename yet.
+                        string source = matches[0].SourcePath;
+                        if (known.Add(source)) __result.Add(source);
                         foreach (var param in matches[0].Params)
                         {
                             if (param.Type != "File") continue;

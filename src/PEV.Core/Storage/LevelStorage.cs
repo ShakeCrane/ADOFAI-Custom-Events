@@ -206,7 +206,7 @@ namespace PEV.Storage
                 };
                 foreach (var kv in data.Effective)
                 {
-                    if (!data.IsDeclared(kv.Key)) continue;
+                    if (!data.IsDeclared(kv.Key) || kv.Value == null) continue;
                     try
                     {
                         // The editor's containers expect the concrete type its Encode
@@ -496,6 +496,12 @@ namespace PEV.Storage
                     summary.Problems.Add($"decoration {Describe(ev)}: package '{data.Id}' is not installed");
                     continue;
                 }
+                if (!manifest.DecorationBacked)
+                {
+                    summary.DefinitionMismatch++;
+                    summary.Problems.Add($"decoration {Describe(ev)}: '{data.Id}' requires an event row");
+                    continue;
+                }
 
                 int majorLocal = Major(manifest.Version);
                 int majorStored = Major(data.Version);
@@ -533,7 +539,7 @@ namespace PEV.Storage
 
             foreach (var kv in data.Effective)
             {
-                if (!data.IsDeclared(kv.Key)) continue;
+                if (!data.IsDeclared(kv.Key) || kv.Value == null) continue;
                 PropertyInfo pi = null;
                 try { ev.info?.propertiesInfo.TryGetValue(kv.Key, out pi); } catch { }
 

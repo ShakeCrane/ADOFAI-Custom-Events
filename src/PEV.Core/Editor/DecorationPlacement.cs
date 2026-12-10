@@ -172,6 +172,7 @@ namespace PEV.Editor
             // explicitly keeps placement and reload producing identical rows.
             foreach (var kv in data.Effective)
             {
+                if (kv.Value == null) continue;
                 try
                 {
                     PropertyInfo pi = null;

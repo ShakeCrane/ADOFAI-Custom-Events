@@ -112,12 +112,13 @@ namespace PEV.Storage
                 foreach (var raw in sequence)
                 {
                     string text = ReadString(raw, "comment");
-                    if (EventInstanceData.LooksLikeOurs(text))
+                    if (ReadString(raw, "eventType") == "EditorComment" && EventInstanceData.LooksLikeOurs(text))
                     {
                         var parsed = EventInstanceData.Parse(text, out _);
                         if (parsed != null) yield return parsed;
                     }
-                    if (DecorationCarrier.TryUnpack(ReadString(raw, "maskingTarget"), out var decoration))
+                    if (DecorationCarrier.IsOurs(ReadString(raw, "decorationImage")) &&
+                        DecorationCarrier.TryUnpack(ReadString(raw, "maskingTarget"), out var decoration))
                         yield return decoration;
                 }
             }

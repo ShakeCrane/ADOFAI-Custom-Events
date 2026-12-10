@@ -71,6 +71,11 @@ def validate(root, manifest, _included=False):
 
     if "prepareChart" in manifest and (manifest.get("apiVersion", 1) < 3 or type(manifest["prepareChart"]) is not bool):
         problems.append("prepareChart requires API 3 and a boolean")
+    if "decoration" in manifest and type(manifest["decoration"]) is not bool:
+        problems.append("decoration must be a boolean")
+    event_id = manifest.get("id")
+    if isinstance(event_id, str) and (event_id == "pev.missing" or len(event_id.encode("utf-16-le", "surrogatepass")) > 512):
+        problems.append("event id is reserved or exceeds 256 UTF-16 code units")
 
     if "includedEvents" in manifest:
         included = manifest["includedEvents"]
@@ -498,7 +503,8 @@ def validate(root, manifest, _included=False):
         if not isinstance(name, str) or not name.strip():
             problems.append(f"params[{i}] has no name")
             continue
-        if name in seen or name == "__pevUid":
+        if name in seen or name == "__pevUid" or (
+                manifest.get("decoration") and name in ("decorationImage", "maskingTarget", "components")):
             problems.append(f"duplicate or reserved parameter name '{name}'")
         seen.add(name)
         ptype = param.get("type", "")

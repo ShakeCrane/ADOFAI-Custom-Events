@@ -19,6 +19,16 @@ class PackageValidationTests(unittest.TestCase):
     def test_valid_package(self):
         self.assertEqual([], validate(self.root, self.manifest))
 
+    def test_chart_identity_and_carrier_fields(self):
+        for event_id in ("pev.missing", "x" * 257, "🐦" * 129):
+            self.assertTrue(validate(self.root, dict(self.manifest, id=event_id)))
+        self.assertEqual([], validate(self.root, dict(self.manifest, id="🐦" * 128)))
+        self.assertTrue(validate(self.root, dict(self.manifest, decoration="false")))
+        for name in ("decorationImage", "maskingTarget", "components"):
+            params = [{"name": name, "type": "String"}]
+            self.assertTrue(validate(self.root, dict(self.manifest, params=params, decoration=True)))
+            self.assertEqual([], validate(self.root, dict(self.manifest, params=params)))
+
     def test_compute_graph_declarations_are_package_local(self):
         (self.root / "graph.json").write_text("{}", encoding="utf-8")
         valid = dict(self.manifest, schemaVersion=4, computeGraphs={"coverage": "graph.json"})

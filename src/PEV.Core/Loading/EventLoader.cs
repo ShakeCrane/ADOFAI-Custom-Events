@@ -75,6 +75,16 @@ namespace PEV.Loading
         {
             try
             {
+                if (File.Exists(path))
+                {
+                    using (var archive = ZipFile.OpenRead(path))
+                    {
+                        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                        foreach (var entry in archive.Entries)
+                            if (entry.Name.Length != 0 && !names.Add(entry.FullName))
+                                throw new InvalidDataException("duplicate archive path: " + entry.FullName);
+                    }
+                }
                 byte[] main = ReadResource(path, ManifestName, MaxManifestBytes);
                 if (main == null)
                 {

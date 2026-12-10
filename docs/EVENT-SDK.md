@@ -89,13 +89,13 @@ python -m zipfile -l BeatFlash.event
 |---|---|
 | `schemaVersion` | 必填整数。支持 `1`–`5`。各字段标注的是最低 schema，更高 schema 继承其能力 |
 | `apiVersion` | 可选整数，默认为 `1`。API 2 起可读 `ctx.settings`，API 3 起可用 `ctx.game` |
-| `id` | 必填，大小写敏感。建议用 `作者.事件名` 形式，例如 `team-rhytropy.beat-flash`，并保持稳定 |
+| `id` | 必填，大小写敏感，最长 256 个 UTF-16 代码单元，保留 `pev.missing`。建议用 `作者.事件名` 形式，例如 `team-rhytropy.beat-flash`，并保持稳定 |
 | `version` | 必填，使用三段数字，例如 `1.2.0`。Core 读取旧实例时用主版本号判断是否过新，完整的兼容性由作者验收 |
 | `entry` | 必填，入口脚本在包根目录下的相对路径。例 `scripts/main.js` |
 | `icon` | 可选，图标在包内的相对路径。缺失或解码失败会使用内置图标 |
 | `name`、`description` | 字符串或语言对象，例如 `{ "en": "Beat Flash", "zh-CN": "节拍闪光" }`。常用语言键还有 `zh-TW`、`ja`、`ko` |
 | `category` | 默认为 `VisualFx`。打包器允许 `Gameplay`、`TrackFx`、`DecorationFx`、`VisualFx`、`FxModifiers`、`Conveniences`、`Jank`、`Favorites` |
-| `params` | 可选，参数对象数组。名称在一个 manifest 内唯一，`__pevUid` 由 Core 保留 |
+| `params` | 可选，参数对象数组。名称在一个 manifest 内唯一，`__pevUid` 由 Core 保留。装饰事件还保留 `decorationImage`、`maskingTarget` 和 `components` |
 
 包内路径统一用 `/`，以包根目录为基准，使用与文件一致的拼写，避开绝对路径、盘符和 `..`。源码目录只放要分发的文件。打包器会递归收集其中的文件，跳过以 `.event` 结尾的文件及输出文件自身。包里可以附素材和许可，但素材须有对应的宿主消费者才会在游戏里生效。`main.js` 作为一段脚本执行。有多份 JS 源码时，在打包前合并或构建成一个入口文件。
 

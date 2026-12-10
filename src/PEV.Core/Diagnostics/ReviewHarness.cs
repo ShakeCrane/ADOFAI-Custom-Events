@@ -2418,6 +2418,25 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
 
         private static void CheckPayloads()
         {
+            Check("MANIFEST-identity-and-carrier", () =>
+                EventManifest.Parse("{'id':'pev.missing'}", "", out _) == null &&
+                EventManifest.Parse("{'id':'test','apiVersion':'3'}", "", out _) == null &&
+                EventManifest.Parse("{'id':'test','entry':'../main.js'}", "", out _) == null &&
+                EventManifest.Parse("{'id':'test','decoration':true,'params':[{'name':'components','type':'String'}]}", "", out _) == null &&
+                EventManifest.Parse("{'id':'test','params':[{'name':'a','type':'String','fileType':'Video'}]}", "", out _) == null);
+            Check("RAW-forward-compatibility", () =>
+            {
+                const string text = "@PEV1 {'id':'x','extension':{'a':1},'p':{'date':'2026-01-02T00:00:00Z','nested':{'arr':[2,3]}}}";
+                var data = EventInstanceData.Parse(text, out _);
+                data.Materialize(null);
+                var payload = DecorationCarrier.Pack(data.Clone("copy"));
+                if (!DecorationCarrier.TryUnpack(payload, out var copy) || copy.Raw["date"].Type != JTokenType.String ||
+                    JObject.Parse(copy.ToPayload())["extension"].Value<int>("a") != 1 ||
+                    EventInstanceData.LooksLikeOurs("@PEV10 {}")) return false;
+                using (var host = ScriptHost.Create("function create(ctx,p){if(p.nested.arr[1]!==3)throw Error('shape');return {};}",
+                    "review/forward", out _))
+                    return host != null && host.Initialize(new EventContext(), data.Effective, out _);
+            });
             Check("PARSE-invalid-fields", () => EventInstanceData.Parse("@PEV1 {\"id\":{},\"p\":{}}", out _) == null);
             Check("PARSE-invalid-params", () => EventInstanceData.Parse("@PEV1 {\"id\":\"test\",\"p\":[]}", out _) == null);
             Check("RAW-unknown-shapes", () =>
@@ -3092,6 +3111,21 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
 
         private static void CheckStorage(scnEditor editor)
         {
+            Check("ENCODE-edited-without-default", () =>
+            {
+                var level = new LevelData();
+                var row = new LevelEvent(1, (LevelEventType)PEV.Util.StableId.FromEventId("pev.camera-warp"));
+                var data = new EventInstanceData { Id = "pev.camera-warp" };
+                data.Materialize(new[] { new ParamSpec { Name = "duration", Type = "Float" } });
+                LevelStorage.Attach(row, data);
+                level.levelEvents.Add(row);
+                row["duration"] = 1.25f;
+                var actions = new List<Dictionary<string, object>>();
+                LevelStorage.Bake(level, actions);
+                var saved = EventInstanceData.Parse((string)actions.Single()["comment"], out _);
+                return saved.Raw["duration"].Value<float>() == 1.25f &&
+                    (float)EventInstance.ReadLiveParams(row, data)["duration"] == 1.25f;
+            });
             Check("DELETE-undo-binding", () =>
             {
                 var type = (LevelEventType)PEV.Util.StableId.FromEventId("pev.camera-warp");
