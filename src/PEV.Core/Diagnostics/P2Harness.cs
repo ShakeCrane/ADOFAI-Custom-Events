@@ -184,6 +184,8 @@ namespace PEV.Diagnostics
                 var fresh = new LevelData();
                 fresh.Decode(roundTrip, out var status);
                 Row("REOPEN-status", status.ToString(), "vanilla decode result");
+                // Detached levels retain their carriers until explicitly restored.
+                if (status == LoadResult.Successful) LevelStorage.Restore(fresh);
 
                 var restored = fresh.levelEvents
                     .Where(e => e.eventType != LevelEventType.EditorComment)

@@ -152,10 +152,11 @@ namespace PEV.Editor
                 // makes dragging a slider or typing a number update the canvas immediately.
                 foreach (var kv in data.Effective)
                 {
+                    if (kv.Key.StartsWith("__", StringComparison.Ordinal)) continue;
                     object value = kv.Value;
                     try
                     {
-                        object liveValue = ev.Get<object>(kv.Key);
+                        object liveValue = data.IsDeclared(kv.Key) ? ev.Get<object>(kv.Key) : null;
                         if (liveValue != null) value = liveValue;
                     }
                     catch { }

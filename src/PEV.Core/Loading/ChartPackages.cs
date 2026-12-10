@@ -29,6 +29,10 @@ namespace PEV.Loading
         [ThreadStatic] private static LoadContext _current;
         [ThreadStatic] internal static bool Exporting;
 
+        internal static bool IsCurrent(LevelData level) =>
+            ReferenceEquals(_current?.Level, level) ||
+            (scnGame.instance != null && ReferenceEquals(scnGame.instance.levelData, level));
+
         /// <summary>
         /// Directory the chart was opened from, or null when it has no usable path.
         ///
@@ -94,9 +98,10 @@ namespace PEV.Loading
         }
         internal static void Prepare(LevelData level, Dictionary<string, object> root)
         {
-            if (Exporting || _current == null || !ReferenceEquals(_current.Level, level)) return;
+            if (Exporting) return;
             var state = ChartDependencies.Read(root);
             ChartDependencies.Set(level, state);
+            if (_current == null || !ReferenceEquals(_current.Level, level)) return;
             if (_current.Prepared) return;
             _current.Prepared = true;
             string directory = null;
@@ -139,14 +144,21 @@ namespace PEV.Loading
             if (_current == null || !ReferenceEquals(_current.Level, level)) return;
             foreach (string problem in _current.Problems) EditorReport.Add("ChartPackage", problem);
         }
+        internal static void Unload()
+        {
+            ScreenEffectPreview.Clear();
+            RuntimeHost.Shutdown();
+            EventScriptCache.Clear();
+            DecorationParams.ClearChart();
+            EventRegistry.ClearChart();
+        }
+
         private static void Replace(IEnumerable<EventManifest> manifests)
         {
             scnEditor editor = null;
             try { if (ADOBase.isLevelEditor) editor = ADOBase.editor; } catch { }
             if (editor != null) ChartEventPalette.Clear(editor);
-            RuntimeHost.Shutdown();
-            EventScriptCache.Clear();
-            DecorationParams.ClearChart(); EventRegistry.ClearChart();
+            Unload();
             EventRegistry.RegisterAll(manifests, message => Plugin.Log("registry: " + message));
             EventRegistry.PublishToGame(Plugin.Log);
             if (editor != null)

@@ -482,8 +482,9 @@ namespace PEV.Scripting
             if (PEV.Registry.EventRegistry.TryGetById(data.Id, out var manifest)) args["__manifest"] = manifest;
             foreach (var kv in data.Effective)
             {
+                if (kv.Key.StartsWith("__", StringComparison.Ordinal)) continue;
                 object value = kv.Value;
-                try { value = ev.Get<object>(kv.Key) ?? value; } catch { }
+                try { if (data.IsDeclared(kv.Key)) value = ev.Get<object>(kv.Key) ?? value; } catch { }
                 args[kv.Key] = value;
             }
             ApplyFieldBindings(manifest, args);

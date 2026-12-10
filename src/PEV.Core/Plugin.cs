@@ -14,9 +14,7 @@ using UnityModManagerNet;
 namespace PEV.Core
 {
     /// <summary>
-    /// P0 scope: prove the storage loop is lossless end to end.
-    ///   .event -> registry -> EditorComment -> reopen -> virtual events
-    /// No scripting yet; that is P1.
+    /// Registers the chart, editor and playback hooks for the current game session.
     /// </summary>
     public static class Plugin
     {
@@ -158,7 +156,7 @@ namespace PEV.Core
         }
         public static void Postfix(LevelData __instance, LoadResult status)
         {
-            if (ChartPackages.Exporting || status != LoadResult.Successful) return;
+            if (ChartPackages.Exporting || status != LoadResult.Successful || !ChartPackages.IsCurrent(__instance)) return;
             try
             {
                 LevelStorage.Clear();
@@ -192,6 +190,18 @@ namespace PEV.Core
         {
             ChartPackages.End(__state, __exception == null && __state != null && __state.Succeeded);
             return __exception;
+        }
+    }
+
+    [HarmonyPatch(typeof(scnGame), "OnDestroy")]
+    internal static class ChartUnloadPatch
+    {
+        private static void Prefix(scnGame __instance)
+        {
+            if (!ReferenceEquals(scnGame.instance, __instance)) return;
+            try { ChartPackages.Unload(); }
+            catch (Exception e) { Plugin.Log("chart cleanup failed: " + e); }
+            finally { LevelStorage.Clear(); }
         }
     }
 

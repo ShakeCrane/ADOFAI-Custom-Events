@@ -206,6 +206,7 @@ namespace PEV.Storage
                 };
                 foreach (var kv in data.Effective)
                 {
+                    if (!data.IsDeclared(kv.Key)) continue;
                     try
                     {
                         // The editor's containers expect the concrete type its Encode
@@ -392,7 +393,7 @@ namespace PEV.Storage
             // (undo/redo rebuilds the list), so querying it here is what keeps those
             // instances visible to the encoder.
             var virtuals = level.levelEvents
-                .Where(e => e.active && TryGetData(e, out _))
+                .Where(e => TryGetData(e, out _))
                 .ToList();
 
             if (virtuals.Count == 0) return summary;
@@ -413,24 +414,13 @@ namespace PEV.Storage
             {
                 if (!TryGetData(ev, out var data)) continue;
                 EventRegistry.TryGetInfo(ev.eventType, out var info);
-                foreach (var prop in data.Effective.Keys.ToList())
-                {
-                    try
-                    {
-                        object live = ev.Get<object>(prop);
-                        if (live == null) continue;
-                        PropertyInfo pi = null;
-                        info?.propertiesInfo.TryGetValue(prop, out pi);
-                        data.Raw[prop] = StorageValue.Canonical(pi, live);
-                        data.Effective[prop] = live;
-                    }
-                    catch { }
-                }
+                SyncParameters(ev, data, info);
                 replacements.Add(new Dictionary<string, object>
                 {
                     { "floor", ev.floor },
                     { "eventType", "EditorComment" },
                     { "comment", data.ToComment() },
+                    { "active", ev.active },
                     { "visible", ev.visible },
                     { "locked", ev.locked }
                 });
@@ -543,6 +533,7 @@ namespace PEV.Storage
 
             foreach (var kv in data.Effective)
             {
+                if (!data.IsDeclared(kv.Key)) continue;
                 PropertyInfo pi = null;
                 try { ev.info?.propertiesInfo.TryGetValue(kv.Key, out pi); } catch { }
 
@@ -565,12 +556,31 @@ namespace PEV.Storage
             Attach(ev, data);
         }
 
+        private static void SyncParameters(LevelEvent ev, EventInstanceData data, LevelEventInfo info)
+        {
+            // Legacy payload keys may now name a native property or another package's control.
+            foreach (var prop in data.Effective.Keys.ToList())
+            {
+                if (!data.IsDeclared(prop)) continue;
+                try
+                {
+                    object live = ev.Get<object>(prop);
+                    if (live == null) continue;
+                    PropertyInfo pi = null;
+                    info?.propertiesInfo.TryGetValue(prop, out pi);
+                    data.Raw[prop] = StorageValue.Canonical(pi, live);
+                    data.Effective[prop] = live;
+                }
+                catch { /* keep the previously stored value */ }
+            }
+        }
+
         /// <summary>
         /// Writes the payload back onto every decoration row we own, before the encoder runs.
         ///
         /// This has to happen in a Prefix: LevelData's own encoder serialises the decorations
         /// list inside EncodeToDictionary, so a postfix would find the string already built.
-        /// */
+        /// </summary>
         public static void SyncDecorations(LevelData level)
         {
             if (level == null) return;
@@ -590,20 +600,7 @@ namespace PEV.Storage
                 try { image = ev.GetString("decorationImage"); } catch { }
                 if (!DecorationCarrier.IsOurs(image)) continue;
 
-                // Pull live panel values into the payload, in the shape a human would write.
-                foreach (var prop in data.Effective.Keys.ToList())
-                {
-                    try
-                    {
-                        object live = ev.Get<object>(prop);
-                        if (live == null) continue;
-                        PropertyInfo pi = null;
-                        ev.info?.propertiesInfo.TryGetValue(prop, out pi);
-                        data.Raw[prop] = StorageValue.Canonical(pi, live);
-                        data.Effective[prop] = live;
-                    }
-                    catch { /* keep the previously stored value */ }
-                }
+                SyncParameters(ev, data, ev.info);
 
                 try
                 {
