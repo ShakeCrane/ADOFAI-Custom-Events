@@ -116,6 +116,7 @@ namespace PEV.Diagnostics
             var copy = editor.levelData.Copy();
             var copied = JObject.Parse(copy.Encode())[ChartDependencies.Key] as JArray;
             Row("CHART-undo-copy", copied != null && copied.Count == dependencies?.Count);
+            CheckStorage(copy, stateType, field.Id);
             File.WriteAllText(a, serialized);
 
             var export = AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles",
@@ -179,5 +180,48 @@ namespace PEV.Diagnostics
                 !editor.eventButtons.Values.SelectMany(x => x).Any(x => x.type == fieldType || x.type == stateType);
             Row("CHART-empty-is-inert", clean);
         }
+
+        private static void CheckStorage(LevelData level, LevelEventType type, string fieldId)
+        {
+            var row = level.levelEvents.First(item => item.eventType == type);
+            row.active = false;
+            row.locked = true;
+            row.visible = false;
+            var only = (JArray)JObject.Parse(level.Encode())["actions"];
+            Row("CHART-inactive-only", only.Any(IsDisabledComment));
+
+            var second = row.Copy();
+            second.active = true;
+            LevelStorage.TryGetData(row, out var data);
+            LevelStorage.Attach(second, data.Clone(StableId.NewUid()));
+            level.levelEvents.Add(second);
+            var mixed = (JArray)JObject.Parse(level.Encode())["actions"];
+            Row("CHART-inactive-mixed", mixed.Any(IsDisabledComment) &&
+                mixed.Count(action => action.Value<string>("eventType") == "EditorComment") == 2);
+
+            var detached = new LevelData();
+            var decoration = new LevelEvent(1, LevelEventType.AddDecoration);
+            decoration["decorationImage"] = "pev/field";
+            decoration["tag"] = "native";
+            decoration["maskingTarget"] = "pev1:{\"id\":\"" + fieldId +
+                "\",\"p\":{\"tag\":\"legacy\",\"decorationImage\":\"external.png\",\"future\":{\"n\":42}}}";
+            detached.decorations.Add(decoration);
+            LevelStorage.Restore(detached);
+            LevelStorage.SyncDecorations(detached);
+            Row("CHART-decoration-unknown", decoration.GetString("tag") == "native" &&
+                decoration.GetString("decorationImage") == "pev/field" &&
+                DecorationCarrier.TryUnpack(decoration.GetString("maskingTarget"), out var stored) &&
+                stored.Raw["tag"].Value<string>() == "legacy" && stored.Raw["future"].Value<int>("n") == 42);
+            Row("CHART-decoration-malformed", !DecorationCarrier.TryUnpack("pev1:{\"id\":\"x\",\"p\":[]}", out _));
+
+            var unrelated = new LevelData();
+            var parsed = (Dictionary<string, object>)GDMiniJSON.Json.Deserialize(new LevelData().Encode());
+            unrelated.Decode(parsed, out var status);
+            Row("CHART-detached-decode", status == LoadResult.Successful && LevelStorage.TryGetData(row, out _));
+        }
+
+        private static bool IsDisabledComment(JToken action) =>
+            action.Value<string>("eventType") == "EditorComment" && action.Value<bool?>("active") == false &&
+            action.Value<bool?>("locked") == true && action.Value<bool?>("visible") == false;
     }
 }
