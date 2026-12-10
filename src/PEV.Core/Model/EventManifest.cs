@@ -277,7 +277,11 @@ namespace PEV.Model
         {
             error = null;
             JObject root;
-            try { root = JObject.Parse(json); }
+            try
+            {
+                root = Newtonsoft.Json.JsonConvert.DeserializeObject<JObject>(json,
+                    new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None });
+            }
             catch (Exception e) { error = "manifest is not valid JSON: " + e.Message; return null; }
 
             try { return ParseFields(root, sourcePath, out error); }
@@ -289,8 +293,18 @@ namespace PEV.Model
             error = null;
 
             var m = new EventManifest { SourcePath = sourcePath };
+            m.Id = root?["id"]?.Type == JTokenType.String ? root.Value<string>("id") : null;
+            if (string.IsNullOrWhiteSpace(m.Id) || m.Id.Length > 256 || m.Id == Registry.PlaceholderEvent.Id)
+            { error = "invalid or reserved event id"; return null; }
+            if ((root["schemaVersion"] != null && root["schemaVersion"].Type != JTokenType.Integer) ||
+                (root["apiVersion"] != null && root["apiVersion"].Type != JTokenType.Integer))
+            { error = "schemaVersion and apiVersion must be integers"; return null; }
+            if (root["decoration"] != null && root["decoration"].Type != JTokenType.Boolean)
+            { error = "decoration must be a boolean"; return null; }
+            foreach (string name in new[] { "version", "entry", "icon" })
+                if (root[name] != null && (root[name].Type != JTokenType.String || string.IsNullOrWhiteSpace(root.Value<string>(name))))
+                { error = name + " must be a non-empty string"; return null; }
             m.SchemaVersion = root.Value<int?>("schemaVersion") ?? 1;
-            m.Id = root.Value<string>("id");
             m.Version = root.Value<string>("version") ?? "1.0.0";
             m.ApiVersion = root.Value<int?>("apiVersion") ?? 1;
             if (root["prepareChart"] != null)
@@ -301,6 +315,9 @@ namespace PEV.Model
             }
             m.Entry = root.Value<string>("entry") ?? "main.js";
             m.IconPath = root.Value<string>("icon");
+            if (!Loading.EventLoader.IsPackageRelativePath(m.Entry) ||
+                (m.IconPath != null && !Loading.EventLoader.IsPackageRelativePath(m.IconPath)))
+            { error = "entry and icon must be package-relative paths"; return null; }
             if (root["shaderBundle"] != null && root["shaderBundle"].Type != JTokenType.String)
             {
                 error = "shaderBundle must be a package-relative path string";
@@ -338,11 +355,6 @@ namespace PEV.Model
             ReadLocales(root["name"], m.Names);
             ReadLocales(root["description"], m.Descriptions);
 
-            if (string.IsNullOrWhiteSpace(m.Id))
-            {
-                error = "manifest is missing required field 'id'";
-                return null;
-            }
             if ((m.SchemaVersion != 1 && m.SchemaVersion != 2 && m.SchemaVersion != 3 && m.SchemaVersion != 4 &&
                  m.SchemaVersion != 5) ||
                 (m.ApiVersion != 1 && m.ApiVersion != 2 && m.ApiVersion != 3))
@@ -594,6 +606,8 @@ namespace PEV.Model
                 foreach (var token in arr)
                 {
                     if (!(token is JObject p)) { error = "param entry must be an object"; return null; }
+                    if (p["name"]?.Type != JTokenType.String || p["type"]?.Type != JTokenType.String)
+                    { error = "parameter name and type must be strings"; return null; }
                     var spec = new ParamSpec
                     {
                         Name = p.Value<string>("name"),
@@ -607,7 +621,7 @@ namespace PEV.Model
                     if (p["fileType"] != null)
                     {
                         string kind = p["fileType"].Type == JTokenType.String ? p.Value<string>("fileType") : null;
-                        if (kind != "Audio" && kind != "Image" && kind != "Video")
+                        if (spec.Type != "File" || (kind != "Audio" && kind != "Image" && kind != "Video"))
                         { error = "a File param's fileType must be Audio, Image or Video"; return null; }
                         spec.FileKind = kind;
                     }
@@ -620,7 +634,8 @@ namespace PEV.Model
                         error = "a param entry is missing 'name' or 'type'";
                         return null;
                     }
-                    if (m.Params.Any(existing => existing.Name == spec.Name) || spec.Name == "__pevUid")
+                    if (m.Params.Any(existing => existing.Name == spec.Name) || spec.Name == "__pevUid" ||
+                        (m.DecorationBacked && (spec.Name == "decorationImage" || spec.Name == "maskingTarget" || spec.Name == "components")))
                     {
                         error = "duplicate or reserved parameter name '" + spec.Name + "'";
                         return null;

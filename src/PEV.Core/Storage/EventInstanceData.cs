@@ -130,7 +130,7 @@ namespace PEV.Storage
                 _declared.Add(spec.Name);
                 if (Raw.TryGetValue(spec.Name, out var token))
                     Effective[spec.Name] = ToPlain(token);
-                else if (spec.Default != null)
+                else
                     Effective[spec.Name] = spec.Default;
             }
 

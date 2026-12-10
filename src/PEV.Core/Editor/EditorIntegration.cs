@@ -62,6 +62,7 @@ namespace PEV.Editor
                     var info = ev.info;
                     foreach (var kv in data.Effective)
                     {
+                        if (kv.Value == null) continue;
                         try
                         {
                             ADOFAI.PropertyInfo pi = null;

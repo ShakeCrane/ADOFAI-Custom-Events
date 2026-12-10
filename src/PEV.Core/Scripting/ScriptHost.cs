@@ -327,6 +327,7 @@ var __pevReady = true;
         private static object SanitizeValue(object value)
         {
             if (value == null) return null;
+            if (value is Newtonsoft.Json.Linq.JToken) return value;
             if (value is Vector2 v2) return new[] { v2.x, v2.y };
             if (value is Vector3 v3) return new[] { v3.x, v3.y, v3.z };
             if (value is Color c) return new[] { c.r, c.g, c.b, c.a };

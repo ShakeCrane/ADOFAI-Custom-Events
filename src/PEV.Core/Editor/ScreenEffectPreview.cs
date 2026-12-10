@@ -120,7 +120,7 @@ namespace PEV.Editor
             var host = ScriptHost.Create(source, scope, out string createError, manifest);
             if (host == null) { error = createError; return false; }
 
-            var parameters = LiveParams(data, ev);
+            var parameters = EventInstance.ReadLiveParams(ev, data);
             var context = new EventContext
             {
                 Bpm = ReadBpmSafe(),
@@ -144,7 +144,7 @@ namespace PEV.Editor
         private static bool TryReinitialize(Instance instance, PEV.Model.EventManifest manifest,
             EventInstanceData data, LevelEvent ev, out string error)
         {
-            var parameters = LiveParams(data, ev);
+            var parameters = EventInstance.ReadLiveParams(ev, data);
             var context = new EventContext
             {
                 Bpm = ReadBpmSafe(),
@@ -195,7 +195,7 @@ namespace PEV.Editor
                 object value = pair.Value;
                 try
                 {
-                    object live = ev.Get<object>(pair.Key);
+                    object live = data.IsDeclared(pair.Key) ? ev.Get<object>(pair.Key) : null;
                     if (live != null) value = live;
                 }
                 catch { }
@@ -206,23 +206,6 @@ namespace PEV.Editor
                 builder.Append(';');
             }
             return builder.ToString();
-        }
-
-        private static Dictionary<string, object> LiveParams(EventInstanceData data, LevelEvent ev)
-        {
-            var result = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var pair in data.Effective)
-            {
-                object value = pair.Value;
-                try
-                {
-                    object live = ev.Get<object>(pair.Key);
-                    if (live != null) value = live;
-                }
-                catch { }
-                result[pair.Key] = value;
-            }
-            return result;
         }
 
         private static double ReadBpm()
