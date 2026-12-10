@@ -1,6 +1,8 @@
 var gameProbe = {};
 
 function prepareChart(ctx) {
+  if (!Object.isFrozen(ctx.settings) || ctx.game.command("pause").ok || fx.flash({}).ok)
+    throw Error("prepareChart must be read-only");
   var level = ctx.game.read("level");
   var angles = ctx.game.read("angles", { start: 1, count: 2 });
   if (!level.ok || level.value.floorCount <= 1 || !angles.ok || angles.value.length !== 2)
@@ -23,6 +25,20 @@ function create(ctx) {
       if (started) return;
       started = true;
       var api = game.describe();
+      var types = api.value.prepareEvents.concat(api.value.decorationEvents);
+      gameProbe.badSchemas = types.filter(function (type) {
+        var schema = game.read("nativeEvent", { type: type });
+        if (!schema.ok) return true;
+        var fields = schema.value.runtimeProperties;
+        return fields.indexOf("components") >= 0 || fields.indexOf("angleOffset") >= 0 ||
+          fields.indexOf("eventTag") >= 0 || schema.value.properties.indexOf("floor") >= 0;
+      });
+      gameProbe.schemas = !gameProbe.badSchemas.length && api.value.limits.prepareRows === 1024 &&
+        read("nativeEvent", { type: "Flash" }).runtimeProperties.indexOf("duration") >= 0;
+      gameProbe.invalid = !game.native("Flash", { duration: "NaN" }).ok &&
+        !game.native("Flash", { angleOffset: 10 }).ok &&
+        !game.spawnDecoration("bad", "AddText", { components: "x" }).ok &&
+        !game.read("floors", { count: 1025 }).ok && !game.set("floor.marginScale", {}, -1).ok;
       gameProbe.read = api.ok && api.value.apiVersion === 3 && api.value.callbacks.indexOf("onInput") !== -1 &&
         read("level").floorCount > 1 && read("players").length > 0 &&
         read("planets").length > 0 && Array.isArray(read("input").held) &&

@@ -10,13 +10,70 @@ namespace PEV.Scripting
 {
     internal static partial class GameApi
     {
+        internal const int MaxPreparedRows = 1024;
+        internal const int MaxPreparedRowsPerChart = 8192;
+        internal const int MaxRepeats = 1024;
+
+        private static void ValidatePreparedRow(LevelEvent row)
+        {
+            switch (row.eventType)
+            {
+                case LevelEventType.SetSpeed:
+                    string field = (SpeedType)row["speedType"] == SpeedType.Bpm ? "beatsPerMinute" : "bpmMultiplier";
+                    if (!(row.GetFloat(field) > 0)) throw new ArgumentException(field + " must be positive");
+                    break;
+                case LevelEventType.RepeatEvents:
+                    bool beats = (RepeatType)row["repeatType"] == RepeatType.Beat;
+                    int count = row.GetInt(beats ? "repetitions" : "floorCount");
+                    if (count < 0 || count > MaxRepeats)
+                        throw new ArgumentException("invalid repeat count");
+                    if (beats ? !(row.GetFloat("interval") > 0) :
+                        row.GetInt("gapLength") < 1 || (long)count * row.GetInt("gapLength") + row.floor > int.MaxValue)
+                        throw new ArgumentException("invalid repeat interval or gap");
+                    break;
+                case LevelEventType.Multitap:
+                    if (row.GetInt("taps") < 1 || row.GetInt("taps") > 1000)
+                        throw new ArgumentException("taps must be between 1 and 1000");
+                    break;
+            }
+        }
+
+        internal static void AppendPreparedRows(JArray output, int defaultFloor, int floorCount,
+            HashSet<int> conditions, List<LevelEvent> additions)
+        {
+            if (output.Count > MaxPreparedRows || additions.Count + output.Count > MaxPreparedRowsPerChart)
+                throw new ArgumentException("prepareChart returned too many rows");
+            var prepared = new List<LevelEvent>(output.Count);
+            var localConditions = new HashSet<int>();
+            foreach (var item in output)
+            {
+                if (!(item is JObject spec)) throw new ArgumentException("prepared row must be an object");
+                var type = NativeType(RequireString(spec, "type"), prepare: true);
+                int floor = Index(spec, "floor", defaultFloor);
+                if (floor < 0 || floor >= floorCount) throw new ArgumentException("prepared floor is unavailable");
+                // The native compiler inserts one dictionary entry per conditional floor.
+                if (type == LevelEventType.SetConditionalEvents && (conditions.Contains(floor) || !localConditions.Add(floor)))
+                    throw new ArgumentException("duplicate SetConditionalEvents on floor " + floor);
+                var generated = DecodeNative(type, ReadObject(spec, "values"), floor, prepare: true);
+                ValidatePreparedRow(generated);
+                prepared.Add(generated);
+            }
+            conditions.UnionWith(localConditions);
+            additions.AddRange(prepared);
+        }
+
         [HarmonyPatch(typeof(scnGame), nameof(scnGame.ApplyEventsToFloors),
             typeof(List<scrFloor>), typeof(LevelData), typeof(scrLevelMaker), typeof(List<LevelEvent>))]
         private static class PrepareChartPatch
         {
             private static void Prefix(List<scrFloor> floors, LevelData levelData, ref List<LevelEvent> events)
             {
-                if (floors == null || floors.Count == 0 || levelData == null || events == null) return;
+                if (floors == null || floors.Count == 0 || levelData == null || events == null ||
+                    LevelStorage.AttachedCount == 0) return;
+                var conditions = new HashSet<int>();
+                foreach (var ev in events)
+                    if (ev != null && ev.active && ev.eventType == LevelEventType.SetConditionalEvents)
+                        conditions.Add(ev.floor);
                 List<LevelEvent> additions = null;
                 Prepare(events);
                 Prepare(levelData.decorations);
@@ -49,19 +106,8 @@ namespace PEV.Scripting
                                     Settings = PEV.Core.Plugin.EventSettings.Snapshot(manifest) };
                                 string result = host.PrepareChart(context, EventInstance.ReadLiveParams(row, data), levelData, floors);
                                 if (result == null || result == "null") continue;
-                                var output = JArray.Parse(result);
-                                if (output.Count > 1024) throw new ArgumentException("prepareChart returned too many rows");
-                                var prepared = new List<LevelEvent>(output.Count);
-                                foreach (var item in output)
-                                {
-                                    if (!(item is JObject spec)) throw new ArgumentException("prepared row must be an object");
-                                    var type = NativeType(RequireString(spec, "type"), prepare: true);
-                                    int floor = Index(spec, "floor", row.floor);
-                                    if (floor < 0 || floor >= floors.Count) throw new ArgumentException("prepared floor is unavailable");
-                                    prepared.Add(DecodeNative(type, ReadObject(spec, "values"), floor, prepare: true));
-                                }
                                 if (additions == null) additions = new List<LevelEvent>();
-                                additions.AddRange(prepared);
+                                AppendPreparedRows(JArray.Parse(result), row.floor, floors.Count, conditions, additions);
                             }
                         }
                         catch (Exception e) { PEV.Core.Plugin.Log(scope + ": " + e.Message); }

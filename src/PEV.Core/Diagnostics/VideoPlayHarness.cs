@@ -198,7 +198,7 @@ namespace PEV.Diagnostics
                     if (probe?.Value<bool>("operation") == true && probe.Value<bool>("score") && probe.Value<bool>("beat")) break;
                     yield return null;
                 }
-                foreach (string name in new[] { "read", "prepared", "set", "clear", "native", "beat", "score", "readOnly", "hud", "decoration", "operation" })
+                foreach (string name in new[] { "read", "schemas", "invalid", "prepared", "set", "clear", "native", "beat", "score", "readOnly", "hud", "decoration", "operation" })
                     Row("GAME-" + name, probe?.Value<bool>(name) == true ? "PASS" : "FAIL", probe?.ToString(Newtonsoft.Json.Formatting.None));
                 var floor = ADOBase.lm?.listFloors?.FirstOrDefault(tile => tile.seqID == 1);
                 bool compiled = floor != null && Math.Abs(floor.marginScale - 1.75) < .0001;

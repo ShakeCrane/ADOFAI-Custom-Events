@@ -3221,6 +3221,28 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
 
         private static void CheckScripts()
         {
+            Check("GAME-prepare-atomic", () =>
+            {
+                var additions = new List<LevelEvent>();
+                var conditions = new HashSet<int> { 2 };
+                const string first = "{'type':'SetConditionalEvents','floor':1}";
+                foreach (string invalid in new[] {
+                    first, "{'type':'SetConditionalEvents','floor':2}", "{'type':'Flash','floor':4}",
+                    "{'type':'SetSpeed','values':{'speedType':'Bpm','beatsPerMinute':0}}",
+                    "{'type':'RepeatEvents','values':{'repeatType':'Beat','repetitions':999999}}",
+                    "{'type':'Multitap','values':{'taps':0}}", "{'type':'CallMethod'}" })
+                {
+                    try
+                    {
+                        GameApi.AppendPreparedRows(JArray.Parse("[" + first + "," + invalid + "]"), 0, 4, conditions, additions);
+                        return false;
+                    }
+                    catch (ArgumentException) { }
+                    if (additions.Count != 0 || !conditions.SetEquals(new[] { 2 })) return false;
+                }
+                GameApi.AppendPreparedRows(JArray.Parse("[" + first + "]"), 0, 4, conditions, additions);
+                return additions.Count == 1 && conditions.SetEquals(new[] { 1, 2 });
+            });
             Check("SCRIPT-legacy-apis", () =>
             {
                 const string script = "function create(ctx){if(typeof ctx.game!=='undefined'||typeof __hostGame!=='undefined')" +
