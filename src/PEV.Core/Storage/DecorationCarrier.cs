@@ -1,5 +1,4 @@
 using System;
-using Newtonsoft.Json.Linq;
 
 namespace PEV.Storage
 {
@@ -60,19 +59,7 @@ namespace PEV.Storage
         /// </summary>
         public static string Pack(EventInstanceData data)
         {
-            if (data == null) return PayloadPrefix + "{}";
-
-            var p = new JObject();
-            foreach (var kv in data.Raw) p[kv.Key] = kv.Value;
-
-            var root = new JObject
-            {
-                ["id"] = data.Id,
-                ["v"] = data.Version,
-                ["uid"] = data.Uid
-            };
-            if (p.Count > 0) root["p"] = p;
-            return PayloadPrefix + root.ToString(Newtonsoft.Json.Formatting.None);
+            return PayloadPrefix + (data?.ToPayload() ?? "{}");
         }
 
         public static bool TryUnpack(string maskedTarget, out EventInstanceData data)
@@ -82,31 +69,8 @@ namespace PEV.Storage
             if (!maskedTarget.StartsWith(PayloadPrefix, StringComparison.Ordinal)) return false;
 
             string body = maskedTarget.Substring(PayloadPrefix.Length).Trim();
-            if (body.Length == 0) return false;
-
-            try
-            {
-                var root = JObject.Parse(body);
-                string id = root.Value<string>("id");
-                if (string.IsNullOrWhiteSpace(id)) return false;
-
-                data = new EventInstanceData
-                {
-                    Id = id,
-                    Version = root.Value<string>("v") ?? "1.0.0",
-                    Uid = root.Value<string>("uid")
-                };
-                if (root["p"] is JObject p)
-                    foreach (var prop in p.Properties())
-                        data.Raw[prop.Name] = prop.Value;
-                return true;
-            }
-            catch
-            {
-                // A truncated or corrupted payload is not fatal: the row still exists as a
-                // plain decoration, and Restore falls back to the inline parameters.
-                return false;
-            }
+            data = EventInstanceData.ParseBody(body, out _);
+            return data != null;
         }
 
         public static bool IsOurs(string decorationImage)

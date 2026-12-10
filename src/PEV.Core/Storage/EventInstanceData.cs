@@ -19,6 +19,10 @@ namespace PEV.Storage
         public string Version = "1.0.0";
         public string Uid;
         public Dictionary<string, JToken> Raw = new Dictionary<string, JToken>(StringComparer.Ordinal);
+        private HashSet<string> _declared;
+        private JObject _extra;
+
+        internal bool IsDeclared(string name) => _declared == null || _declared.Contains(name);
 
         /// <summary>
         /// Set when this instance stands in for a payload we could not resolve (missing
@@ -39,7 +43,8 @@ namespace PEV.Storage
 
         public static bool LooksLikeOurs(string comment)
         {
-            return comment != null && comment.StartsWith(Prefix, StringComparison.Ordinal);
+            return comment != null && comment.StartsWith(Prefix, StringComparison.Ordinal) &&
+                (comment.Length == Prefix.Length || char.IsWhiteSpace(comment[Prefix.Length]) || comment[Prefix.Length] == '{');
         }
 
         /// <summary>
@@ -54,7 +59,12 @@ namespace PEV.Storage
                 error = "not a PEV comment";
                 return null;
             }
-            string body = comment.Substring(Prefix.Length).Trim();
+            return ParseBody(comment.Substring(Prefix.Length).Trim(), out error);
+        }
+
+        internal static EventInstanceData ParseBody(string body, out string error)
+        {
+            error = null;
             if (body.Length == 0)
             {
                 error = "empty payload";
@@ -62,11 +72,20 @@ namespace PEV.Storage
             }
 
             JObject root;
-            try { root = JObject.Parse(body); }
+            try
+            {
+                root = JsonConvert.DeserializeObject<JObject>(body,
+                    new JsonSerializerSettings { DateParseHandling = DateParseHandling.None });
+            }
             catch (Exception e) { error = "payload is not valid JSON: " + e.Message; return null; }
 
             try
             {
+                if (root?["id"]?.Type != JTokenType.String)
+                {
+                    error = "payload id must be a string";
+                    return null;
+                }
                 var data = new EventInstanceData
                 {
                     Id = root.Value<string>("id"),
@@ -87,6 +106,11 @@ namespace PEV.Storage
                     foreach (var prop in p.Properties())
                         data.Raw[prop.Name] = prop.Value;
 
+                root.Remove("id");
+                root.Remove("v");
+                root.Remove("uid");
+                root.Remove("p");
+                if (root.Count > 0) data._extra = root;
                 return data;
             }
             catch (Exception e) { error = "invalid payload fields: " + e.Message; return null; }
@@ -99,9 +123,11 @@ namespace PEV.Storage
         public void Materialize(IEnumerable<Model.ParamSpec> specs)
         {
             Effective = new Dictionary<string, object>(StringComparer.Ordinal);
+            _declared = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (var spec in specs ?? Enumerable.Empty<Model.ParamSpec>())
             {
+                _declared.Add(spec.Name);
                 if (Raw.TryGetValue(spec.Name, out var token))
                     Effective[spec.Name] = ToPlain(token);
                 else if (spec.Default != null)
@@ -126,19 +152,22 @@ namespace PEV.Storage
             if (IsPlaceholder && !string.IsNullOrEmpty(OriginalComment))
                 return OriginalComment;
 
+            return Prefix + " " + ToPayload();
+        }
+
+        internal string ToPayload()
+        {
             var p = new JObject();
             foreach (var kv in Raw)
                 p[kv.Key] = kv.Value;
 
-            var root = new JObject
-            {
-                ["id"] = Id,
-                ["v"] = Version
-            };
+            var root = _extra == null ? new JObject() : (JObject)_extra.DeepClone();
+            root["id"] = Id;
+            root["v"] = Version;
             if (!string.IsNullOrEmpty(Uid)) root["uid"] = Uid;
             root["p"] = p;
 
-            return Prefix + " " + root.ToString(Formatting.None);
+            return root.ToString(Formatting.None);
         }
 
         /// <summary>
@@ -152,6 +181,8 @@ namespace PEV.Storage
                 Id = Id,
                 Version = Version,
                 Uid = newUid,
+                _declared = _declared,
+                _extra = _extra,
                 IsPlaceholder = IsPlaceholder,
                 PlaceholderReason = PlaceholderReason,
                 OriginalComment = OriginalComment

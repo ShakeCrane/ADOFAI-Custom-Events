@@ -164,7 +164,7 @@ namespace PEV.Scripting
                 object value = kv.Value;
                 try
                 {
-                    object live = ev.Get<object>(kv.Key);
+                    object live = data.IsDeclared(kv.Key) ? ev.Get<object>(kv.Key) : null;
                     if (live != null) value = live;
                 }
                 catch { /* keep the snapshot value */ }
