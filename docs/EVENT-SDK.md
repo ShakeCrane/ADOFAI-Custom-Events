@@ -2,7 +2,7 @@
 
 `.event` 是可独立分发的 ZIP 包。它定义编辑器里的事件入口、可编辑参数和执行效果的 JavaScript。谱面记录事件实例，PEV.Core 负责加载包、接入原生编辑器并按歌曲时间执行。开发、校验和打包普通事件只需要本仓库与 Python 3。在编辑器和游戏内验收时需要 ADOFAI、Unity Mod Manager 和启用的 PEV.Core，见[安装说明](INSTALL-zh-CN.md)。
 
-本文以仓库当前的 schema 1–5、API 1–2 为准。项目的实机校准环境是 ADOFAI r150、Unity 6000.3.25f1、UMM 0.32.5.0。分发时注明实测的 Core 与游戏版本，高级区域管线需要同时注明目标图形后端。
+本文以仓库当前的 schema 1–5、API 1–3 为准。项目的实机校准环境是 ADOFAI r150、Unity 6000.3.25f1、UMM 0.32.5.0。分发时注明实测的 Core 与游戏版本，高级区域管线需要同时注明目标图形后端。
 
 ## 1. 从构想选到实现
 
@@ -13,6 +13,7 @@
 | 可用原生工具拖拽、变换、赋标签的区域 | 采用装饰载体。跟随装饰的渲染需要对应宿主原语。见[装饰与渲染](#6-装饰多入口和高级渲染) |
 | 按歌曲时钟播放视频，或给完整画面加后处理 | 用 `fx.video` 或包声明的 `screenEffect`。见[视频](#视频)和[全屏屏幕效果](#全屏屏幕效果) |
 | 同一包提供多个编辑器按钮 | 用 schema 4 的 `includedEvents`。每个入口有自己的 ID、参数和脚本 |
+| 读谱面与游玩状态、生成原生事件或实现自定义判定 | 用 API 3 的 `ctx.game`。见[游戏内接口](#8-api-3-游戏内接口) |
 | 需要宿主尚未开放的游戏数据或操作 | 先查 [GameBridge 的调用分发](../src/PEV.Core/Scripting/EventContext.cs)。需要新能力时，为 Core 增加可复用原语，再由包组合它，见第 6 节 |
 
 动手前确定事件何时开始、何时结束、输入的默认值和单位，以及暂停、重开、从中途开始时应看到什么。把每个参数追到一次计算或宿主调用。分类只决定按钮位置，例如 `Gameplay` 分类本身不会赋予改动判定的权限。
@@ -87,7 +88,7 @@ python -m zipfile -l BeatFlash.event
 | 字段 | 值和用途 |
 |---|---|
 | `schemaVersion` | 必填整数。支持 `1`–`5`。各字段标注的是最低 schema，更高 schema 继承其能力 |
-| `apiVersion` | 可选整数，默认为 `1`。读取 `ctx.settings` 用 `2` |
+| `apiVersion` | 可选整数，默认为 `1`。API 2 起可读 `ctx.settings`，API 3 起可用 `ctx.game` |
 | `id` | 必填，大小写敏感。建议用 `作者.事件名` 形式，例如 `team-rhytropy.beat-flash`，并保持稳定 |
 | `version` | 必填，使用三段数字，例如 `1.2.0`。Core 读取旧实例时用主版本号判断是否过新，完整的兼容性由作者验收 |
 | `entry` | 必填，入口脚本在包根目录下的相对路径。例 `scripts/main.js` |
@@ -105,7 +106,7 @@ python -m zipfile -l BeatFlash.event
 | 1 | `decoration` | 布尔值，默认 `false`。为 `true` 时用原生装饰行保存和编辑 |
 | 2 | `shaderBundle` | 包内 Unity AssetBundle 相对路径，渲染原语选择其中的资产，最大 64 MiB |
 | 3 | `hostPrimitive` | `fx.field` 或 `fx.video`。选择装饰接入及预览方式 |
-| 3 | `globalSettings` | 声明按事件 ID 持久化的本机设置，需要 API 2 |
+| 3 | `globalSettings` | 声明按事件 ID 持久化的本机设置，需要 API 2 或以上 |
 | 3 | `decorationDefaults`、`decorationMigration` | 装饰默认值及旧载体迁移，见[装饰载体](#装饰载体) |
 | 3 | `fieldPreview` | 预览键及参数到字段原语的映射，见[区域与计算管线](#区域与计算管线) |
 | 4 | `includedEvents` | 同一 ZIP 注册多个入口，见[多入口](#一个包注册多个入口) |
@@ -158,7 +159,7 @@ python -m zipfile -l BeatFlash.event
 
 ### 全局设置
 
-作者放置的每个实例用 `params` 调节。本机统一开关使用 schema 3 及以上加 API 2，并在 manifest 顶层声明 `globalSettings`。
+作者放置的每个实例用 `params` 调节。本机统一开关使用 schema 3 及以上与 API 2 或以上，并在 manifest 顶层声明 `globalSettings`。
 
 ```json
 {
@@ -193,7 +194,8 @@ python -m zipfile -l BeatFlash.event
 | `beat` | 当前实现为 `t * bpm / 60`。跨变速时，它不能表示累计经过的精确拍数 |
 | `floorSeq` | 实例所在格的序号，可用于定位和诊断，同格实例可相同 |
 | `isPlaying`、`isPaused` | 播放标志，实际收到的 `update` 处于播放中 |
-| `settings` | API 2 的当前事件设置快照 |
+| `settings` | API 2 起提供当前事件设置快照 |
+| `game` | API 3 的只读接口对象。方法见第 8 节 |
 
 使用 `t` 求当前状态，避免按帧累加时间。为动画定义终点并主动回收资源，宿主会继续调用仍处于运行态的实例。入口是同步的，请在当前回调中完成效果调用。只有 JSON 数据和白名单效果跨过 JS 与宿主的边界。无浏览器、Node、文件、网络或 CLR 接口，字符串编译（`eval`、`new Function`）被禁用。当前 `ScriptHost` 配置的故障保护上限是 200,000 条语句、2 秒超时和 64 层递归。每帧尽量少分配、少调用宿主，把纯数据预处理放在初始化或打包阶段。
 
@@ -211,6 +213,7 @@ python -m zipfile -l BeatFlash.event
 | `fx.field(key, props)` / `fx.fieldDestroy(key)` | 声明、更新和释放区域，见[区域与计算管线](#区域与计算管线) |
 | `fx.fieldMove(props)` | 按标签覆盖现有区域的变换和可见性 |
 | `fx.tagValue({tag, key, value})` | 发布同包、同标签的字符串状态供宿主消费者读取 |
+| `fx.fieldState(props)` | API 1–2 的兼容入口。传 `phase` 时发布同包标签状态，其余参数沿用旧版字段覆盖 |
 
 `x`、`y` 以画面中心为原点，`±1` 约对应画面边缘。`angle` 用度，`alpha` 用 0–1。键只需在**本实例**内唯一，例如 `"ring"` 和 `"core"`。不同实例可以复用同一个键，包括放在同一格的两个实例。每次调用返回 `{ ok, error }`（成功时 `error` 通常是 `null`）。检查必要调用的返回值，避免把宿主错误当作成功。
 
@@ -450,7 +453,7 @@ fx.screenClear();
 
 打包器保留 `fieldShaders`、`fieldTextures`、`fieldUniforms`、`fieldWaves`、`legacyFieldTextures` 和 `legacyFieldProfile` 的历史静态校验。现行 Core 字段管线使用命名资源和运行角色。迁移旧包时按当前参考包重建渲染声明，同时保留谱面 ID 和参数兼容性。
 
-如果设计需要目前没有的能力，例如读取星球坐标供任意脚本使用、直接改变轨道或调用新的渲染操作，把它当作 Core 扩展。先定义可复用操作的输入、输出、单位和生命周期，再从 [ScriptHost](../src/PEV.Core/Scripting/ScriptHost.cs) 的 JS 边界和 [GameBridge](../src/PEV.Core/Scripting/EventContext.cs) 的分发接入，给参数做类型及范围校验，按实例管理资源，覆盖回退、故障和 teardown。事件的算法、专属参数和素材仍放进包内。若变更是新的 manifest 字段，同步检查 [EventManifest](../src/PEV.Core/Model/EventManifest.cs) 和[打包器](../tools/pack_event.py)。构建 Core 按[仓库说明](../README.md#build-from-source)操作。
+如果设计需要目前没有的能力，例如自定义结算界面或新增渲染阶段，把它当作 Core 扩展。先定义可复用操作的输入、输出、单位和生命周期，再从 [ScriptHost](../src/PEV.Core/Scripting/ScriptHost.cs) 的 JS 边界和 [GameBridge](../src/PEV.Core/Scripting/EventContext.cs) 的分发接入，给参数做类型及范围校验，按实例管理资源，覆盖回退、故障和 teardown。事件的算法、专属参数和素材仍放进包内。若变更是新的 manifest 字段，同步检查 [EventManifest](../src/PEV.Core/Model/EventManifest.cs) 和[打包器](../tools/pack_event.py)。构建 Core 按[仓库说明](../README.md#build-from-source)操作。
 
 ## 7. 验收与排障
 
@@ -476,3 +479,136 @@ fx.screenClear();
 Core 日志在 `Mods/PEV.Core/pev-core.log`。排查时记录包 ID、实例 UID（日志可见）、目标格、参数、游戏/Core 版本和最短复现步骤。
 
 需要查实现时，面板和存档字段以 [EventManifest](../src/PEV.Core/Model/EventManifest.cs) 与 [LevelStorage](../src/PEV.Core/Storage/LevelStorage.cs) 为准，调用和时间以 [ScriptHost](../src/PEV.Core/Scripting/ScriptHost.cs) 与 [EventInstance](../src/PEV.Core/Scripting/EventInstance.cs) 为准。
+
+## 8. API 3 游戏内接口
+
+在 manifest 中声明 `"apiVersion": 3`。现有 `fx`、脚本生命周期与 `ctx.settings` 继续可用。所有 `ctx.game` 方法返回 `{ok,value,error}`。读取返回 JSON 快照，修改快照只影响当前 JS。方法失败时检查 `error`。普通游戏写操作只在加载此谱面的真实游玩或编辑器试玩实例内生效。编辑器静态预览、谱面编译与同步判定回调允许读取。
+
+### 查询能力与状态
+
+`game.describe()` 列出当前 API 的 `domains`、`properties`、`commands`、`nativeEvents`、`prepareEvents`、`decorationEvents`、`signals`、`callbacks` 及 `judgmentMargins`。发布包可据此检测自己需要的能力。`game.read(domain, query?)` 查询以下数据。不存在的单个对象返回 `null`，空集合返回数组。
+
+| 域 | 查询及返回数据 |
+|---|---|
+| `level` | 格数、原生行数、BPM、音调、偏移、旧式 `pathData` 与原生谱面设置 |
+| `angles` | 谱面 `angleData` 原始角度数据，沿用谱面的度数和曲线标记。可用 `start/count` 分页 |
+| `floor` / `floors` | 单格按 `floor` 查，省略时用事件所在格。列表可用 `start/count` 分页。数据含前后格、时间、拍位、速度倍率、进出角度、世界位置、旋转、缩放、长按、自由移动、连打、判定倍率及可落点状态 |
+| `events` | 可按 `floor` 筛选、用 `start/count` 分页的已载入事件行。用原生谱面字段表示 |
+| `players` / `planets` | 玩家 ID、是否存活、响应输入、自动、长按、当前格。星球还带星球索引、选中标志、角度、位置和视口坐标，可按 `player` 筛选 |
+| `input` | 默认返回游戏主输入的本帧按下键与按住键。指定 `{key:"Space"}` 时，按 Unity 键名查询 `pressed/released/held` |
+| `decorations` | 可按原生 `tag` 匹配并分页，附本次场景中的 `id`、格位、类型、深度、可见性、世界位置、原生枢轴、倍数缩放、旋转、RGBA 和透明度 |
+| `camera` | 游戏相机的位置、旋转、正交大小、视口、变焦和偏移 |
+| `audio` | 播放时间、拍、小节、BPM、音调、音量、静音、打击音与歌曲时长 |
+| `score` | 原生准确率、X 准确率、进度与按玩家分组的死亡数和判定计数 |
+| `gameplay` | 当前格、游戏控制器状态、暂停、难度、练习、自动、当前检查点、不失败与严格长按等状态 |
+| `nativeEvent` | 用 `{type:"MoveCamera"}` 查询受支持原生事件的可用字段和默认值，对应游戏的谱面字段格式 |
+
+格号与玩家 ID 从 0 起。歌曲时间用秒，星球角度和轨道进出角用弧度，Unity 变换和装饰旋转用度。世界和视口位置为数组。装饰 ID 只在对象的当前生命周期内有效。分页默认 128 项，每次最多 1024 项。
+
+### 持续覆盖与一次性操作
+
+```js
+function create(ctx) {
+  var tile = { floor: ctx.floorSeq + 1 };
+  return {
+    update: function (t) {
+      if (t < 2) ctx.game.set("floor.marginScale", tile, 1.5);
+      else ctx.game.clear("floor.marginScale", tile);
+    }
+  };
+}
+```
+
+`game.set(property, target, value)` 把该属性交给当前实例覆盖。用 `game.clear(property, target)` 释放单项，或 `game.clear()` 释放本实例全部属性。事件释放、脚本故障及清理关卡时也会释放。重叠时优先采用歌曲原点较晚的实例，同时间按谱面顺序。撤掉上层后先回到其他生效实例，再还给原生状态。
+
+| 目标 | 可覆盖的属性 |
+|---|---|
+| `{floor}` | `floor.marginScale`、`floor.radiusScale`、`floor.tapsNeeded`、`floor.landable`、`floor.hideJudgment`、`floor.auto` |
+| `{player}` | `player.responsive` |
+| `{}` | `gameplay.noFail`、`gameplay.strictHolds`、`camera.offset`、`camera.zoomSize`、`audio.volume`、`audio.muted`、`audio.hitsoundVolume` |
+| `{id}` | `decoration.visible`、`decoration.pivot`、`decoration.scale`、`decoration.rotation`、`decoration.color`、`decoration.opacity` |
+
+范围、旋转和相机偏移的数值单位与读取一致。`floor.marginScale` 和 `floor.radiusScale` 是 0–100 的倍数，`floor.tapsNeeded` 是 1–1000 的整数。相机变焦倍率 `zoomSize` 大于等于 0.001、至多 100。音量和透明度用 0–1，颜色接受十六进制 RGB/RGBA。
+
+`game.command(name,args?)` 与 `game.native(type,values?,floor?)` 接受请求后返回操作 ID。它们在脚本回调之外调用游戏本身的行为。可通过 `onGameEvent` 的 `operation` 通知检查执行状态。跳转、重开、音频和原生事件使用游戏自己的状态语义。需要临时覆盖并可撤销时使用 `game.set`。
+
+| 命令 | 参数 |
+|---|---|
+| `pause` / `resume` / `restart` | 重开可带 `{beginning:true}` |
+| `seekFloor` / `checkpoint` | `{floor}`，省略时用事件所在格 |
+| `killPlayer` / `revivePlayer` | `{player}`，复活可加 `floor` |
+| `addHit` | `{player,margin}`，`margin` 用 `describe().value.judgmentMargins` 中的名字 |
+| `playHitsound` | `{sound,volume}`，使用原生打击音名称，音量 0–1 |
+| `cameraPulse` | 游戏相机原生脉冲 |
+| `emitParticles` | `{id,count}`，目标为粒子装饰，数量默认 1 |
+
+`native` 的字段用原生谱面 JSON，例如 `game.native("Flash", {duration:0.5}, ctx.floorSeq)`。即时执行的时点由脚本决定，原生事件自己的单位与属性继续生效。媒体字段使用已存在的谱面相对文件。原生声音用内置打击音或已由游戏加载的谱面声音。原生事件对象由实例回收，已执行的原生操作仍遵循游戏自身的复位方式。
+
+| 原生运行期入口 | 类型 |
+|---|---|
+| 相机、背景及全屏画面 | `MoveCamera`、`CustomBackground`、`Flash`、`SetFilter`、`SetFilterAdvanced`、`HallOfMirrors`、`ShakeScreen`、`Bloom`、`ScreenTile`、`ScreenScroll`、`SetFrameRate` |
+| 轨道、星球及玩家 | `RecolorTrack`、`MoveTrack`、`ScalePlanets`、`KillPlayer` |
+| 装饰、文字及粒子 | `MoveDecorations`、`SetParticle`、`EmitParticle`、`SetText`、`SetObject`、`SetDefaultText` |
+| 声音 | `SetHitsound`、`SetHoldSound`、`PlaySound` |
+
+查询 `game.read("nativeEvent", {type})` 获取指定类型的字段和默认值。在运行期，触发时点和条件由脚本管理，使用 `prepareChart` 时可以沿用原生 `angleOffset`、`eventTag` 与原生触发规则。
+
+### 游戏通知、判定与计分
+
+`create` 可返回以下可选函数。
+
+| 回调 | 参数、结果与时机 |
+|---|---|
+| `onGameEvent(event)` | 接收 `{type,time,data}`。`beat` 有拍与小节，`input` 有玩家、输入状态、自动及允许标志，`hit/floor` 有玩家与起始和到达格，`pause/resume` 有暂停状态，`restart` 有请求格，`checkpoint` 有相对偏移，`death` 有死亡类别，`complete` 有结束格，`score` 有实际写入的判定。按当前已启动实例派发，暂停时也能收到已采集的通知 |
+| `onInput(input)` | 原生输入事件执行后、推进流程使用允许标志前同步调用。数据为 `{player,state,auto,nativeAllowed,allowed}`。返回布尔值覆盖允许标志，省略返回值沿用当前标志。已触发的原生输入事件保留其效果 |
+| `onJudgment(hit)` | 原生星球推进流程决定本次判定时同步调用，可返回一个支持的判定名。数据含玩家、星球、当前与下一格、难度、原生及当前判定、时间误差或角误差、BPM、音调与判定倍率 |
+| `onScore(hit)` | 原生计分器计入一次判定前同步调用，参数含 `player/nativeMargin/margin`，可返回本次计分使用的判定名 |
+
+同步输入、判定及计分回调使用只读查询。返回 `null` 或无结果时沿用当前值。多个实例按宿主实例顺序处理，同次调用中后续实例可读取前一个有效的覆盖结果。暂停等写操作在 `update` 或通知回调中发起。原生自动播放、多人及实际命中分支仍遵循游戏流程。
+
+`hud` 按钮发出的通知只给创建实例，数据是 `{key}`。`operation` 也只发给提交操作的实例，数据是 `{id,ok,error}`。
+
+### 原生对象与 HUD
+
+- `game.spawnDecoration(key,type,values?,floor?)` 创建原生图像、文本、粒子或物件装饰，类型分别是 `AddDecoration/AddText/AddParticle/AddObject`。以原生字段传参数，返回装饰 ID。相同实例和键重复调用会返回已有 ID。用 `game.destroyDecoration(key)` 删除，或用 `game.set` 更新属性。
+- `game.hud(key,{text,x,y,width,height,color,fontSize,button})` 创建或更新标签与按钮。屏幕左上为原点，坐标与尺寸为 0–1 比例，字高用像素。按钮走 `hud` 通知。用 `game.hudDestroy(key)` 移除。实例结束时宿主回收它的 HUD 和装饰。
+
+### 谱面编译时生成原生事件
+
+需要在原生游戏计算轨道、时序或判定参数之前生成事件时，在 API 3 manifest 补充 `"prepareChart": true`，在入口定义独立函数。
+
+```js
+function prepareChart(ctx, params) {
+  return [
+    { type: "ScaleMargin", floor: ctx.floorSeq + 1, values: { scale: 175 } }
+  ];
+}
+function create(ctx, params) {
+  return {};
+}
+```
+
+宿主以独立实例执行编译回调，读取正在构建的谱面，每次最多接收 1024 行。结果仅提供给本次游戏编译，谱面仍保存事件包的原始载体和参数。函数应在相同输入下得到相同结果。`prepareEvents` 含上面的全部原生运行期类型，以及下表的编译期类型。使用 `game.read("level")`、`game.read("angles")` 和已保存事件数据做规划，编译中的落点状态、时间和视觉组件可能尚未完成初始化。
+
+| 谱面编译入口 | 类型 |
+|---|---|
+| 节奏、轨道及时序 | `SetSpeed`、`Twirl`、`Checkpoint`、`ChangeTrack`、`ColorTrack`、`AnimateTrack`、`PositionTrack`、`SetPlanetRotation`、`RepeatEvents`、`Pause`、`TileDimensions`、`SetFloorIcon` |
+| 输入和判定 | `Hold`、`SetConditionalEvents`、`MultiPlanet`、`AutoPlayTiles`、`Hide`、`ScaleMargin`、`ScaleRadius`、`Multitap`、`SetInputEvent` |
+| 自由移动 | `FreeRoam`、`FreeRoamTwirl`、`FreeRoamRemove`、`FreeRoamWarning` |
+
+### 版本兼容与能力边界
+
+`schemaVersion` 控制文件结构，`apiVersion` 控制脚本可见接口。Core 更新继续识别已支持的 schema，沿用旧 API 的时钟、参数、单位和返回值。新入口按 API 版本选择。需要改变既有含义时增加接口或提升 API 版本，旧入口继续按原版本解释。API 1 或 2 的包沿用原 manifest。`ctx.game` 由 API 3 请求。本版保留原有视频、调色和区域入口，恢复历史 `fx.fieldState` 调用；早期无现行渲染资源声明的噪域包仍需配套现行噪域模板。
+
+游戏接口以可发现列表为准。新增适配器时应为读写、生命周期、默认值和版本兼容添回归。游戏菜单、原生结算界面和本机任意音频文件加载尚无接口。脚本边界保持纯数据和受控原语。`CallMethod`、`AddComponent` 及装饰 `components` 字段属于原生 CLR 调用面，留在应用边界之外。游戏外系统权限和账号服务由应用管理。
+
+复现 API 3 与旧视频包的共存回归前，设置 `ADOFAI_GAME_DIR`，然后从仓库根目录运行：
+
+```powershell
+dotnet build src/PEV.Core -c Release -p:IncludeDiagnostics=true
+./tools/make_video_media.ps1
+./tools/make_game_api_fixture.ps1
+./tools/run_video_test.ps1 -Mode play -Chart _probe/game-api/level.adofai
+```
+
+若本地 Git 历史包含 `1671903`，用 `./tools/make_game_api_fixture.ps1 -LegacyVideoRef 1671903` 可将同一回归谱面切换到该提交自带的旧版视频包。

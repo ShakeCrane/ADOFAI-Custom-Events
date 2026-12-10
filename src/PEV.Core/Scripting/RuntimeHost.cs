@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ADOFAI;
+using Newtonsoft.Json;
 using PEV.Core;
 using PEV.Registry;
 using PEV.Storage;
@@ -33,6 +34,59 @@ namespace PEV.Scripting
         private readonly List<EventInstance> _instances = new List<EventInstance>();
         private NoiseFieldGpuDriver _gpuDriver = new NoiseFieldGpuDriver();
         private bool _live;
+        private LevelData _gameLevel;
+        private readonly List<EventInstance> _gameInstances = new List<EventInstance>();
+        private bool _gameApiWasActive;
+
+        internal static bool GameApiActive
+        {
+            get
+            {
+                if (_instance == null || _instance._gameInstances.Count == 0) return false;
+                var editor = ADOBase.editor;
+                if (editor != null) return editor.playMode && ReferenceEquals(editor.levelData, _instance._gameLevel);
+                var scene = ADOBase.customLevel;
+                return scene != null && ReferenceEquals(scene.levelData, _instance._gameLevel);
+            }
+        }
+
+        internal static bool IsGameScopeActive(string scope) => GameApiActive &&
+            _instance._gameInstances.Any(inst => inst.Phase == InstancePhase.Running && inst.Key == scope);
+        internal static bool HasJudgmentHandlers => GameApiActive &&
+            _instance._gameInstances.Any(inst => inst.Host?.HasJudgment == true);
+        internal static bool HasScoreHandlers => GameApiActive &&
+            _instance._gameInstances.Any(inst => inst.Host?.HasScore == true);
+
+        internal static bool FilterGameInput(int player, InputEventState state, bool auto, bool allowed)
+        {
+            double time = GameSignals.SongTime();
+            bool nativeAllowed = allowed;
+            foreach (var inst in _instance._gameInstances)
+            {
+                if (inst.Host?.HasInputFilter != true || time < inst.EntryTime) continue;
+                var payload = JsonConvert.SerializeObject(new { player, state = state.ToString(), auto, nativeAllowed, allowed });
+                try { allowed = inst.FilterGameInput(payload, time) ?? allowed; }
+                catch (Exception e) { Plugin.Log(inst.Key + ": onInput failed: " + e.Message); }
+            }
+            return allowed;
+        }
+
+        internal static HitMargin FilterGameMargin(HitMargin margin, bool score, Func<HitMargin, object> data)
+        {
+            if (!GameApiActive) return margin;
+            double time = GameSignals.SongTime();
+            foreach (var inst in _instance._gameInstances)
+            {
+                if ((score ? inst.Host?.HasScore : inst.Host?.HasJudgment) != true || time < inst.EntryTime) continue;
+                try
+                {
+                    string response = inst.FilterGameMargin(score, JsonConvert.SerializeObject(data(margin)), time);
+                    if (GameSignals.TryMargin(response, out var next)) margin = next;
+                }
+                catch (Exception e) { Plugin.Log(inst.Key + ": game callback failed: " + e.Message); }
+            }
+            return margin;
+        }
 
 #if PEV_DIAGNOSTICS
         /// <summary>Harness access: the live host and how many instances it armed.</summary>
@@ -105,6 +159,7 @@ namespace PEV.Scripting
         {
             Teardown();
             if (level == null) return;
+            _gameLevel = level;
 
             var floors = ADOBase.lm != null ? ADOBase.lm.listFloors : null;
             int built = 0;
@@ -198,6 +253,7 @@ namespace PEV.Scripting
             }
 
             _instances.Add(inst);
+            if (manifest.ApiVersion >= 3) _gameInstances.Add(inst);
         }
 
         private double _lastSongTime = double.NegativeInfinity;
@@ -235,6 +291,14 @@ namespace PEV.Scripting
             // while the song is paused or before play begins.
             try { ScreenEffectPipeline.Tick(); } catch { }
 
+            bool gameApi = GameApiActive;
+            if (!gameApi && _gameApiWasActive)
+            {
+                foreach (var inst in _gameInstances) inst.Reset();
+                GameSignals.Clear();
+                GameApi.ClearPending();
+            }
+            _gameApiWasActive = gameApi;
             if (!playingScene || !_live || _instances.Count == 0) return;
 
             double songTime;
@@ -258,6 +322,8 @@ namespace PEV.Scripting
 
             if (rewound)
             {
+                GameSignals.Clear();
+                GameApi.ClearPending();
                 int reset = 0;
                 foreach (var inst in _instances)
                 {
@@ -277,6 +343,7 @@ namespace PEV.Scripting
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
+                if (inst.Manifest.ApiVersion >= 3 && !gameApi) continue;
                 try
                 {
                     if (inst.Phase == InstancePhase.Dormant && advancing)
@@ -294,7 +361,21 @@ namespace PEV.Scripting
                     inst.Phase = InstancePhase.Faulted;
                 }
             }
+
+            if (!gameApi) return;
+            while (GameSignals.TryNext(out var signal))
+            {
+                foreach (var inst in _gameInstances)
+                {
+                    if (signal.Time < inst.EntryTime || (signal.Scope != null && signal.Scope != inst.Key)) continue;
+                    try { inst.NotifyGameEvent(signal.Payload, signal.Time); }
+                    catch (Exception e) { Plugin.Log(inst.Key + ": game notification failed: " + e.Message); }
+                }
+            }
+            GameApi.Tick();
         }
+
+        private void OnGUI() => GameHud.Draw();
 
         public void Teardown()
         {
@@ -305,6 +386,11 @@ namespace PEV.Scripting
                 try { inst.End(); } catch { }
             }
             _instances.Clear();
+            _gameInstances.Clear();
+            _gameLevel = null;
+            _gameApiWasActive = false;
+            GameSignals.Clear();
+            GameApi.ClearPending();
             _live = false;
             _lastSongTime = double.NegativeInfinity;
 

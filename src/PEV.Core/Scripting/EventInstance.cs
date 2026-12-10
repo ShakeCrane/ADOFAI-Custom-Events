@@ -110,7 +110,7 @@ namespace PEV.Scripting
             if (source == null) { Phase = InstancePhase.Faulted; return false; }
 
             Host = ScriptHost.Create(source, Key, out string err, Manifest,
-                LevelEvent.IsDecoration ? LevelEvent : null);
+                LevelEvent.IsDecoration ? LevelEvent : null, runtime: true);
             if (Host == null)
             {
                 Plugin.Log("create failed: " + err);
@@ -126,7 +126,7 @@ namespace PEV.Scripting
                 TileBpm = _floorBpm,
                 FloorSeq = LevelEvent.floor,
                 EventOrder = EventOrder,
-                Params = ReadLiveParams()
+                Params = ReadLiveParams(LevelEvent, Data)
             };
             if (Manifest.ApiVersion >= 2)
             {
@@ -155,16 +155,16 @@ namespace PEV.Scripting
         /// get the old values — the effect would look like the change did nothing. Read the
         /// LevelEvent itself, and fall back to the snapshot for anything it does not carry.
         /// </summary>
-        private Dictionary<string, object> ReadLiveParams()
+        internal static Dictionary<string, object> ReadLiveParams(LevelEvent ev, EventInstanceData data)
         {
             var result = new Dictionary<string, object>(StringComparer.Ordinal);
 
-            foreach (var kv in Data.Effective)
+            foreach (var kv in data.Effective)
             {
                 object value = kv.Value;
                 try
                 {
-                    object live = LevelEvent.Get<object>(kv.Key);
+                    object live = ev.Get<object>(kv.Key);
                     if (live != null) value = live;
                 }
                 catch { /* keep the snapshot value */ }
@@ -205,6 +205,43 @@ namespace PEV.Scripting
             }
 
             Host.Update(t, Context.ToStateJson());
+            HandleFault();
+        }
+
+        internal void NotifyGameEvent(string payload, double time)
+        {
+            if (Host?.HasGameSignal != true) return;
+            Host.NotifyGameEvent(payload, GameState(time));
+            HandleFault();
+        }
+
+        internal string FilterGameMargin(bool score, string payload, double time)
+        {
+            string result = Host.FilterMargin(score, payload, GameState(time));
+            HandleFault();
+            return result;
+        }
+
+        internal bool? FilterGameInput(string payload, double time)
+        {
+            bool? result = Host.FilterInput(payload, GameState(time));
+            HandleFault();
+            return result;
+        }
+
+        private string GameState(double time)
+        {
+            Context.Time = time;
+            Context.T = time - EntryTime;
+            Context.Bpm = ReadBpm();
+            Context.Beat = Context.T * Context.Bpm / 60;
+            Context.IsPaused = scrController.instance != null && scrController.instance.paused;
+            Context.IsPlaying = !Context.IsPaused;
+            return Context.ToStateJson();
+        }
+
+        private void HandleFault()
+        {
             if (Host.Faulted)
             {
                 Plugin.Log("instance faulted: " + Host.LastError);

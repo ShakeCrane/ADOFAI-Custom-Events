@@ -2428,7 +2428,10 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
                 return JToken.DeepEquals(d.Raw["shape"], copy.Raw["shape"]) && d.GetString("n") == "9223372036854775807";
             });
             Check("MANIFEST-invalid-fields", () => EventManifest.Parse("{\"id\":\"test\",\"schemaVersion\":{}}", "", out _) == null);
-            Check("MANIFEST-api-version", () => EventManifest.Parse("{\"id\":\"test\",\"apiVersion\":3}", "", out _) == null);
+            Check("MANIFEST-api-version", () =>
+                EventManifest.Parse("{\"id\":\"test\",\"apiVersion\":4}", "", out _) == null &&
+                EventManifest.Parse("{\"id\":\"test\",\"apiVersion\":3,\"prepareChart\":true}", "", out _)?.PreparesChart == true &&
+                EventManifest.Parse("{\"id\":\"test\",\"apiVersion\":2,\"prepareChart\":true}", "", out _) == null);
             Check("MANIFEST-shader-bundle", () =>
             {
                 var valid = EventManifest.Parse("{\"id\":\"test\",\"schemaVersion\":2,\"shaderBundle\":\"assets/field.bundle\"}", "", out _);
@@ -3218,6 +3221,17 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
 
         private static void CheckScripts()
         {
+            Check("SCRIPT-legacy-apis", () =>
+            {
+                const string script = "function create(ctx){if(typeof ctx.game!=='undefined'||typeof __hostGame!=='undefined')" +
+                    "throw Error('new API leaked into a legacy package'); if (!fx.fieldState({tag:'old',alpha:0.5}).ok)" +
+                    "throw Error('legacy field control unavailable'); return {};}";
+                foreach (int api in new[] { 1, 2 })
+                    using (var host = ScriptHost.Create(script, "review/legacy-" + api, out _,
+                        new EventManifest { ApiVersion = api }))
+                        if (host == null || !host.Initialize(new EventContext(), null, out _)) return false;
+                return true;
+            });
             Check("SCRIPT-statement-budget", () =>
             {
                 using (var host = Host("function create(){return {update:function(){while(true){}}};}", "review/loop"))

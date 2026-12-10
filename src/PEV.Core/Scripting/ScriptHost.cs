@@ -73,6 +73,12 @@ var __pevReady = true;
         private JsValue _updateFn;
         private JsValue _disposeFn;
         private JsValue _context;
+        private JsValue _signalFn;
+        private JsValue _inputFn;
+        private JsValue _judgmentFn;
+        private JsValue _scoreFn;
+        private bool _readOnlyCallback;
+        private bool _runtime;
 
         public bool Faulted { get; private set; }
 
@@ -95,12 +101,16 @@ var __pevReady = true;
         private int _floorSeq = -1;
         private double _eventTime;
         private int _eventOrder;
+        private ADOFAI.LevelData _compileLevel;
+        private List<scrFloor> _compileFloors;
 
         public static ScriptHost Create(string source, string debugName, out string error,
-            PEV.Model.EventManifest manifest = null, ADOFAI.LevelEvent decoration = null)
+            PEV.Model.EventManifest manifest = null, ADOFAI.LevelEvent decoration = null, bool runtime = false,
+            bool prepare = false)
         {
             error = null;
-            var host = new ScriptHost { _debugName = debugName, _manifest = manifest, _decoration = decoration };
+            var host = new ScriptHost { _debugName = debugName, _manifest = manifest, _decoration = decoration,
+                _runtime = runtime, _readOnlyCallback = prepare };
             try
             {
                 host._engine = new Engine(options =>
@@ -127,6 +137,10 @@ var __pevReady = true;
 
                 host._engine.SetValue("__hostFx", new Func<string, string, string>(host.OnHostFx));
                 host._engine.Execute(Bootstrap);
+                if (manifest != null && manifest.ApiVersion <= 2)
+                    host._engine.Execute("fx.fieldState = function(o){ return JSON.parse(__hostFx('fieldstate', JSON.stringify(o || {}))); };");
+                if (host.HasGameApi)
+                    host._engine.SetValue("__hostGame", new Func<string, string, string>(host.OnHostGame));
                 host._engine.Execute(source);
                 return host;
             }
@@ -138,9 +152,97 @@ var __pevReady = true;
             }
         }
 
+        private bool HasGameApi => _manifest?.ApiVersion >= 3;
+        internal bool HasGameSignal => IsCallable(_signalFn);
+        internal bool HasInputFilter => IsCallable(_inputFn);
+        internal bool HasJudgment => IsCallable(_judgmentFn);
+        internal bool HasScore => IsCallable(_scoreFn);
+#if PEV_DIAGNOSTICS
+        internal string ReadGameProbe() => _engine?.Evaluate("JSON.stringify(gameProbe)").AsString();
+#endif
+
+        private bool IsCallable(JsValue fn) => !Faulted && _engine != null && fn != null && fn.IsObject();
+
+        internal string PrepareChart(EventContext context, IDictionary<string, object> parameters,
+            ADOFAI.LevelData level, List<scrFloor> floors)
+        {
+            _compileLevel = level;
+            _compileFloors = floors;
+            _floorSeq = context.FloorSeq;
+            _engine.SetValue("__ctx", context.ToStateJson());
+            _engine.SetValue("__params", JsonConvert.SerializeObject(SanitizeParams(parameters)));
+            var ctx = _engine.Evaluate("JSON.parse(__ctx)");
+            _engine.Invoke(_engine.Evaluate(AttachGameApi), ctx, _engine.GetValue("__hostGame"));
+            var call = _engine.Evaluate(
+                "(function(c){if(typeof prepareChart!=='function')throw Error('missing prepareChart(ctx, params)');" +
+                "return JSON.stringify(prepareChart(c,JSON.parse(__params)));})");
+            var result = _engine.Invoke(call, ctx);
+            return result.IsUndefined() ? null : result.AsString();
+        }
+
+        private string OnHostGame(string name, string json) =>
+            GameApi.Call(name, json, _debugName, _floorSeq, _eventTime, _eventOrder,
+                _runtime && !_readOnlyCallback, _compileLevel, _compileFloors);
+
+        private const string AttachGameApi = @"
+(function(c, call){
+  function send(name, args) { return JSON.parse(call(name, JSON.stringify(args))); }
+  Object.defineProperty(c, 'game', { value: Object.freeze({
+    describe: function(){ return send('describe', {}); },
+    read: function(domain, query){ return send('read', { domain: domain, query: query }); },
+    set: function(property, target, value){ return send('set', { property: property, target: target, value: value }); },
+    clear: function(property, target){ return send('clear', { property: property, target: target }); },
+    command: function(command, args){ return send('command', { command: command, args: args }); },
+    native: function(type, values, floor){ return send('native', { type: type, values: values, floor: floor }); },
+    spawnDecoration: function(key, type, values, floor){
+      return send('spawnDecoration', { key: key, type: type, values: values, floor: floor });
+    },
+    destroyDecoration: function(key){ return send('destroyDecoration', { key: key }); },
+    hud: function(key, props){ return send('hud', { key: key, props: props }); },
+    hudDestroy: function(key){ return send('hudDestroy', { key: key }); }
+  }), enumerable: true });
+})";
+
+        internal void NotifyGameEvent(string payload, string state) => InvokeGameCallback(_signalFn, payload, state, false);
+        internal bool? FilterInput(string payload, string state)
+        {
+            var answer = InvokeGameCallback(_inputFn, payload, state, true);
+            return answer.IsBoolean() ? (bool?)answer.AsBoolean() : null;
+        }
+
+        internal string FilterMargin(bool score, string payload, string state)
+        {
+            var answer = InvokeGameCallback(score ? _scoreFn : _judgmentFn, payload, state, true);
+            return answer.IsString() ? answer.AsString() : null;
+        }
+
+        private JsValue InvokeGameCallback(JsValue fn, string payload, string state, bool readOnly)
+        {
+            if (!IsCallable(fn)) return JsValue.Undefined;
+            bool wasReadOnly = _readOnlyCallback;
+            try
+            {
+                _readOnlyCallback = readOnly;
+                _engine.SetValue("__state", state);
+                _engine.SetValue("__gameEvent", payload);
+                var call = _engine.Evaluate(
+                    "(function(fn,self,ctx){var s=JSON.parse(__state); if(s.settings)Object.freeze(s.settings);" +
+                    "Object.keys(s).forEach(function(k){ctx[k]=s[k];}); return fn.call(self, JSON.parse(__gameEvent));})");
+                return _engine.Invoke(call, fn, _instance, _context);
+            }
+            catch (Exception e)
+            {
+                Faulted = true;
+                LastError = Describe(e, _debugName);
+                return JsValue.Undefined;
+            }
+            finally { _readOnlyCallback = wasReadOnly; }
+        }
+
         /// <summary>Host-side effect dispatch. Only whitelisted names reach the game.</summary>
         private string OnHostFx(string name, string argsJson)
         {
+            if (_readOnlyCallback) return "{\"ok\":false,\"error\":\"effects are unavailable inside read-only callbacks\"}";
             try
             {
                 if (LogInit && name == "set" && _setLogs < 2)
@@ -283,6 +385,7 @@ var __pevReady = true;
                 _instance = JsValue.Undefined;
                 _updateFn = JsValue.Undefined;
                 _disposeFn = JsValue.Undefined;
+                _signalFn = _inputFn = _judgmentFn = _scoreFn = JsValue.Undefined;
             }
             return Initialize(context, parameters, out error);
         }
@@ -307,6 +410,8 @@ var __pevReady = true;
                 _engine.SetValue("__params", paramsJson);
 
                 _context = _engine.Evaluate("(function(c){if(c.settings)Object.freeze(c.settings);return c;})(JSON.parse(__ctx))");
+                if (HasGameApi)
+                    _engine.Invoke(_engine.Evaluate(AttachGameApi), _context, _engine.GetValue("__hostGame"));
                 var createFn = _engine.Evaluate(
                     "(function(ctx){ return (typeof create === 'function') ? create(ctx, JSON.parse(__params)) : null; })");
                 var result = _engine.Invoke(createFn, _context);
@@ -317,6 +422,13 @@ var __pevReady = true;
                     var obj = _instance.AsObject();
                     _updateFn = obj.Get("update");
                     _disposeFn = obj.Get("dispose");
+                    if (HasGameApi)
+                    {
+                        _signalFn = obj.Get("onGameEvent");
+                        _inputFn = obj.Get("onInput");
+                        _judgmentFn = obj.Get("onJudgment");
+                        _scoreFn = obj.Get("onScore");
+                    }
                 }
                 return true;
             }
@@ -379,9 +491,14 @@ var __pevReady = true;
                 _instance = JsValue.Undefined;
                 _updateFn = JsValue.Undefined;
                 _disposeFn = JsValue.Undefined;
+                _signalFn = _inputFn = _judgmentFn = _scoreFn = JsValue.Undefined;
                 _context = JsValue.Undefined;
                 _engine = null;
-                GameBridge.DestroyScope(_debugName);
+                if (!_readOnlyCallback)
+                {
+                    if (HasGameApi) GameApi.DestroyScope(_debugName);
+                    GameBridge.DestroyScope(_debugName);
+                }
             }
         }
 

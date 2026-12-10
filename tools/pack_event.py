@@ -62,12 +62,15 @@ def validate(root, manifest, _included=False):
     if not isinstance(manifest, dict):
         return ["manifest must be an object"]
 
-    for field, supported in (("schemaVersion", (1, 2, 3, 4, 5)), ("apiVersion", (1, 2))):
+    for field, supported in (("schemaVersion", (1, 2, 3, 4, 5)), ("apiVersion", (1, 2, 3))):
         value = manifest.get(field, 1)
         if type(value) is not int or value not in supported:
             problems.append(f"unsupported {field}: {value!r} (supported: {supported})")
     if problems:
         return problems
+
+    if "prepareChart" in manifest and (manifest.get("apiVersion", 1) < 3 or type(manifest["prepareChart"]) is not bool):
+        problems.append("prepareChart requires API 3 and a boolean")
 
     if "includedEvents" in manifest:
         included = manifest["includedEvents"]
@@ -226,7 +229,7 @@ def validate(root, manifest, _included=False):
 
     if "globalSettings" in manifest:
         settings = manifest["globalSettings"]
-        if manifest.get("schemaVersion", 0) < 3 or manifest.get("apiVersion", 1) != 2:
+        if manifest.get("schemaVersion", 0) < 3 or manifest.get("apiVersion", 1) < 2:
             problems.append("globalSettings requires schemaVersion 3 and apiVersion 2")
         if not isinstance(settings, list):
             problems.append("globalSettings must be an array")

@@ -183,6 +183,7 @@ namespace PEV.Model
         public string Version = "1.0.0";
         public int ApiVersion = 1;
         public bool UsesLevelClock;
+        public bool PreparesChart;
         public readonly Dictionary<string, string> VideoPreviewBindings = new Dictionary<string, string>(StringComparer.Ordinal);
         public string Entry = "main.js";
         public string IconPath;
@@ -292,6 +293,12 @@ namespace PEV.Model
             m.Id = root.Value<string>("id");
             m.Version = root.Value<string>("version") ?? "1.0.0";
             m.ApiVersion = root.Value<int?>("apiVersion") ?? 1;
+            if (root["prepareChart"] != null)
+            {
+                if (m.ApiVersion < 3 || root["prepareChart"].Type != JTokenType.Boolean)
+                { error = "prepareChart requires API 3 and a boolean"; return null; }
+                m.PreparesChart = root.Value<bool>("prepareChart");
+            }
             m.Entry = root.Value<string>("entry") ?? "main.js";
             m.IconPath = root.Value<string>("icon");
             if (root["shaderBundle"] != null && root["shaderBundle"].Type != JTokenType.String)
@@ -338,9 +345,9 @@ namespace PEV.Model
             }
             if ((m.SchemaVersion != 1 && m.SchemaVersion != 2 && m.SchemaVersion != 3 && m.SchemaVersion != 4 &&
                  m.SchemaVersion != 5) ||
-                (m.ApiVersion != 1 && m.ApiVersion != 2))
+                (m.ApiVersion != 1 && m.ApiVersion != 2 && m.ApiVersion != 3))
             {
-                error = $"unsupported schemaVersion {m.SchemaVersion} or apiVersion {m.ApiVersion} (supported schemas: 1, 2, 3, 4, 5; API: 1, 2)";
+                error = $"unsupported schemaVersion {m.SchemaVersion} or apiVersion {m.ApiVersion} (supported schemas: 1, 2, 3, 4, 5; API: 1, 2, 3)";
                 return null;
             }
             if (root["includedEvents"] != null)

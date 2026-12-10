@@ -1,9 +1,11 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Linq;
 using System.Text;
 using ADOFAI;
 using HarmonyLib;
+using Newtonsoft.Json.Linq;
 using PEV.Scripting;
 using UnityEngine;
 
@@ -174,7 +176,45 @@ namespace PEV.Diagnostics
                 Row("PLAY-ADVANCES", second > first && first >= 0 ? "PASS" : "FAIL",
                     "media " + first.ToString("F2") + " -> " + second.ToString("F2") + " in gameplay");
 
+                yield return VerifyGameApi();
                 File.AppendAllText(_resultPath, "DONE\tok\n");
+            }
+
+            private static IEnumerator VerifyGameApi()
+            {
+                const string id = "pev.diagnostics.game-api";
+                if (!PEV.Registry.EventRegistry.TryGetById(id, out _)) yield break;
+                float deadline = Time.realtimeSinceStartup + 10f;
+                JObject probe = null;
+                while (Time.realtimeSinceStartup < deadline)
+                {
+                    var instance = RuntimeHost.Instance?.Instances.FirstOrDefault(item => item.Data.Id == id);
+                    try
+                    {
+                        string json = instance?.Host?.ReadGameProbe();
+                        if (json != null) probe = JObject.Parse(json);
+                    }
+                    catch { }
+                    if (probe?.Value<bool>("operation") == true && probe.Value<bool>("score") && probe.Value<bool>("beat")) break;
+                    yield return null;
+                }
+                foreach (string name in new[] { "read", "prepared", "set", "clear", "native", "beat", "score", "readOnly", "hud", "decoration", "operation" })
+                    Row("GAME-" + name, probe?.Value<bool>(name) == true ? "PASS" : "FAIL", probe?.ToString(Newtonsoft.Json.Formatting.None));
+                var floor = ADOBase.lm?.listFloors?.FirstOrDefault(tile => tile.seqID == 1);
+                bool compiled = floor != null && Math.Abs(floor.marginScale - 1.75) < .0001;
+                bool native = ADOBase.lm?.listFloors[0].GetComponents<ffxFlashPlus>()
+                    .Any(fx => fx.sourceLevelEvent?.eventType == LevelEventType.Flash) == true;
+                Row("GAME-native-executed", native ? "PASS" : "FAIL");
+                Row("GAME-compiled-floor", compiled ? "PASS" : "FAIL");
+                string chart = ADOBase.customLevel?.levelData?.Encode();
+                Row("GAME-compile-unsaved", chart != null && !chart.Contains("\"ScaleMargin\"") ? "PASS" : "FAIL");
+                var planet = ADOBase.playerManager?.players.FirstOrDefault()?.planetarySystem?.chosenPlanet;
+                bool judgment = planet != null && GameSignals.ProbeNativeJudgment(planet) == HitMargin.PerfectPlus;
+                Row("GAME-judgment", judgment ? "PASS" : "FAIL");
+                var player = planet?.player;
+                bool input = player != null && !player.HitInputEvent(state: InputEventState.Up) &&
+                    player.HitInputEvent(isAuto: true, state: InputEventState.Up);
+                Row("GAME-input", input ? "PASS" : "FAIL");
             }
 
             private static bool scnEditorIsLoading()
