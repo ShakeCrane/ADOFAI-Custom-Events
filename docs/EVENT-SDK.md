@@ -551,7 +551,7 @@ function create(ctx) {
 | 装饰、文字及粒子 | `MoveDecorations`、`SetParticle`、`EmitParticle`、`SetText`、`SetObject`、`SetDefaultText` |
 | 声音 | `SetHitsound`、`SetHoldSound`、`PlaySound` |
 
-查询 `game.read("nativeEvent", {type})` 获取指定类型的字段和默认值。在运行期，触发时点和条件由脚本管理，使用 `prepareChart` 时可以沿用原生 `angleOffset`、`eventTag` 与原生触发规则。
+查询 `game.read("nativeEvent", {type})` 获取指定类型的字段和默认值。`properties` 为可写字段并集，`runtimeProperties` 用于即时调用或创建装饰，`prepareProperties` 用于编译。运行期由脚本管理触发时点和条件，编译时可沿用原生 `angleOffset`、`eventTag` 与原生触发规则。若要兼容更早的测试构建，先检查这些字段是否存在。
 
 ### 游戏通知、判定与计分
 
@@ -597,6 +597,8 @@ function create(ctx, params) {
 | 自由移动 | `FreeRoam`、`FreeRoamTwirl`、`FreeRoamRemove`、`FreeRoamWarning` |
 
 ### 版本兼容与能力边界
+
+`game.describe().value.limits` 给出当前上限。单实例每次编译最多返回 1024 行，全谱面每轮最多追加 8192 行，每条生成的 RepeatEvents 最多重复 1024 次。速度或倍率须为正数，Multitap 的 taps 为 1–1000。同格只允许一条启用的 SetConditionalEvents，原谱面优先，其余按编译顺序处理。任意一行无效将撤销该次回调的整批输出，日志含事件 ID 和实例 UID。运行期共享操作队列最多容纳 1024 个待执行操作，队满时调用返回 `ok: false`。分页最多 1024 项。
 
 `schemaVersion` 控制文件结构，`apiVersion` 控制脚本可见接口。Core 更新继续识别已支持的 schema，沿用旧 API 的时钟、参数、单位和返回值。新入口按 API 版本选择。需要改变既有含义时增加接口或提升 API 版本，旧入口继续按原版本解释。API 1 或 2 的包沿用原 manifest。`ctx.game` 由 API 3 请求。本版保留原有视频、调色和区域入口，恢复历史 `fx.fieldState` 调用；早期无现行渲染资源声明的噪域包仍需配套现行噪域模板。
 

@@ -36,19 +36,22 @@ namespace PEV.Scripting
         private bool _live;
         private LevelData _gameLevel;
         private readonly List<EventInstance> _gameInstances = new List<EventInstance>();
-        private bool _gameApiWasActive;
+        private bool _wasPlaying;
 
-        internal static bool GameApiActive
+        private bool PlayingLevel
         {
             get
             {
-                if (_instance == null || _instance._gameInstances.Count == 0) return false;
+                if (!_live) return false;
                 var editor = ADOBase.editor;
-                if (editor != null) return editor.playMode && ReferenceEquals(editor.levelData, _instance._gameLevel);
+                if (editor != null) return editor.playMode && ReferenceEquals(editor.levelData, _gameLevel);
                 var scene = ADOBase.customLevel;
-                return scene != null && ReferenceEquals(scene.levelData, _instance._gameLevel);
+                return scene != null && ReferenceEquals(scene.levelData, _gameLevel);
             }
         }
+
+        internal static bool GameApiActive =>
+            _instance != null && _instance._gameInstances.Count > 0 && _instance.PlayingLevel;
 
         internal static bool IsGameScopeActive(string scope) => GameApiActive &&
             _instance._gameInstances.Any(inst => inst.Phase == InstancePhase.Running && inst.Key == scope);
@@ -161,80 +164,34 @@ namespace PEV.Scripting
             if (level == null) return;
             _gameLevel = level;
 
-            var floors = ADOBase.lm != null ? ADOBase.lm.listFloors : null;
-            int built = 0;
+            ArmRows(level.decorations);
+            ArmRows(level.levelEvents);
+            _live = _instances.Count > 0;
+            Plugin.Log($"runtime: {_instances.Count} instance(s) armed");
 
-            // Decorations first. A decoration-backed event lives in level.decorations, not in
-            // levelEvents, so iterating only the latter is why a placed field never ran.
-            try
+            void ArmRows(IEnumerable<LevelEvent> rows)
             {
-                var decorations = level.decorations;
-                if (decorations != null)
+                if (rows == null) return;
+                foreach (var ev in rows)
                 {
-                    foreach (var ev in decorations)
-                    {
-                        if (ev == null || !ev.active) continue;
-                        if (!LevelStorage.TryGetData(ev, out var data)) continue;
-                        if (data.IsPlaceholder) continue;
-                        if (!EventRegistry.TryGetById(data.Id, out var manifest)) continue;
-
-                        Arm(ev, data, manifest, floors, describeFields);
-                        built++;
-                    }
+                    if (ev == null || !ev.active || !LevelStorage.TryGetData(ev, out var data) ||
+                        data.IsPlaceholder || !EventRegistry.TryGetById(data.Id, out var manifest)) continue;
+                    try { Arm(ev, data, manifest, describeFields); }
+                    catch (Exception e) { Plugin.Log($"runtime: {data.Id} on floor {ev.floor} failed: {e.Message}"); }
                 }
             }
-            catch (Exception e)
-            {
-                Plugin.Log("runtime: decoration arm failed: " + e.Message);
-            }
-
-            foreach (var ev in level.levelEvents)
-            {
-                if (ev == null || !ev.active) continue;
-                if (!LevelStorage.TryGetData(ev, out var data)) continue;
-
-                // A placeholder stands for a package we could not resolve; there is no
-                // script to run, and running the placeholder's own would be wrong.
-                if (data.IsPlaceholder) continue;
-
-                if (!EventRegistry.TryGetById(data.Id, out var manifest)) continue;
-
-                Arm(ev, data, manifest, floors, describeFields);
-                built++;
-            }
-
-            _live = built > 0;
-            Plugin.Log($"runtime: {built} instance(s) armed");
         }
 
-        private void Arm(LevelEvent ev, EventInstanceData data, PEV.Model.EventManifest manifest, List<scrFloor> floors,
-            bool describeFields)
+        private void Arm(LevelEvent ev, EventInstanceData data, PEV.Model.EventManifest manifest, bool describeFields)
         {
-            // Floor times are not reliable at arm time (the path may not be rebuilt yet),
-            // so this is only a first guess. EventInstance re-resolves it on start and
-            // ignores a NaN here rather than propagating it into every frame.
-            double entry = 0;
-            if (floors != null && ev.floor >= 0 && ev.floor < floors.Count)
-            {
-                double t = floors[ev.floor].entryTime;
-                if (!double.IsNaN(t) && !double.IsInfinity(t)) entry = t;
-            }
-
             var inst = new EventInstance
             {
                 LevelEvent = ev,
                 Data = data,
                 Manifest = manifest,
-                EntryTime = entry,
-                EntryTimeResolved = false,
+                AnchorAtLevelStart = manifest.UsesLevelClock || ev.floor < 0,
                 EventOrder = _instances.Count
             };
-
-            if (manifest.UsesLevelClock)
-            {
-                inst.EntryTime = 0;
-                inst.AnchorAtLevelStart = true;
-            }
 
             // A decoration row is a decoration: bind the instance to it so every frame reads
             // the live component instead of the values frozen at the last save. The scope has
@@ -260,9 +217,7 @@ namespace PEV.Scripting
 
         private void LateUpdate()
         {
-            bool playing = _live && (ADOBase.editor == null || ADOBase.editor.playMode);
-            double time = _lastSongTime;
-            _gpuDriver.Tick(playing, time);
+            _gpuDriver.Tick(PlayingLevel, _lastSongTime);
         }
 
         private void Update()
@@ -282,7 +237,7 @@ namespace PEV.Scripting
             // decoration, and a paused surface must still hold the frame the clock asked for.
             // Ownership is declared first: while the editor is idle the preview draws these
             // rows and the runtime must not put a second quad on the same decoration.
-            bool playingScene = ADOBase.editor == null || ADOBase.editor.playMode;
+            bool playingScene = PlayingLevel;
             VideoSurface.RuntimeActive = playingScene;
             try { VideoSurface.Refresh(); } catch { }
 
@@ -291,15 +246,15 @@ namespace PEV.Scripting
             // while the song is paused or before play begins.
             try { ScreenEffectPipeline.Tick(); } catch { }
 
-            bool gameApi = GameApiActive;
-            if (!gameApi && _gameApiWasActive)
+            if (!playingScene && _wasPlaying)
             {
-                foreach (var inst in _gameInstances) inst.Reset();
+                foreach (var inst in _instances) inst.Reset();
                 GameSignals.Clear();
                 GameApi.ClearPending();
+                _lastSongTime = double.NegativeInfinity;
             }
-            _gameApiWasActive = gameApi;
-            if (!playingScene || !_live || _instances.Count == 0) return;
+            _wasPlaying = playingScene;
+            if (!playingScene) return;
 
             double songTime;
             try
@@ -343,13 +298,14 @@ namespace PEV.Scripting
             for (int i = 0; i < _instances.Count; i++)
             {
                 var inst = _instances[i];
-                if (inst.Manifest.ApiVersion >= 3 && !gameApi) continue;
                 try
                 {
                     if (inst.Phase == InstancePhase.Dormant && advancing)
+                    {
                         inst.ResolveEntryTime();
-                    if (inst.Phase == InstancePhase.Dormant && advancing && songTime >= inst.EntryTime)
-                        inst.Begin();
+                        if (!inst.EntryTimeResolved && !inst.AnchorAtLevelStart) continue;
+                        if (songTime >= inst.EntryTime) inst.Begin();
+                    }
 
                     if (inst.Phase == InstancePhase.Running)
                         inst.Tick(songTime, advancing);
@@ -362,7 +318,7 @@ namespace PEV.Scripting
                 }
             }
 
-            if (!gameApi) return;
+            if (!GameApiActive) return;
             while (GameSignals.TryNext(out var signal))
             {
                 foreach (var inst in _gameInstances)
@@ -388,7 +344,7 @@ namespace PEV.Scripting
             _instances.Clear();
             _gameInstances.Clear();
             _gameLevel = null;
-            _gameApiWasActive = false;
+            _wasPlaying = false;
             GameSignals.Clear();
             GameApi.ClearPending();
             _live = false;

@@ -11,6 +11,7 @@ namespace PEV.Scripting
     /// <summary>Versioned, plain-data access to the chart's running game systems.</summary>
     internal static partial class GameApi
     {
+        private const int MaxPending = 1024;
         private static readonly string[] Domains =
             { "level", "angles", "floor", "floors", "events", "players", "planets", "input",
               "decorations", "camera", "audio", "score", "gameplay", "nativeEvent" };
@@ -20,7 +21,8 @@ namespace PEV.Scripting
         {
             try
             {
-                JObject args = JObject.Parse(json);
+                var args = JsonConvert.DeserializeObject<JObject>(json, new JsonSerializerSettings
+                    { DateParseHandling = DateParseHandling.None }) ?? throw new ArgumentException("expected game arguments");
                 object result;
                 switch (method)
                 {
@@ -30,7 +32,9 @@ namespace PEV.Scripting
                             prepareEvents = NativeEvents.Concat(PreparedOnly).Select(item => item.ToString()).ToArray(),
                             decorationEvents = DecorationEvents.Select(item => item.ToString()).ToArray(),
                             signals = GameSignals.Names, callbacks = new[] { "onGameEvent", "onInput", "onJudgment", "onScore" },
-                            judgmentMargins = GameSignals.Margins };
+                            judgmentMargins = GameSignals.Margins,
+                            limits = new { prepareRows = MaxPreparedRows, chartRows = MaxPreparedRowsPerChart,
+                                repeats = MaxRepeats, pendingOperations = MaxPending, pageSize = 1024 } };
                         break;
                     case "read":
                         result = Read(RequireString(args, "domain"), ReadObject(args, "query"), floor, compileLevel, compileFloors);
@@ -148,8 +152,15 @@ namespace PEV.Scripting
                     var type = DecorationEvents.FirstOrDefault(item => item.ToString() == nativeName);
                     if (type == LevelEventType.None) type = NativeType(nativeName, prepare: true);
                     var definition = new LevelEvent(eventFloor < 0 ? 0 : eventFloor, type);
-                    return new { type = type.ToString(), defaults = definition.Encode(true),
-                        properties = definition.info.propertiesInfo.Keys.ToArray() };
+                    bool runtime = NativeEvents.Contains(type) || DecorationEvents.Contains(type);
+                    bool prepare = !DecorationEvents.Contains(type);
+                    var fields = definition.info.propertiesInfo;
+                    var properties = fields.Where(pair => Writable(pair.Value, prepare)).Select(pair => pair.Key).ToArray();
+                    var defaults = definition.Encode(true).Where(pair => properties.Contains(pair.Key))
+                        .ToDictionary(pair => pair.Key, pair => pair.Value);
+                    return new { type = type.ToString(), defaults, properties,
+                        runtimeProperties = runtime ? properties.Where(name => Writable(fields[name], false)).ToArray() : Array.Empty<string>(),
+                        prepareProperties = prepare ? properties : Array.Empty<string>() };
                 default: throw new ArgumentException("unknown game data domain: " + domain);
             }
         }

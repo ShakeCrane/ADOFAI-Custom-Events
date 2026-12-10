@@ -258,6 +258,8 @@ namespace PEV.Scripting
             Phase = InstancePhase.Dormant;
             LastT = double.NegativeInfinity;
             EntryTimeResolved = false;
+            FloorEntryTime = 0;
+            _floorBpm = 0;
         }
 
         private static double ReadBpm()

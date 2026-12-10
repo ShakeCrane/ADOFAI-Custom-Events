@@ -73,6 +73,7 @@ var __pevReady = true;
         private JsValue _updateFn;
         private JsValue _disposeFn;
         private JsValue _context;
+        private JsValue _invokeCallback;
         private JsValue _signalFn;
         private JsValue _inputFn;
         private JsValue _judgmentFn;
@@ -137,6 +138,12 @@ var __pevReady = true;
 
                 host._engine.SetValue("__hostFx", new Func<string, string, string>(host.OnHostFx));
                 host._engine.Execute(Bootstrap);
+                // Compile the adapter once per engine, including for synchronous judgment calls.
+                host._invokeCallback = host._engine.Evaluate(
+                    "(function(fn, self, ctx, stateJson, arg) {" +
+                    "var state = JSON.parse(stateJson); if(state.settings) Object.freeze(state.settings);" +
+                    "Object.keys(state).forEach(function(k){ ctx[k] = state[k]; });" +
+                    "return fn.call(self, typeof arg === 'string' ? JSON.parse(arg) : arg); })");
                 if (manifest != null && manifest.ApiVersion <= 2)
                     host._engine.Execute("fx.fieldState = function(o){ return JSON.parse(__hostFx('fieldstate', JSON.stringify(o || {}))); };");
                 if (host.HasGameApi)
@@ -171,7 +178,7 @@ var __pevReady = true;
             _floorSeq = context.FloorSeq;
             _engine.SetValue("__ctx", context.ToStateJson());
             _engine.SetValue("__params", JsonConvert.SerializeObject(SanitizeParams(parameters)));
-            var ctx = _engine.Evaluate("JSON.parse(__ctx)");
+            var ctx = _engine.Evaluate("(function(c){if(c.settings)Object.freeze(c.settings);return c;})(JSON.parse(__ctx))");
             _engine.Invoke(_engine.Evaluate(AttachGameApi), ctx, _engine.GetValue("__hostGame"));
             var call = _engine.Evaluate(
                 "(function(c){if(typeof prepareChart!=='function')throw Error('missing prepareChart(ctx, params)');" +
@@ -182,7 +189,7 @@ var __pevReady = true;
 
         private string OnHostGame(string name, string json) =>
             GameApi.Call(name, json, _debugName, _floorSeq, _eventTime, _eventOrder,
-                _runtime && !_readOnlyCallback, _compileLevel, _compileFloors);
+                _runtime && !_readOnlyCallback && _context != null && _context.IsObject(), _compileLevel, _compileFloors);
 
         private const string AttachGameApi = @"
 (function(c, call){
@@ -223,12 +230,7 @@ var __pevReady = true;
             try
             {
                 _readOnlyCallback = readOnly;
-                _engine.SetValue("__state", state);
-                _engine.SetValue("__gameEvent", payload);
-                var call = _engine.Evaluate(
-                    "(function(fn,self,ctx){var s=JSON.parse(__state); if(s.settings)Object.freeze(s.settings);" +
-                    "Object.keys(s).forEach(function(k){ctx[k]=s[k];}); return fn.call(self, JSON.parse(__gameEvent));})");
-                return _engine.Invoke(call, fn, _instance, _context);
+                return _engine.Invoke(_invokeCallback, fn, _instance, _context, state, payload);
             }
             catch (Exception e)
             {
@@ -451,15 +453,7 @@ var __pevReady = true;
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
             {
-                _engine.SetValue("__state", stateJson);
-
-                // Call through a wrapper so the argument list is unambiguous. Invoking the
-                // function object directly let Jint bind the extra arguments as its own
-                // overload parameters, and update() received undefined instead of t.
-                var call = _engine.Evaluate(
-                    "(function(fn, self, ctx, t){ var state = JSON.parse(__state); " +
-                    "if(state.settings)Object.freeze(state.settings); Object.keys(state).forEach(function(k){ctx[k] = state[k];}); return fn.call(self, t); })");
-                _engine.Invoke(call, _updateFn, _instance, _context, t);
+                _engine.Invoke(_invokeCallback, _updateFn, _instance, _context, stateJson, t);
                 UpdateCalls++;
             }
             catch (Exception e)
@@ -493,6 +487,7 @@ var __pevReady = true;
                 _disposeFn = JsValue.Undefined;
                 _signalFn = _inputFn = _judgmentFn = _scoreFn = JsValue.Undefined;
                 _context = JsValue.Undefined;
+                _invokeCallback = JsValue.Undefined;
                 _engine = null;
                 if (!_readOnlyCallback)
                 {

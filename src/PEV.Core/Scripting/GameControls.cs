@@ -179,16 +179,37 @@ namespace PEV.Scripting
             throw new ArgumentException("native runtime event is unavailable: " + name);
         }
 
+        private static bool Writable(ADOFAI.PropertyInfo property, bool prepare)
+        {
+            if (!property.encode || (property.pro && !LevelEvent.enableProEvents)) return false;
+            switch (property.name)
+            {
+                case "floor": case "components": return false;
+                case "eventTag": case "angleOffset": return prepare;
+                default: return true;
+            }
+        }
+
         private static LevelEvent DecodeNative(LevelEventType type, JObject values, int floor, bool prepare = false)
         {
             var row = new LevelEvent(floor, type);
             var data = new Dictionary<string, object> { ["floor"] = floor, ["eventType"] = type.ToString() };
             foreach (var item in values.Properties())
             {
-                if (!row.info.propertiesInfo.TryGetValue(item.Name, out var property) ||
-                    !property.encode || item.Name == "floor" || item.Name == "components" ||
-                    (!prepare && (item.Name == "eventTag" || item.Name == "angleOffset")))
+                if (!row.info.propertiesInfo.TryGetValue(item.Name, out var property) || !Writable(property, prepare))
                     throw new ArgumentException("unsupported native property: " + item.Name);
+                if (property.type == PropertyType.Float || property.type == PropertyType.Int ||
+                    property.type == PropertyType.Rating)
+                    Number(item.Value, -float.MaxValue, float.MaxValue);
+                if (property.type == PropertyType.Enum)
+                {
+                    object option = DecodeValue(item.Value);
+                    if (!(option is int || option is string) || !Enum.IsDefined(property.enumType, option))
+                        throw new ArgumentException("invalid native option: " + item.Name);
+                }
+                if (property.type == PropertyType.Bool && item.Value.Type != JTokenType.Boolean &&
+                    !Equals(item.Value.ToString(), "Enabled") && !Equals(item.Value.ToString(), "Disabled"))
+                    throw new ArgumentException("invalid native boolean: " + item.Name);
                 if (property.type == PropertyType.File)
                 {
                     if (item.Value.Type != JTokenType.String) throw new ArgumentException("native media path must be a string");
@@ -249,7 +270,8 @@ namespace PEV.Scripting
         {
             var floor = Floor(row.floor);
             var conductor = scrConductor.instance;
-            if (floor == null || conductor == null || conductor.song == null) return;
+            if (floor == null || conductor == null || conductor.song == null)
+                throw new InvalidOperationException("native event target is no longer available");
             var previouslyAttached = new HashSet<ffxPlusBase>(floor.GetComponents<ffxPlusBase>());
             try
             {
@@ -258,10 +280,10 @@ namespace PEV.Scripting
                 floor.plusEffects.Remove(effect);
                 if (!ActiveNative.TryGetValue(scope, out var effects))
                     ActiveNative[scope] = effects = new List<ffxPlusBase>();
-                effects.Add(effect);
                 effect.PrepVfx();
                 effect.startTime = GameSignals.SongTime();
                 effect.StartEffect();
+                effects.Add(effect);
             }
             catch
             {
@@ -336,6 +358,7 @@ namespace PEV.Scripting
 
         private static long Enqueue(string scope, Action action)
         {
+            if (Pending.Count >= MaxPending) throw new InvalidOperationException("game operation queue is full");
             long id = ++_nextOperation;
             Pending.Enqueue((scope, id, action));
             return id;
