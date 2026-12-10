@@ -77,7 +77,7 @@ class PackageValidationTests(unittest.TestCase):
     def test_invalid_fields_are_reported(self):
         for field, values in {
             "schemaVersion": (None, "1", True, 0, 6, []),
-            "apiVersion": (None, "1", True, 0, 3, {}),
+            "apiVersion": (None, "1", True, 0, 4, {}),
             "id": (None, "", "  ", 3),
             "version": (None, "", 3),
             "entry": (None, "", []),
@@ -218,6 +218,11 @@ class PackageValidationTests(unittest.TestCase):
         ):
             with self.subTest(overrides=overrides):
                 self.assertTrue(validate(self.root, dict(valid, **overrides)))
+
+    def test_api_three_preparation_is_opt_in(self):
+        self.assertEqual([], validate(self.root, dict(self.manifest, apiVersion=3, prepareChart=True)))
+        self.assertTrue(validate(self.root, dict(self.manifest, apiVersion=2, prepareChart=True)))
+        self.assertTrue(validate(self.root, dict(self.manifest, apiVersion=3, prepareChart="true")))
 
     def test_qualified_enum_is_valid(self):
         manifest = dict(self.manifest, params=[{"name": "x", "type": "Enum:Example.Type, Assembly"}])

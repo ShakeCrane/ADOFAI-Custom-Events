@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 5,
+  "apiVersion": 3,
+  "id": "pev.diagnostics.game-api",
+  "version": "1.0.0",
+  "entry": "main.js",
+  "clock": "level",
+  "prepareChart": true
+}

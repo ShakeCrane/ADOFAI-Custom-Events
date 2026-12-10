@@ -125,6 +125,14 @@ namespace PEV.Scripting
                 case "field": return NoiseFieldRenderer.Set(Str(args, "key"), args, out error);
                 case "fielddestroy": return NoiseFieldRenderer.Destroy(Str(args, "key"), args, out error);
                 case "fieldmove": return FieldOverride(args, effectName, out error);
+                case "fieldstate":
+                    if (args != null && args.TryGetValue("phase", out var phase))
+                    {
+                        args["key"] = "phase";
+                        args["value"] = phase;
+                        return SetTaggedValue(args, out error);
+                    }
+                    return FieldOverride(args, effectName, out error);
 
                 // Video surfaces are the same kind of host primitive: decoding, texture
                 // ownership and the decoration binding live in Core, while the package
