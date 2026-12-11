@@ -7,9 +7,6 @@
 // exactly one host call for the whole event, and an animating one produces one per frame
 // while it moves. That is what keeps a screen-wide effect free at rest.
 
-var NEUTRAL_CURVE = '0,0;1,1';
-var NEUTRAL_HUE_CURVE = '0,0.5;1,0.5';
-
 var EASES = {
   Linear: function (p) { return p; },
   InSine: function (p) { return 1 - Math.cos(p * Math.PI * 0.5); },
@@ -41,10 +38,12 @@ function parseCurve(text, fallbackFlat) {
   var flat = [];
   for (var i = 0; i < parts.length; i++) {
     var pair = parts[i].split(',');
-    if (pair.length < 2) continue;
+    if (pair.length !== 2 || !pair[0].trim() || !pair[1].trim()) continue;
     var x = num(pair[0], NaN), y = num(pair[1], NaN);
     if (!isFinite(x) || !isFinite(y)) continue;
-    flat.push(x, y);
+    x = clamp01(x);
+    if (flat.length && x <= flat[flat.length - 2] + 0.0001) continue;
+    flat.push(x, clamp01(y));
     if (flat.length >= 32) break;
   }
   return flat.length >= 4 ? flat : fallbackFlat;
@@ -54,15 +53,17 @@ function parseCurve(text, fallbackFlat) {
 // the table lookup, and it is what makes the default state a true no-op rather than a
 // pass-through that still costs six texture fetches per pixel.
 function isIdentityCurve(flat) {
+  // The host holds the endpoint values outside the authored input range.
+  if (flat[0] !== 0 || flat[flat.length - 2] !== 1) return false;
   for (var i = 0; i + 1 < flat.length; i += 2) {
-    if (Math.abs(flat[i] - flat[i + 1]) > 0.002) return false;
+    if (flat[i] !== flat[i + 1]) return false;
   }
   return true;
 }
 
 function isFlatHalf(flat) {
   for (var i = 0; i + 1 < flat.length; i += 2) {
-    if (Math.abs(flat[i + 1] - 0.5) > 0.002) return false;
+    if (flat[i + 1] !== 0.5) return false;
   }
   return true;
 }
@@ -89,9 +90,11 @@ function vec2(value) {
 }
 
 function create(ctx, params) {
+  if (params.enabled === false) return { update: function () {} };
   var easeName = typeof params.ease === 'string' ? params.ease : 'OutCubic';
-  var ease = EASES[easeName] || EASES.OutCubic;
-  var seconds = Math.max(0, num(params.duration, 0)) * (ctx.tileSecondsPerBeat || ctx.secondsPerBeat || 0.5);
+  var ease = Object.prototype.hasOwnProperty.call(EASES, easeName) ? EASES[easeName] : EASES.OutCubic;
+  var beats = Math.max(0, Math.min(64, num(params.duration, 0)));
+  var seconds = beats * (ctx.tileSecondsPerBeat || ctx.secondsPerBeat || 0.5);
   var mode = params.mode === 'Stack' ? 'stack' : 'replace';
 
   var master = parseCurve(params.curveMaster, [0, 0, 1, 1]);
@@ -107,7 +110,7 @@ function create(ctx, params) {
   var hueUsed = !isFlatHalf(hueHue) || !isFlatHalf(hueSat) || !isFlatHalf(hueLuma);
 
   var lutPath = '';
-  if (typeof params.lutPreset === 'string' && BUNDLED_LUTS[params.lutPreset]) {
+  if (typeof params.lutPreset === 'string' && Object.prototype.hasOwnProperty.call(BUNDLED_LUTS, params.lutPreset)) {
     lutPath = BUNDLED_LUTS[params.lutPreset];
   } else if (typeof params.lutFile === 'string') {
     lutPath = params.lutFile.replace(/^\s+|\s+$/g, '');
@@ -120,8 +123,7 @@ function create(ctx, params) {
   var base = {
     mode: mode,
     order: 0,
-    fade: seconds,
-    enabled: params.enabled !== false,
+    enabled: true,
     floats: {
       _Strength: clamp01(num(params.strength, 1)),
       _Exposure: num(params.exposure, 0),
@@ -156,43 +158,24 @@ function create(ctx, params) {
     lut: { enabled: lutPath.length > 0, path: lutPath }
   };
 
-  var lastPayload = null;
-  var settled = false;
-
-  function payload(weight) {
-    base.weight = weight;
-    return JSON.stringify(base);
-  }
+  var lastWeight = null;
 
   return {
     update: function (t) {
-      if (t < 0) return;
+      if (!(t >= 0)) return;
+      var weight = t < seconds ? ease(t / seconds) : 1;
+      if (weight === lastWeight) return;
 
-      var weight = 1;
-      if (seconds > 0.0001 && t < seconds) {
-        weight = ease(clamp01(t / seconds));
-      } else if (seconds > 0.0001 && settled) {
-        // Already at full weight; nothing about the effect can change from here.
-        return;
-      }
-
-      var body = payload(seconds > 0.0001 ? weight : 1);
-      if (body === lastPayload) return;
-
+      // Only the first accepted replacement starts the previous layer's fade.
+      // A checkpoint may have already skipped part or all of that interval.
+      if (lastWeight === null) base.fade = Math.max(0, seconds - t);
+      base.weight = weight;
       var result = fx.screen(base);
-      if (result && result.ok) {
-        lastPayload = body;
-        if (seconds <= 0.0001 || t >= seconds) settled = true;
-      } else {
-        // Retry on the next frame rather than leaving the screen ungraded for the event.
-        lastPayload = null;
-      }
+      if (result && result.ok) lastWeight = weight;
     },
 
     dispose: function () {
-      fx.screenClear();
-      lastPayload = null;
-      settled = false;
+      if (lastWeight !== null && fx.screenClear().ok) lastWeight = null;
     }
   };
 }

@@ -1,60 +1,46 @@
-// Pulse — the continuous-effect reference.
-//
-// Unlike CameraWarp and ScreenShake, this event does real work on every frame: it
-// derives position, scale and alpha from t and pushes them into a host-managed object.
-// That is the shape most non-trivial effects take.
-//
-// Things worth copying from here:
-//   - t is relative to the tile and is NOT monotonic; it resets on restart.
-//   - object keys are scoped by the host, so two instances can use the same key.
-//   - dispose() destroys the object; the host also reclaims it on teardown.
+// All motion follows tile-relative song time, including checkpoint jumps.
+function bounded(value, fallback, min, max) {
+  var n = Number(value);
+  return isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+}
 
 function create(ctx, params) {
   var key = "pulse";
-  var started = false;
-  var duration = params.duration > 0 ? params.duration : 1;
-  var cycles = params.cycles > 0 ? params.cycles : 1;
+  var alive = false;
+  var duration = bounded(params.duration, 4, 0.25, 32);
+  var cycles = bounded(params.cycles, 2, 0.25, 32);
+  var size = bounded(params.size, 0.8, 0.01, 3);
+  var drift = bounded(params.drift, 0.25, 0, 1);
+  var fade = Math.min(0.12, duration / 4);
+
+  function clear() {
+    if (alive && fx.destroy(key).ok) alive = false;
+  }
 
   return {
     update: function (t) {
-      if (t < 0) return;
-
-      if (t > duration) {
-        if (started) {
-          started = false;
-          fx.destroy(key);
-        }
+      if (!(t >= 0 && t < duration)) {
+        clear();
         return;
       }
 
-      if (!started) {
-        started = true;
-        fx.create(key, { color: params.color, scale: params.size, alpha: 0 });
-      }
-
-      // Normalised progress through the event's own lifetime.
       var p = t / duration;
-
-      // Breathing: a sine over the requested cycle count.
-      var wave = Math.sin(p * cycles * Math.PI * 2);
-
-      // Drift sideways and back, scaled by the drift parameter.
-      var x = Math.sin(p * Math.PI * 2) * params.drift;
-      var y = Math.cos(p * Math.PI * 2) * params.drift * 0.5;
-
-      fx.set(key, {
-        color: params.color,
-        x: x,
-        y: y,
-        scale: params.size * (1 + wave * 0.25),
-        alpha: 0.35 * (0.6 + 0.4 * wave),
+      var angle = p * Math.PI * 2;
+      var wave = Math.sin(angle * cycles);
+      var edge = Math.min(1, t / fade, (duration - t) / fade);
+      var envelope = edge * edge * (3 - 2 * edge);
+      var state = {
+        color: params.color || "66ddff",
+        x: Math.sin(angle) * drift,
+        y: Math.cos(angle) * drift * 0.5,
+        scale: size * (1 + wave * 0.25),
+        alpha: 0.35 * (0.6 + 0.4 * wave) * envelope,
         angle: p * 360
-      });
+      };
+      if (alive) fx.set(key, state);
+      else alive = fx.create(key, state).ok;
     },
 
-    dispose: function () {
-      if (started) fx.destroy(key);
-      started = false;
-    }
+    dispose: clear
   };
 }

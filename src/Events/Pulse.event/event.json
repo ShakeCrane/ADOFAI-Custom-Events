@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "id": "pev.pulse",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "apiVersion": 1,
   "entry": "main.js",
   "icon": "icon.png",
@@ -11,12 +11,13 @@
     "zh-CN": "脉冲"
   },
   "description": {
-    "en": "A continuously animated shape that breathes and drifts. Demonstrates per-frame update(t).",
-    "zh-CN": "一个持续呼吸、漂移的图形，用于演示逐帧 update(t)。"
+    "en": "A softly fading square that pulses, rotates and drifts over the chosen duration in seconds.",
+    "zh-CN": "方块随呼吸节奏缩放、旋转和漂移，首尾平滑淡入淡出。时长以秒计。"
   },
   "params": [
     {
       "name": "duration",
+      "label": { "en": "Duration", "zh-CN": "持续时间" },
       "type": "Float",
       "default": 4,
       "min": 0.25,
@@ -25,6 +26,7 @@
     },
     {
       "name": "cycles",
+      "label": { "en": "Pulse Cycles", "zh-CN": "呼吸次数" },
       "type": "Float",
       "default": 2,
       "min": 0.25,
@@ -32,6 +34,7 @@
     },
     {
       "name": "size",
+      "label": { "en": "Size", "zh-CN": "大小" },
       "type": "Float",
       "default": 0.8,
       "min": 0.01,
@@ -39,6 +42,7 @@
     },
     {
       "name": "drift",
+      "label": { "en": "Drift Radius", "zh-CN": "漂移半径" },
       "type": "Float",
       "default": 0.25,
       "min": 0,
@@ -46,6 +50,7 @@
     },
     {
       "name": "color",
+      "label": { "en": "Color", "zh-CN": "颜色" },
       "type": "Color",
       "default": "66ddff"
     }
