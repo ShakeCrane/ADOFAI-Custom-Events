@@ -3,26 +3,37 @@
 // All animation state is derived from t (seconds since this event's tile). The host keeps
 // no cursor of its own, so pause, restart and checkpoint jumps stay in sync with the song.
 
-function vec(v, fx, fy) {
-  if (v && v.length !== undefined && v.length >= 2) return [Number(v[0]), Number(v[1])];
-  if (v && v.x !== undefined) return [Number(v.x), Number(v.y)];
-  return [fx, fy];
-}
-
 function num(v, fallback) {
   var n = Number(v);
   return isFinite(n) ? n : fallback;
 }
 
+function bounded(value, fallback, min, max) {
+  return Math.max(min, Math.min(max, num(value, fallback)));
+}
+
+function vec(value, x, y) {
+  if (Array.isArray(value)) return [num(value[0], x), num(value[1], y)];
+  if (value && typeof value === "object") return [num(value.x, x), num(value.y, y)];
+  return [x, y];
+}
+
 function create(ctx, params) {
   var key = "noisefield";
+  var alive = false;
+  var moveSpeed = vec(params.noiseMoveSpeed, 0.15, 0);
+  var preDuration = num(params.preDuration, 0);
 
-  // Geometry is the decoration's. Where it sits, how big it is, how it is rotated, what
-  // colour and opacity it has, and which tag a mover looks for all live on the decoration
-  // object, which the editor and the engine's own tweens write. Sending them from here
-  // would make the script fight the engine: the value the author dragged would be
-  // overwritten every frame by the value read at load.
-  var p = {
+  // The host reads live geometry, opacity, colour and tags from the decoration.
+  // Keep the legacy field arguments for charts using the original frame renderer.
+  var field = {
+    invert: params.invert === true || String(params.invert).toLowerCase() === "true",
+    coastWidth: bounded(params.coastWidth, 0.5, 0, 4),
+    outlineWidth: bounded(params.outlineWidth, 0.045, 0.005, 0.5),
+    touchOpacity: bounded(params.touchOpacity, 1, 0, 1),
+    touchSize: bounded(params.touchSize, 1, 0, 3),
+    animationSpeed: bounded(params.animationSpeed, 1, 0, 3),
+    uv: [0, 0],
     shape: params.shape || "Rect",
     feather: num(params.feather, 0),
 
@@ -30,15 +41,11 @@ function create(ctx, params) {
     saturation: num(params.noiseSaturation, 1),
     sampleRate: num(params.noiseSampleRate, 1),
     lineOpacity: num(params.lineOpacity, 0.35),
-    frameCount: Math.max(2, Math.round(num(params.noiseFrameCount, 96))),
+    frameCount: Math.round(bounded(params.noiseFrameCount, 96, 2, 128)),
     evolveSpeed: num(params.noiseEvolveSpeed, 48),
-    moveSpeed: vec(params.noiseMoveSpeed, 0.15, 0),
     tiling: vec(params.noiseScale, 1, 1),
     color: params.color || "ff5454",
 
-    // Layer parameters. These must be forwarded or the host falls back to its own
-    // defaults — with displace at 0 the coastline band collapses and the field renders as
-    // plain geometry, whatever the texture code does.
     fillOpacity: num(params.fillOpacity, 0.667),
     exposure: num(params.exposure, 0.15),
     edgeColor: params.edgeColor || "ff5454",
@@ -49,10 +56,7 @@ function create(ctx, params) {
     glowOpacity: num(params.glowOpacity, 0.8),
     glowPasses: num(params.glowPasses, 5),
     displace: num(params.displace, 0.35),
-    preDuration: num(params.preDuration, 0),
 
-    // Coastline controls. Same story as above: anything not forwarded is replaced by the
-    // host's default, so these four have to travel with every call.
     edgeDistance: num(params.edgeDistance, 0.7),
     edgeDetail: num(params.edgeDetail, 8),
     edgeThickness: Math.max(1, Math.round(num(params.edgeThickness, 1))),
@@ -61,67 +65,23 @@ function create(ctx, params) {
     glitch: num(params.glitchRange, 0)
   };
 
-  var alive = false;
-
-  function push(t) {
-    var animationSpeed = num(params.animationSpeed, 1);
-    var animationTime = t * animationSpeed;
-    var frame = Math.floor(animationTime * p.evolveSpeed) % p.frameCount;
-    if (frame < 0) frame += p.frameCount;
-
-    fx.field(key, {
-      invert: !!params.invert,
-      coastWidth: num(params.coastWidth, 0.5),
-      outlineWidth: num(params.outlineWidth, 0.045),
-      touchOpacity: num(params.touchOpacity, 1),
-      touchSize: num(params.touchSize, 1),
-      animationSpeed: animationSpeed,
-      shape: p.shape,
-      feather: p.feather,
-
-      frame: frame,
-      frameCount: p.frameCount,
-      uv: [animationTime * p.moveSpeed[0], animationTime * p.moveSpeed[1]],
-      brightness: p.brightness,
-      saturation: p.saturation,
-      sampleRate: p.sampleRate,
-      lineOpacity: p.lineOpacity,
-      tiling: p.tiling,
-      color: p.color,
-
-      // Layer parameters. The host reads these from the call, not from the manifest, so
-      // omitting them here silently renders with the host defaults.
-      fillOpacity: p.fillOpacity,
-      exposure: p.exposure,
-      evolveSpeed: p.evolveSpeed,
-      edgeColor: p.edgeColor,
-      edgeOpacity: p.edgeOpacity,
-      sparkColor: p.sparkColor,
-      sparkOpacity: p.sparkOpacity,
-      glowColor: p.glowColor,
-      glowOpacity: p.glowOpacity,
-      glowPasses: p.glowPasses,
-      displace: p.displace,
-      pre: t < p.preDuration,
-
-      edgeDistance: p.edgeDistance,
-      edgeDetail: p.edgeDetail,
-      edgeThickness: p.edgeThickness,
-      edgeMargin: p.edgeMargin,
-      edgeFragment: p.edgeFragment,
-      glitch: p.glitch
-    });
-  }
-
   return {
     update: function (t) {
-      if (t < 0) return;
-      alive = true;
-      push(t);
+      if (!(t >= 0) || !isFinite(t)) return;
+      var time = t * field.animationSpeed;
+      var frame = Math.floor(time * field.evolveSpeed) % field.frameCount;
+      field.frame = frame < 0 ? frame + field.frameCount : frame;
+      field.uv[0] = time * moveSpeed[0];
+      field.uv[1] = time * moveSpeed[1];
+      field.pre = t < preDuration;
+
+      // Frozen animation still follows moving decorations and planet contacts.
+      var result = fx.field(key, field);
+      if (result.ok) alive = true;
     },
+
     dispose: function () {
-      if (alive) fx.fieldDestroy(key);
-      alive = false;
+      if (alive && fx.fieldDestroy(key).ok) alive = false;
     }
   };
 }

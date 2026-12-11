@@ -55,14 +55,14 @@ Place the resulting `Pulse.event` next to a saved `.adofai` chart and reopen it 
 
 ## Example events
 
-Download ready-to-use packages from [`template-events/`](template-events/) and place them beside the chart. `NoiseField.event` contains both the noise field and its state control. The table also lists examples you can build from source.
+Download the packages you need from [`template-events/`](template-events/) and place them beside the chart. `NoiseField.event` contains both the noise field and its state control. CameraWarp and ScreenShake require Core API 3.
 
 | Event | Demonstrates |
 |---|---|
-| `CameraWarp` | One-shot flash and shake driven by parameters |
-| `ScreenShake` | One-shot camera shake with a per-instance trigger |
-| `Pulse` | Continuous per-frame animation via `update(t)` |
-| `ColorGrading` | Full-screen post-processing: a package-owned shader, curves, colour wheels and LUTs, with a floating editor panel for the controls the native inspector cannot draw |
+| `CameraWarp` | A foreground flash with selectable easing and a simultaneous camera shake. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/CameraWarp.event) |
+| `ScreenShake` | A shake timed to the target tile and its local tempo. The target can precede the event. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/ScreenShake.event) |
+| `Pulse` | A drifting, rotating square with smooth fades and song-synced breathing. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/Pulse.event) |
+| `ColorGrading` | Full-screen colour grading with curves, colour wheels, LUTs and a floating editor panel. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/ColorGrading.event) |
 | `NoiseField` | Stored as a real decoration: place, drag, resize and retag it with the editor's own tools; MoveDecorations drives it by tag. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/NoiseField.event) |
 | `NoiseFieldState` | Controls matching noise fields by tag, including warning and activation |
 | `Video` | Plays a video file on a real decoration, locked to the song clock. Drag, resize, rotate, depth and tag it like any decoration. Widely supported formats play directly; the rest are converted once to a cache. [Download](https://github.com/ShakeCrane/ADOFAI-Custom-Events/raw/refs/heads/main/template-events/Video.event) |

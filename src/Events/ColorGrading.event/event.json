@@ -1,7 +1,7 @@
 {
   "schemaVersion": 5,
   "id": "pev.color-grading",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "apiVersion": 2,
   "entry": "main.js",
   "icon": "icon.png",

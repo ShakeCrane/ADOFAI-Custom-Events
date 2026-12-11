@@ -1,20 +1,23 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 5,
   "id": "pev.screen-shake",
-  "version": "1.0.0",
-  "apiVersion": 1,
+  "version": "1.1.0",
+  "apiVersion": 3,
+  "clock": "level",
   "entry": "main.js",
   "icon": "icon.png",
   "category": "VisualFx",
   "name": { "en": "Screen Shake", "zh-CN": "屏幕震动" },
   "description": {
-    "en": "Shakes the screen. Used to verify multi-instance independence.",
-    "zh-CN": "震动屏幕，用于验证多实例独立性。"
+    "en": "Start a decaying camera shake on the target tile. Duration uses that tile's tempo.",
+    "zh-CN": "从目标格开始震动并逐渐衰减，持续拍数按目标格的速度计算。"
   },
   "params": [
-    { "name": "strength", "type": "Float", "default": 1.0, "min": 0, "max": 10 },
-    { "name": "duration", "type": "Float", "default": 0.5, "min": 0, "max": 8, "unit": "beats" },
+    { "name": "strength", "type": "Float", "default": 1.0, "min": 0, "max": 10,
+      "label": { "en": "Strength", "zh-CN": "震动强度" } },
+    { "name": "duration", "type": "Float", "default": 0.5, "min": 0, "max": 8, "unit": "beats",
+      "label": { "en": "Duration", "zh-CN": "持续拍数" } },
     { "name": "target", "type": "Tile", "default": [0, "ThisTile"],
-      "label": { "en": "Tile (editor control sample)", "zh-CN": "格位（控件示例）" } }
+      "label": { "en": "Target Tile", "zh-CN": "目标格" } }
   ]
 }
