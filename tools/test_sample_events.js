@@ -217,3 +217,105 @@ test("ColorGrading detects partial curves and handles disabled, static and inval
   assert.equal(grade.lut.path, "scene.cube");
   assert.equal(sample("ColorGrading").tick(0).floats._CurveEnabled, 0);
 });
+
+
+test("BlackHole clamps lens parameters and releases its field exactly once", () => {
+  const s = sample("BlackHole", {
+    distortion: 9,
+    radiusScale: 0,
+    coreSize: 0.01,
+    ringWidth: 1,
+    ringIntensity: -2,
+    falloff: 9
+  });
+  assert.equal(s.tick(-1), undefined);
+  const field = s.tick(0);
+  assert.deepEqual(field, {
+    distortion: 2.5,
+    radiusScale: 0.2,
+    coreSize: 0.08,
+    ringWidth: 0.2,
+    ringIntensity: 0,
+    falloff: 4
+  });
+  assert.equal(s.calls[0].method, "field");
+  assert.equal(s.calls[0].args[0], "blackhole");
+  s.instance.dispose();
+  s.instance.dispose();
+  assert.deepEqual(s.calls.map(c => c.method), ["field", "fieldDestroy"]);
+});
+
+test("BlackHole render workers group by native depth and produce the declared buffer layout", () => {
+  const dir = path.join(__dirname, "../src/Events/BlackHole.event/workers");
+  const planScope = vm.createContext({});
+  vm.runInContext(readFileSync(path.join(dir, "render-plan.js"), "utf8"), planScope);
+  const plan = planScope.updateController({
+    Items: [
+      {
+        SortingLayer: 1, SortingOrder: 20, UnityLayer: 0,
+        X: 0.1, Y: -0.2, HalfX: 0.5, HalfY: 0.4, Angle: 0.2, Opacity: 0.8,
+        Red: 1, Green: 0.5, Blue: 0.25,
+        Parameters: JSON.stringify({ distortion: 4, radiusScale: 0.1, coreSize: 0.01, ringWidth: 0.3, ringIntensity: 4, falloff: 8 })
+      },
+      {
+        SortingLayer: 1, SortingOrder: 20, UnityLayer: 0,
+        X: -0.3, Y: 0.25, HalfX: 0.3, HalfY: 0.3, Angle: 0, Opacity: 1,
+        Red: 0.2, Green: 0.4, Blue: 0.8,
+        Parameters: "{}"
+      },
+      {
+        SortingLayer: 1, SortingOrder: 21, UnityLayer: 0,
+        X: 0, Y: 0, HalfX: 0.2, HalfY: 0.2, Angle: 0, Opacity: 1,
+        Red: 1, Green: 1, Blue: 1,
+        Parameters: "{}"
+      }
+    ]
+  });
+  assert.equal(plan.groups.length, 2);
+  assert.deepEqual(Array.from(plan.groups[0].members), [0, 1]);
+  assert.deepEqual(Array.from(plan.groups[1].members), [2]);
+  assert.equal(plan.groups[0].data[0].length, 16);
+  assert.deepEqual(Array.from(plan.groups[0].data[0].slice(5, 12)), [2.5, 0.2, 0.08, 0.2, 3, 4, 0.8]);
+
+  const groupScope = vm.createContext({});
+  vm.runInContext(readFileSync(path.join(dir, "render-group.js"), "utf8"), groupScope);
+  const result = groupScope.updateController({ Group: plan.groups[0], Aspect: 1.7777778 });
+  assert.equal(result.compute.holeCount, 2);
+  assert.equal(result.buffers.holes.length, 2);
+  assert.equal(result.conditions.showBlackHole, true);
+  assert.equal(result.compute.aspect, 1.7777778);
+  assert.equal(result.vector, null);
+});
+
+
+test("BlackHole field CPU fallback is valid, bounded and visually transparent", () => {
+  const dir = path.join(__dirname, "../src/Events/BlackHole.event/workers");
+  const requestScope = vm.createContext({});
+  vm.runInContext(readFileSync(path.join(dir, "frame-request.js"), "utf8"), requestScope);
+  const request = requestScope.updateController({ width: 4, height: 3, members: [{ id: 1 }] });
+  assert.equal(request.bucket, 96);
+  assert.equal(request.alpha, 0);
+  assert.deepEqual(Array.from(request.textureOffset), [0, 0]);
+  assert.equal(request.request.WidthWorld, 4);
+  assert.equal(request.request.HeightWorld, 3);
+  assert.equal(request.request.FrameCount, 1);
+
+  const planScope = vm.createContext({});
+  vm.runInContext(readFileSync(path.join(dir, "frame-plan.js"), "utf8"), planScope);
+  assert.deepEqual(JSON.parse(JSON.stringify(planScope.updateController({ request: request.request }))),
+    { width: 1, height: 1, frames: 1 });
+
+  const calls = [];
+  const frameScope = vm.createContext({
+    __compute: command => {
+      const parsed = JSON.parse(command);
+      calls.push(parsed);
+      return calls.length;
+    }
+  });
+  vm.runInContext(readFileSync(path.join(dir, "frame-program.js"), "utf8"), frameScope);
+  assert.deepEqual(Array.from(frameScope.computeVector({ width: 1, height: 1 })), [2]);
+  assert.equal(calls[0].op, "pixelFill");
+  assert.equal(calls[1].op, "pixelPack");
+  assert.deepEqual(Array.from(calls[1].channels), [1, 1, 1, 1]);
+});

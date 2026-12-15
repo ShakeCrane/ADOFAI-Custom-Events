@@ -1,0 +1,94 @@
+#pragma kernel BuildLensData
+
+struct HoleData
+{
+    float centerX;
+    float centerY;
+    float halfX;
+    float halfY;
+    float angle;
+    float distortion;
+    float radiusScale;
+    float coreSize;
+    float ringWidth;
+    float ringIntensity;
+    float falloff;
+    float opacity;
+    float red;
+    float green;
+    float blue;
+    float padding;
+};
+
+StructuredBuffer<HoleData> _Holes;
+RWTexture2D<unorm float4> _LensData;
+RWTexture2D<unorm float4> _StyleData;
+RWTexture2D<unorm float4> _ColorData;
+
+int2 _Dimensions;
+int _HoleCount;
+float _Aspect;
+
+[numthreads(8, 8, 1)]
+void BuildLensData(uint3 dispatchId : SV_DispatchThreadID)
+{
+    if (dispatchId.x >= (uint)_Dimensions.x || dispatchId.y >= (uint)_Dimensions.y)
+        return;
+
+    float2 uv = (float2(dispatchId.xy) + 0.5) / float2(_Dimensions);
+    float2 point = uv * 2.0 - 1.0;
+    point.y /= max(_Aspect, 0.01);
+
+    float bestRadius = 2.0;
+    float4 lens = float4(0.5, 0.5, 1.0, 0.0);
+    float4 style = 0.0;
+    float4 color = 0.0;
+
+    [loop]
+    for (int i = 0; i < _HoleCount; i++)
+    {
+        HoleData hole = _Holes[i];
+        float radius = min(abs(hole.halfX), abs(hole.halfY)) * clamp(hole.radiusScale, 0.2, 1.0);
+        if (radius <= 0.00001)
+            continue;
+
+        float2 delta = point - float2(hole.centerX, hole.centerY);
+        if (abs(delta.x) > radius || abs(delta.y) > radius)
+            continue;
+
+        float distanceToCenter = length(delta);
+        float normalizedRadius = distanceToCenter / radius;
+        if (normalizedRadius > 1.0 || normalizedRadius >= bestRadius)
+            continue;
+
+        bestRadius = normalizedRadius;
+
+        float core = clamp(hole.coreSize, 0.08, 0.65);
+        float ringWidth = clamp(hole.ringWidth, 0.015, 0.2);
+        float edgeFade = 1.0 - smoothstep(0.94, 1.0, normalizedRadius);
+        float radialProgress = saturate((normalizedRadius - core) / max(1.0 - core, 0.001));
+        float influence = pow(saturate(1.0 - radialProgress), clamp(hole.falloff, 0.5, 4.0));
+
+        // Sample the background farther from the centre: the visible image converges
+        // toward the event horizon, producing a local gravitational-lensing distortion.
+        float bend = clamp(hole.distortion, 0.0, 2.5) * radius * 0.08 *
+            influence / max(normalizedRadius, 0.18);
+        float2 direction = delta / max(distanceToCenter, 0.00001);
+        float2 offsetNdc = direction * bend;
+        float2 offsetUv = float2(offsetNdc.x * 0.5, offsetNdc.y * max(_Aspect, 0.01) * 0.5);
+        offsetUv = clamp(offsetUv, -0.075, 0.075);
+
+        lens = float4(
+            0.5 + offsetUv.x / 0.15,
+            0.5 + offsetUv.y / 0.15,
+            saturate(normalizedRadius),
+            saturate(hole.opacity) * edgeFade
+        );
+        style = float4(core, ringWidth, clamp(hole.ringIntensity, 0.0, 3.0) / 3.0, 0.0);
+        color = float4(saturate(hole.red), saturate(hole.green), saturate(hole.blue), 1.0);
+    }
+
+    _LensData[dispatchId.xy] = lens;
+    _StyleData[dispatchId.xy] = style;
+    _ColorData[dispatchId.xy] = color;
+}
