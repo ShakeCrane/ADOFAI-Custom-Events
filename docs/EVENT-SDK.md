@@ -1,5 +1,7 @@
 # ADOFAI `.event` 开发指南
 
+> 开发或修改任何 `.event` 包前，请先阅读 [EVENT-DEVELOPMENT-GUIDE.md](EVENT-DEVELOPMENT-GUIDE.md) 了解核心设计原则、双载体契约、默认空标签与面板净化规则及绝对红线；内核冻结基线与能力边界见 [CORE-BASELINE.md](CORE-BASELINE.md)。本页为技术 API 与清单字段参考。
+
 `.event` 是可独立分发的 ZIP 包。它定义编辑器里的事件入口、可编辑参数和执行效果的 JavaScript。谱面记录事件实例，PEV.Core 负责加载包、接入原生编辑器并按歌曲时间执行。开发、校验和打包普通事件只需要本仓库与 Python 3。在编辑器和游戏内验收时需要 ADOFAI、Unity Mod Manager 和启用的 PEV.Core，见[安装说明](INSTALL-zh-CN.md)。
 
 本文以仓库当前的 schema 1–5、API 1–3 为准。项目的实机校准环境是 ADOFAI r150、Unity 6000.3.25f1、UMM 0.32.5.0。分发时注明实测的 Core 与游戏版本，高级区域管线需要同时注明目标图形后端。
