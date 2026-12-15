@@ -121,10 +121,47 @@ namespace PEV.Editor
     {
         private static void Postfix(ADOFAI.PropertyInfo __instance, LevelEvent __0, ref bool __result)
         {
-            if (__result && __0?.eventType == LevelEventType.AddDecoration &&
-                PEV.Storage.LevelStorage.TryGetData(__0, out var data) && EventRegistry.TryGetById(data.Id, out var manifest) &&
-                (__instance.name == "decorationImage" || __instance.name == "maskingTarget" ||
-                 manifest.HiddenDecorationProperties.Contains(__instance.name))) __result = false;
+            if (!__result || __0?.eventType != LevelEventType.AddDecoration) return;
+            if (TryResolveManifest(__0, out var manifest, out bool anyCustom))
+            {
+                if (__instance.name == "decorationImage" || __instance.name == "maskingTarget" ||
+                    manifest.HiddenDecorationProperties.Contains(__instance.name))
+                    __result = false;
+            }
+            else if (anyCustom && (__instance.name == "decorationImage" || __instance.name == "maskingTarget"))
+            {
+                __result = false;
+            }
+        }
+
+        private static bool TryResolveManifest(LevelEvent ev, out PEV.Model.EventManifest manifest, out bool anyCustom)
+        {
+            manifest = null;
+            anyCustom = false;
+            if (PEV.Storage.LevelStorage.TryGetData(ev, out var data) && EventRegistry.TryGetById(data.Id, out manifest))
+            {
+                anyCustom = true;
+                return true;
+            }
+            if (!ev.isFake || ev.realEvents == null || ev.realEvents.Count == 0) return false;
+            PEV.Model.EventManifest shared = null;
+            foreach (var real in ev.realEvents)
+            {
+                if (real == null) continue;
+                if (PEV.Storage.LevelStorage.TryGetData(real, out var realData) &&
+                    EventRegistry.TryGetById(realData.Id, out var m))
+                {
+                    anyCustom = true;
+                    if (shared == null) shared = m;
+                    else if (!ReferenceEquals(shared, m)) return false;
+                }
+                else
+                {
+                    return false;
+                }
+            }
+            manifest = shared;
+            return manifest != null;
         }
     }
 

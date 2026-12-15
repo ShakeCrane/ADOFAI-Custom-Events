@@ -1019,7 +1019,7 @@ namespace PEV.Scripting
                     throw new ArgumentException("Package frame request program is missing");
                 var bytes = PEV.Loading.EventLoader.ReadResource(package.SourcePath, path, 262144);
                 if (bytes == null) throw new ArgumentException("Package frame request program is missing or too large");
-                return new JsonController(new UTF8Encoding(false, true).GetString(bytes), 50, 524288, 262144);
+                return new JsonController(new UTF8Encoding(false, true).GetString(bytes), 250, 524288, 262144);
             });
             var items = new JArray();
             foreach (var member in members)
