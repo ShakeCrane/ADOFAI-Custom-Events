@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using ADOFAI;
+using HarmonyLib;
 using PEV.Model;
 using PEV.Registry;
 using PEV.Scripting;
@@ -32,46 +34,34 @@ namespace PEV.Storage
     /// </summary>
     public static class LevelStorage
     {
-        /// <summary>
-        /// Hidden key carried inside each virtual event's data dictionary.
-        ///
-        /// Binding by object reference does not survive undo: the editor snapshots the
-        /// level with LevelData.Copy(), which rebuilds every LevelEvent as a new object.
-        /// A reference-keyed map would silently lose every custom event on the next save.
-        ///
-        /// LevelEvent.Copy() copies the data dictionary, so a key stored here travels with
-        /// the event. Neither the inspector nor Encode looks at keys outside
-        /// info.propertiesInfo, so this never reaches the file or the UI.
-        /// </summary>
-        private const string UidKey = "__pevUid";
-
-        /// <summary>uid -> data. Keyed by identity that survives object replacement.</summary>
+        /// <summary>uid -> data. Keyed by identity for live event lookup and collision checks.</summary>
         private static readonly Dictionary<string, EventInstanceData> ByUid =
             new Dictionary<string, EventInstanceData>(StringComparer.Ordinal);
 
-        /// <summary>Fast path for the common case; rebuilt transparently when stale.</summary>
-        private static readonly Dictionary<LevelEvent, EventInstanceData> ByRef =
-            new Dictionary<LevelEvent, EventInstanceData>();
-        private static readonly HashSet<LevelEvent> Detached = new HashSet<LevelEvent>();
+        /// <summary>
+        /// Weak reference maps from LevelEvent -> EventInstanceData (and detached markers).
+        ///
+        /// Identity is NEVER stored inside LevelEvent.data (for example under a synthetic key):
+        /// ADOFAI's InspectorPanel.ShowPanel iterates selectedDecoration.GetData().Keys when
+        /// two or more decorations are multi-selected and indexes info.propertiesInfo[key], so
+        /// any foreign key in LevelEvent.data crashes multi-selection and batch duplication.
+        /// Instead, Harmony postfixes on LevelEvent.Copy() and CopyShallow() propagate ByRef
+        /// across undo/redo snapshots and copies, while decoration rows also carry their payload
+        /// inside the native maskingTarget field.
+        /// </summary>
+        private static ConditionalWeakTable<LevelEvent, EventInstanceData> ByRef =
+            new ConditionalWeakTable<LevelEvent, EventInstanceData>();
+        private static ConditionalWeakTable<LevelEvent, object> Detached =
+            new ConditionalWeakTable<LevelEvent, object>();
+        private static readonly object DetachedMarker = new object();
 
         public static int AttachedCount => ByUid.Count;
 
         public static bool TryGetData(LevelEvent ev, out EventInstanceData data)
         {
             data = null;
-            if (ev == null || Detached.Contains(ev)) return false;
-
-            if (ByRef.TryGetValue(ev, out data)) return true;
-
-            // Reference miss means the event was replaced (undo/redo, or a copy we have
-            // not seen yet). Recover through the uid the event carries.
-            string uid = ev.ContainsKey(UidKey) ? ev.GetString(UidKey) : null;
-            if (uid != null && ByUid.TryGetValue(uid, out data))
-            {
-                ByRef[ev] = data;
-                return true;
-            }
-            return false;
+            if (ev == null || Detached.TryGetValue(ev, out _)) return false;
+            return ByRef.TryGetValue(ev, out data);
         }
 
         /// <summary>Binds an editor event to its persisted data (place, copy, restore).</summary>
@@ -84,21 +74,43 @@ namespace PEV.Storage
                 data.Uid = StableId.NewUid();
 
             ByUid[data.Uid] = data;
-            ByRef[ev] = data;
+            ByRef.Remove(ev);
+            ByRef.Add(ev, data);
             Detached.Remove(ev);
-
-            // Stamp the identity onto the event so it survives Copy().
-            try { ev[UidKey] = data.Uid; } catch { }
         }
 
         /// <summary>Unbinds without touching the file. Bake only writes still-attached events.</summary>
         public static void Detach(LevelEvent ev)
         {
             if (ev == null) return;
-            // Undo snapshots retain the uid. Keep its data until the level is cleared;
-            // Bake walks the current event list, so deleted events are still excluded.
+            // Undo snapshots retain their own reference in ByRef. Keep data in ByUid until the
+            // level is cleared; Bake walks the current event list, so deleted events are excluded.
             ByRef.Remove(ev);
-            Detached.Add(ev);
+            Detached.Remove(ev);
+            Detached.Add(ev, DetachedMarker);
+        }
+
+        internal static void PropagateCopy(LevelEvent source, LevelEvent copy)
+        {
+            if (source == null || copy == null) return;
+            if (!TryGetData(source, out var data)) return;
+            ByRef.Remove(copy);
+            ByRef.Add(copy, data);
+            Detached.Remove(copy);
+        }
+
+        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.Copy))]
+        internal static class LevelEventCopyPatch
+        {
+            private static void Postfix(LevelEvent __instance, LevelEvent __result) =>
+                PropagateCopy(__instance, __result);
+        }
+
+        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.CopyShallow))]
+        internal static class LevelEventCopyShallowPatch
+        {
+            private static void Postfix(LevelEvent __instance, LevelEvent __result) =>
+                PropagateCopy(__instance, __result);
         }
 
         /// <summary>
@@ -187,8 +199,8 @@ namespace PEV.Storage
         public static void Clear()
         {
             ByUid.Clear();
-            ByRef.Clear();
-            Detached.Clear();
+            ByRef = new ConditionalWeakTable<LevelEvent, EventInstanceData>();
+            Detached = new ConditionalWeakTable<LevelEvent, object>();
         }
 
         /// <summary>
