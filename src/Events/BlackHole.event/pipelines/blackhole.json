@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "snapshotValues": [
+    "distortion",
+    "radiusScale",
+    "coreSize",
+    "ringWidth",
+    "ringIntensity",
+    "falloff"
+  ],
+  "aspectLimit": 1.7777778,
+  "resolution": {
+    "divisor": 8,
+    "multiplier": 2
+  },
+  "resources": [
+    {
+      "name": "lensData",
+      "kind": "texture",
+      "format": "rgba8unorm",
+      "filter": "linear"
+    },
+    {
+      "name": "styleData",
+      "kind": "texture",
+      "format": "rgba8unorm",
+      "filter": "linear"
+    },
+    {
+      "name": "colorData",
+      "kind": "texture",
+      "format": "rgba8unorm",
+      "filter": "linear"
+    },
+    {
+      "name": "holes",
+      "kind": "buffer",
+      "stride": 64,
+      "countInput": "holeCount",
+      "fields": [
+        { "name": "centerX", "type": "float" },
+        { "name": "centerY", "type": "float" },
+        { "name": "halfX", "type": "float" },
+        { "name": "halfY", "type": "float" },
+        { "name": "angle", "type": "float" },
+        { "name": "distortion", "type": "float" },
+        { "name": "radiusScale", "type": "float" },
+        { "name": "coreSize", "type": "float" },
+        { "name": "ringWidth", "type": "float" },
+        { "name": "ringIntensity", "type": "float" },
+        { "name": "falloff", "type": "float" },
+        { "name": "opacity", "type": "float" },
+        { "name": "red", "type": "float" },
+        { "name": "green", "type": "float" },
+        { "name": "blue", "type": "float" },
+        { "name": "padding", "type": "float" }
+      ]
+    }
+  ],
+  "uniforms": {
+    "_Dimensions": {
+      "type": "int2",
+      "input": "dimensions"
+    },
+    "_HoleCount": {
+      "type": "int",
+      "input": "holeCount"
+    },
+    "_Aspect": {
+      "type": "float",
+      "input": "aspect"
+    }
+  },
+  "entries": {
+    "render": [
+      {
+        "kernel": "BuildLensData",
+        "textures": {
+          "_LensData": "lensData",
+          "_StyleData": "styleData",
+          "_ColorData": "colorData"
+        },
+        "buffers": {
+          "_Holes": "holes"
+        }
+      }
+    ]
+  },
+  "outputs": {
+    "lens": "lensData",
+    "style": "styleData",
+    "color": "colorData"
+  },
+  "controllers": {
+    "input": {
+      "capacity": 10,
+      "maxInputs": 256
+    }
+  },
+  "vectorTextures": {
+    "outputs": [
+      {
+        "name": "unused",
+        "filter": "point",
+        "wrap": "clamp",
+        "linear": true
+      }
+    ],
+    "roles": {}
+  },
+  "tagValues": {
+    "tagKey": "blackhole"
+  },
+  "compositor": {
+    "bindings": [
+      {
+        "name": "_LensData",
+        "type": "texture",
+        "input": "output_lens"
+      },
+      {
+        "name": "_StyleData",
+        "type": "texture",
+        "input": "output_style"
+      },
+      {
+        "name": "_ColorData",
+        "type": "texture",
+        "input": "output_color"
+      },
+      {
+        "name": "_PEVTime",
+        "type": "vector",
+        "input": "time"
+      }
+    ],
+    "layers": [
+      {
+        "name": "blackhole",
+        "order": 0,
+        "visible": "showBlackHole",
+        "variants": [
+          {
+            "shader": "blackhole",
+            "when": {}
+          }
+        ]
+      }
+    ]
+  },
+  "shader": "compute"
+}
