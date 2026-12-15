@@ -79,7 +79,7 @@ namespace PEV.Scripting
                     var done = _pending.GetAwaiter().GetResult();
                     Latest = done.Buffers; LatestWidth = done.Request.Width; LatestHeight = done.Request.Height;
                     LatestAspect = done.Request.Aspect;
-                    updated = done.Request.Width == width && done.Request.Height == height && done.Request.Aspect == aspect;
+                    updated = done.Request.Width == width && done.Request.Height == height;
                     _finished = done.Request; _failed = null;
                 }
                 catch (Exception e) { LastError = e; _failed = _running; }
@@ -124,8 +124,8 @@ namespace PEV.Scripting
             _disposed = true; _cancellation.Cancel();
             _desired = _running = _finished = _failed = null; Latest = null;
             if (_pending != null)
-                _pending.ContinueWith(t => { var ignored = t.Exception; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
-            else _cancellation.Dispose();
+                _pending.ContinueWith(t => { var ignored = t.Exception; _program = null; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
+            else { _program = null; _cancellation.Dispose(); }
             _pending = null;
         }
     }

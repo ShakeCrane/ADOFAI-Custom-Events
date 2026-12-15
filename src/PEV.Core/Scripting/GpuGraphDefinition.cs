@@ -222,6 +222,39 @@ namespace PEV.Scripting
                 result.Add(uniform);
             }
         }
+        internal void FitViewport(int viewportWidth, int viewportHeight, out int fittedWidth, out int fittedHeight)
+        {
+            fittedWidth = Math.Max(1, Math.Min(viewportWidth, 16384));
+            fittedHeight = Math.Max(1, Math.Min(viewportHeight, 16384));
+            long texBytesPerPixel = 0;
+            foreach (var resource in Resources.Values) if (!resource.Buffer) texBytesPerPixel += resource.BytesPerPixel;
+            long maxPixels = texBytesPerPixel > 0
+                ? Math.Min(1048576L, (128L * 1024 * 1024) / texBytesPerPixel)
+                : 1048576L;
+            while (true)
+            {
+                int w = Math.Max(1, fittedWidth / Divisor) * Multiplier;
+                int h = Math.Max(1, fittedHeight / Divisor) * Multiplier;
+                if (w <= 4096 && h <= 4096 && (long)w * h <= maxPixels) break;
+                double scale = Math.Min(
+                    Math.Min(4096.0 / w, 4096.0 / h),
+                    Math.Sqrt((double)maxPixels / ((long)w * h))) * 0.98;
+                int nextW = Math.Max(1, (int)Math.Floor(fittedWidth * scale));
+                int nextH = Math.Max(1, (int)Math.Floor(fittedHeight * scale));
+                if (nextW == fittedWidth && nextH == fittedHeight)
+                {
+                    if (fittedWidth > 1) fittedWidth--;
+                    if (fittedHeight > 1) fittedHeight--;
+                    if (fittedWidth == 1 && fittedHeight == 1) break;
+                }
+                else
+                {
+                    fittedWidth = nextW;
+                    fittedHeight = nextH;
+                }
+            }
+        }
+
         internal void Size(int viewportWidth, int viewportHeight, out int width, out int height)
         {
             if (viewportWidth < 1 || viewportHeight < 1 || viewportWidth > 16384 || viewportHeight > 16384)

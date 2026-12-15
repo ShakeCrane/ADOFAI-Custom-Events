@@ -97,11 +97,16 @@ namespace PEV.Scripting
             _ordered.Sort(CompareSequence);
             foreach (var entry in _ordered)
             {
-                bool visible = entry.OverrideVisibility == 0 ? entry.Visible : entry.OverrideVisibility == 1;
-                float opacity = entry.Opacity * entry.OverrideAlpha;
-                if (!visible || !entry.Renderable || opacity <= 0f || float.IsNaN(opacity) || float.IsInfinity(opacity)) continue;
-                var frame = NoiseFieldRenderer.ProjectionFrame(entry);
+                bool hasLive = NoiseFieldRenderer.TryProjectionLive(entry, out var live);
+                bool baseVisible = hasLive ? live.Visible : entry.Visible;
+                bool renderable = hasLive ? live.Renderable : entry.Renderable;
+                float baseOpacity = hasLive ? live.Opacity : entry.Opacity;
+                bool visible = entry.OverrideVisibility == 0 ? baseVisible : entry.OverrideVisibility == 1;
+                float opacity = baseOpacity * entry.OverrideAlpha;
+                if (!visible || !renderable || opacity <= 0f || float.IsNaN(opacity) || float.IsInfinity(opacity)) continue;
+                var frame = hasLive ? live.Frame : entry.World;
                 frame.Center += (Vector3)entry.OverrideOffset; frame.Size *= entry.OverrideScale; frame.Rotation += entry.OverrideRotation;
+                if (frame.Size.x <= 1e-4f || frame.Size.y <= 1e-4f) continue;
                 if (!ViewportRectangleProjection.TryProject(camera, frame, new Vector2(1f, aspect), out var projected))
                     throw new NotSupportedException("Decoration cannot be projected without shear or perspective");
                 var provider = entry.Provider;
@@ -214,8 +219,9 @@ namespace PEV.Scripting
             if (_disposed) return;
             _disposed = true; _cancellation.Cancel();
             var pending = _pending; _pending = null; _pendingItems = null; _previous = null; _groups.Clear();
-            if (pending != null) pending.ContinueWith(t => { var ignored = t.Exception; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
-            else _cancellation.Dispose();
+            _controller?.Dispose(); _controller = null;
+            if (pending != null) pending.ContinueWith(t => { var ignored = t.Exception; _backgroundController?.Dispose(); _backgroundController = null; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
+            else { _backgroundController?.Dispose(); _backgroundController = null; _cancellation.Dispose(); }
         }
     }
 }

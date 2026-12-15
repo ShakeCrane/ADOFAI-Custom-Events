@@ -20,8 +20,8 @@ namespace PEV.Scripting
             internal BakedFrameCache Owner;
             internal Color32[][] Pixels;
             internal int TexW, TexH, Uploaded;
-            internal volatile bool PixelsReady, Cancelled;
-            internal readonly CancellationTokenSource Cancellation = new CancellationTokenSource();
+            internal volatile bool PixelsReady, Cancelled, WorkerDone;
+            internal CancellationTokenSource Cancellation = new CancellationTokenSource();
             internal bool Ready;
             internal volatile string Error;
             internal float WorkerMs, UploadTotalMs, WorstUploadSliceMs;
@@ -43,7 +43,12 @@ namespace PEV.Scripting
             Action<Color32[][], int, int, CancellationToken> render)
         {
             if (key == null || prepare == null || render == null) throw new ArgumentNullException();
-            if (Cache.TryGetValue(key, out var hit) && HitIsAlive(hit)) { hit.Refs++; return hit; }
+            if (Cache.TryGetValue(key, out var hit))
+            {
+                if (HitIsAlive(hit)) { hit.Refs++; return hit; }
+                Cache.Remove(key);
+                DestroyFrames(hit);
+            }
             var frames = new Frames { Key = key, Refs = 1, Owner = this };
             Generations++; Bakes++; Cache[key] = frames;
             var worker = new Thread(() => RunWorker(frames, prepare, render)) { IsBackground = true, Name = "PEV.FrameBake" };
@@ -88,7 +93,12 @@ namespace PEV.Scripting
             if (pixels == null) return;
             var tex = new Texture2D(f.TexW, f.TexH, TextureFormat.RGBA32, false)
             { wrapMode = TextureWrapMode.Repeat, filterMode = FilterMode.Bilinear, name = "PEV.Frame." + k };
-            f.Textures[k] = tex; tex.SetPixels32(pixels); tex.Apply(false);
+            f.Textures[k] = tex; tex.SetPixels32(pixels);
+#if PEV_DIAGNOSTICS
+            tex.Apply(false, false);
+#else
+            tex.Apply(false, true);
+#endif
             f.Sprites[k] = Sprite.Create(tex, new Rect(0f, 0f, f.TexW, f.TexH), new Vector2(.5f, .5f), _pixelsPerUnit);
             f.Sprites[k].name = "PEV.FrameSprite." + k;
             f.UploadTotalMs += (float)watch.Elapsed.TotalMilliseconds; f.Pixels[k] = null;
@@ -114,13 +124,20 @@ namespace PEV.Scripting
         }
         private static void DestroyFrames(Frames frames)
         {
-            Sprite[] sprites; Texture2D[] textures;
+            Sprite[] sprites; Texture2D[] textures; CancellationTokenSource ctsToCancel; bool disposeCts;
             lock (frames)
             {
                 frames.Cancelled = true; frames.PixelsReady = false; frames.Pixels = null; frames.Refs = 0;
                 sprites = frames.Sprites; frames.Sprites = null; textures = frames.Textures; frames.Textures = null;
+                ctsToCancel = frames.Cancellation;
+                disposeCts = frames.WorkerDone && ctsToCancel != null;
+                if (disposeCts) frames.Cancellation = null;
             }
-            frames.Cancellation.Cancel();
+            if (ctsToCancel != null)
+            {
+                try { ctsToCancel.Cancel(); } catch { }
+                if (disposeCts) try { ctsToCancel.Dispose(); } catch { }
+            }
             if (sprites != null) foreach (var sprite in sprites) if (sprite != null) UnityEngine.Object.Destroy(sprite);
             if (textures != null) foreach (var texture in textures) if (texture != null) UnityEngine.Object.Destroy(texture);
         }
@@ -136,12 +153,22 @@ namespace PEV.Scripting
             Action<Color32[][], int, int, CancellationToken> render)
         {
             bool entered = false;
+            var token = CancellationToken.None;
+            lock (frames)
+            {
+                if (frames.Cancelled || frames.Cancellation == null)
+                {
+                    frames.WorkerDone = true;
+                    return;
+                }
+                token = frames.Cancellation.Token;
+            }
             try
             {
-                BakeGate.Wait(frames.Cancellation.Token); entered = true;
-                frames.Cancellation.Token.ThrowIfCancellationRequested();
+                BakeGate.Wait(token); entered = true;
+                token.ThrowIfCancellationRequested();
                 var watch = System.Diagnostics.Stopwatch.StartNew();
-                var plan = prepare(frames.Cancellation.Token);
+                var plan = prepare(token);
                 if (plan.Width < 1 || plan.Height < 1 || plan.Width > 4096 || plan.Height > 4096 || plan.Count < 1 ||
                     plan.Count > 128 || (long)plan.Width * plan.Height > 1048576 ||
                     (long)plan.Width * plan.Height * plan.Count > 4200000)
@@ -154,10 +181,10 @@ namespace PEV.Scripting
                     frames.Textures = new Texture2D[plan.Count]; frames.Sprites = new Sprite[plan.Count]; frames.Pixels = pixels;
                     frames.NaturalSize = new Vector2(plan.Width / _pixelsPerUnit, plan.Height / _pixelsPerUnit);
                 }
-                render(pixels, plan.Width, plan.Height, frames.Cancellation.Token);
+                render(pixels, plan.Width, plan.Height, token);
                 foreach (var frame in pixels)
                 {
-                    frames.Cancellation.Token.ThrowIfCancellationRequested();
+                    token.ThrowIfCancellationRequested();
                     if (frame == null || frame.Length != plan.Width * plan.Height)
                         throw new InvalidOperationException("Frame renderer returned an incomplete frame set");
                 }
@@ -167,9 +194,26 @@ namespace PEV.Scripting
                     if (!frames.Cancelled) frames.PixelsReady = true;
                 }
             }
-            catch (OperationCanceledException) { }
+            catch (OperationCanceledException)
+            {
+                if (!frames.Cancelled) frames.Error = "frame bake canceled";
+            }
             catch (Exception e) { if (!frames.Cancelled) frames.Error = "frame bake failed: " + e.Message; }
-            finally { if (entered) BakeGate.Release(); }
+            finally
+            {
+                if (entered) BakeGate.Release();
+                CancellationTokenSource ctsToDispose = null;
+                lock (frames)
+                {
+                    frames.WorkerDone = true;
+                    if (frames.Cancelled && frames.Cancellation != null)
+                    {
+                        ctsToDispose = frames.Cancellation;
+                        frames.Cancellation = null;
+                    }
+                }
+                if (ctsToDispose != null) try { ctsToDispose.Dispose(); } catch { }
+            }
         }
     }
 }

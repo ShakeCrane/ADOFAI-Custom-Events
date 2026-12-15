@@ -24,12 +24,14 @@ namespace PEV.Scripting
             byte[] bytes = EventLoader.ReadResource(manifest.SourcePath, path, 262144);
             if (bytes == null) throw new InvalidOperationException("Package bake plan is missing or too large");
             cancellation.ThrowIfCancellationRequested();
-            var controller = new JsonController(new UTF8Encoding(false, true).GetString(bytes), 500);
-            string input = "{\"request\":" + request + "}";
-            var result = controller.Update(input);
-            var plan = ValidatePlan(result);
-            cancellation.ThrowIfCancellationRequested();
-            return plan;
+            using (var controller = new JsonController(new UTF8Encoding(false, true).GetString(bytes), 500, cancellation: cancellation))
+            {
+                string input = "{\"request\":" + request + "}";
+                var result = controller.Update(input);
+                var plan = ValidatePlan(result);
+                cancellation.ThrowIfCancellationRequested();
+                return plan;
+            }
         }
         internal static Plan ValidatePlan(JObject result)
         {

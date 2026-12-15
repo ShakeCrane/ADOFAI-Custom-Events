@@ -130,12 +130,13 @@ namespace PEV.Scripting
                 _staging.Pending.TryGetValue(pair.Key, out var pending);
                 _staging.Active.TryGetValue(pair.Key, out var previous);
                 var group = pending ?? previous;
-                _graph.Size(camera.pixelWidth, camera.pixelHeight, out int width, out int height);
+                _graph.FitViewport(camera.pixelWidth, camera.pixelHeight, out int viewWidth, out int viewHeight);
+                _graph.Size(viewWidth, viewHeight, out int width, out int height);
                 if (plan.Count > _inputLimits.MaxInputs || _planets.Count > _inputLimits.MaxInputs)
                     throw new ArgumentException("Group input exceeds package limits");
                 if (!_runners.TryGetValue(pair.Key, out var runner))
                     _runners.Add(pair.Key, runner = new GroupScriptRunner(_groupProgram));
-                if (!runner.Update(plan.Data, songTime, camera.aspect, _inputLimits.Capacity, camera.pixelWidth, camera.pixelHeight,
+                if (!runner.Update(plan.Data, songTime, camera.aspect, _inputLimits.Capacity, viewWidth, viewHeight,
                     _manifest.DecorationDefaultColor, _planets, settings, plan.Count, out var commands, camera.orthographicSize * 2f))
                 {
                     if (pending != null) pending.Layer.Hide();
@@ -171,7 +172,7 @@ namespace PEV.Scripting
                     _staging.SetPending(pair.Key, replacement);
                     group = replacement;
                 }
-                group.Masks.Render(camera.pixelWidth, camera.pixelHeight, animationTime, buffers, compute, _images);
+                group.Masks.Render(viewWidth, viewHeight, animationTime, buffers, compute, _images);
                 if (vector != null && vector.Type != JTokenType.Null)
                 {
                     if (!group.Vectors.Update(group.Masks.Width, group.Masks.Height, camera.aspect, vector, group.Masks.RunExternal))
@@ -191,7 +192,9 @@ namespace PEV.Scripting
             if (!ready)
             {
                 // The existing GPU groups stay visible, or the legacy renderer remains
-                // visible before the first commit. Pending groups must not double-blend.
+                // visible before the first commit. Keep active quads locked to camera motion
+                // while pending groups prepare, and hide pending groups so they never double-blend.
+                foreach (var group in _staging.Active.Values) group.Layer.SyncCamera(camera);
                 foreach (var group in _staging.Pending.Values) group.Layer.Hide();
                 return _staging.Committed;
             }

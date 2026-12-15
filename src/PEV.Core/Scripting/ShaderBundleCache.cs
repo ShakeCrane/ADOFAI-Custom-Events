@@ -51,7 +51,15 @@ namespace PEV.Scripting
             }
             try
             {
-                if (!Identities.TryGetValue(manifest, out var identity))
+                AssetBundle bundle = null;
+                if (Identities.TryGetValue(manifest, out var identity) &&
+                    (!Bundles.TryGetValue(identity.Hash, out bundle) || bundle == null))
+                {
+                    Identities.Remove(manifest);
+                    identity = null;
+                    bundle = null;
+                }
+                if (identity == null)
                 {
                     byte[] bytes = EventLoader.ReadResource(manifest.SourcePath, manifest.ShaderBundlePath, 64 * 1024 * 1024);
                     if (bytes == null || bytes.Length == 0)
@@ -61,19 +69,24 @@ namespace PEV.Scripting
                     }
                     string hash;
                     using (var sha = SHA256.Create()) hash = BitConverter.ToString(sha.ComputeHash(bytes));
-                    if (!Bundles.TryGetValue(hash, out var cached) || cached == null)
+                    if (!Bundles.TryGetValue(hash, out bundle) || bundle == null)
                     {
-                        cached = AssetBundle.LoadFromMemory(bytes);
-                        if (cached == null)
+                        bundle = AssetBundle.LoadFromMemory(bytes);
+                        if (bundle == null)
                         {
                             error = $"bundle '{manifest.ShaderBundlePath}' could not be loaded";
                             return null;
                         }
-                        Bundles[hash] = cached;
+                        Bundles[hash] = bundle;
                     }
-                    identity = new Identity { Hash = hash }; Identities.Add(manifest, identity);
+                    identity = new Identity { Hash = hash };
+                    Identities.Add(manifest, identity);
                 }
-                var bundle = Bundles[identity.Hash];
+                if (bundle == null)
+                {
+                    error = $"bundle '{manifest.ShaderBundlePath}' is unavailable";
+                    return null;
+                }
                 T asset = bundle.LoadAsset<T>(assetName);
                 if (asset == null) error = $"asset '{assetName}' is missing from '{manifest.ShaderBundlePath}'";
                 return asset;

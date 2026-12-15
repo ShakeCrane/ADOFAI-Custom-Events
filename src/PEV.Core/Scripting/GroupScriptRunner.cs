@@ -29,9 +29,10 @@ namespace PEV.Scripting
         }
         private readonly string _source;
         private readonly CancellationTokenSource _cancellation = new CancellationTokenSource();
-        private JsonController _controller;
+        private JsonController _controller, _backgroundController;
         private Task<Completed> _pending;
         private Completed _last;
+        private int _generation, _pendingGeneration;
         private bool _disposed;
         private const int BackgroundThreshold = 32;
 
@@ -52,7 +53,12 @@ namespace PEV.Scripting
                 throw new ArgumentException("Invalid group program input");
             if (_pending != null && _pending.IsCompleted)
             {
-                try { _last = _pending.GetAwaiter().GetResult(); }
+                try
+                {
+                    var completed = _pending.GetAwaiter().GetResult();
+                    if (_pendingGeneration == _generation) _last = completed;
+                }
+                catch { if (_pendingGeneration == _generation) throw; }
                 finally { _pending = null; }
             }
             bool continuous = _last != null && _last.Result.Value<bool>("continuous");
@@ -60,42 +66,77 @@ namespace PEV.Scripting
                 _last.Width != width || _last.Height != height || _last.Capacity != capacity || _last.DefaultColor != defaultColor ||
                 !SameSettings(_last.Settings, settings) || continuous || !SamePoints(_last.Points, points);
             if (!needsUpdate) { result = _last.Result; return true; }
+            if (workSize < BackgroundThreshold)
+            {
+                if (_pending != null && _pendingGeneration == _generation) _generation++;
+                var pointCopy = CopyPoints(points);
+                var settingsCopy = CopySettings(settings);
+                var input = new Input { Time = time, Aspect = aspect, Capacity = capacity, ViewWidth = width,
+                    ViewHeight = height, DefaultColor = defaultColor, Points = pointCopy, WorldHeight = worldHeight };
+                bool includePlan = _last == null || !ReferenceEquals(_last.Plan, plan);
+                string payload = BuildPayload(plan, input, settingsCopy, includePlan);
+                _last = Execute(ref _controller, 50, plan, payload, input, settingsCopy, _cancellation.Token);
+                result = _last.Result;
+                return true;
+            }
             if (_pending == null)
             {
                 bool includePlan = _last == null || !ReferenceEquals(_last.Plan, plan);
-                var pointCopy = new ViewportPoint[points.Count];
-                for (int i = 0; i < pointCopy.Length; i++) pointCopy[i] = points[i];
-                var settingsCopy = new Dictionary<string, bool>(StringComparer.Ordinal);
-                foreach (var setting in settings) settingsCopy.Add(setting.Key, setting.Value);
+                var pointCopy = CopyPoints(points);
+                var settingsCopy = CopySettings(settings);
                 var input = new Input { Time = time, Aspect = aspect, Capacity = capacity, ViewWidth = width,
                     ViewHeight = height, DefaultColor = defaultColor, Points = pointCopy, WorldHeight = worldHeight };
-                if (workSize >= BackgroundThreshold)
+                string payload = BuildPayload(plan, input, settingsCopy, includePlan);
+                _pendingGeneration = _generation;
+                var cancellation = _cancellation.Token;
+                _pending = Task.Run(async () =>
                 {
-                    var cancellation = _cancellation.Token;
-                    _pending = Task.Run(async () =>
-                    {
-                        await VectorWorkerLimits.Slots.WaitAsync(cancellation).ConfigureAwait(false);
-                        try { return Execute(plan, input, settingsCopy, includePlan, cancellation); }
-                        finally { VectorWorkerLimits.Slots.Release(); }
-                    });
-                }
-                else _last = Execute(plan, input, settingsCopy, includePlan, _cancellation.Token);
+                    await VectorWorkerLimits.Slots.WaitAsync(cancellation).ConfigureAwait(false);
+                    try { return Execute(ref _backgroundController, 250, plan, payload, input, settingsCopy, cancellation); }
+                    finally { VectorWorkerLimits.Slots.Release(); }
+                });
             }
             result = _last?.Result;
             return result != null;
         }
-        private Completed Execute(JObject plan, Input input, Dictionary<string, bool> settings, bool includePlan, CancellationToken cancellation)
+        private static ViewportPoint[] CopyPoints(IReadOnlyList<ViewportPoint> points)
         {
-            cancellation.ThrowIfCancellationRequested();
-            if (_controller == null) _controller = new JsonController(_source, 50, 524288, 262144, cancellation);
-            var json = JObject.Parse(PublicFieldsSnapshot.Serialize(input));
+            var copy = new ViewportPoint[points.Count];
+            for (int i = 0; i < copy.Length; i++) copy[i] = points[i];
+            return copy;
+        }
+        private static Dictionary<string, bool> CopySettings(IReadOnlyDictionary<string, bool> settings)
+        {
+            var copy = new Dictionary<string, bool>(StringComparer.Ordinal);
+            foreach (var setting in settings) copy.Add(setting.Key, setting.Value);
+            return copy;
+        }
+        private static string BuildPayload(JObject plan, Input input, Dictionary<string, bool> settings, bool includePlan)
+        {
+            var json = JsonBoundary.ParseObject(PublicFieldsSnapshot.Serialize(input));
             if (includePlan) json["Group"] = plan.DeepClone();
             json["Settings"] = JObject.FromObject(settings);
-            var result = _controller.Update(json.ToString(Formatting.None));
-            if (result["continuous"]?.Type != JTokenType.Boolean) throw new ArgumentException("Invalid group program scheduling hint");
-            return new Completed { Result = result, Plan = plan, Aspect = input.Aspect, Width = input.ViewWidth, Height = input.ViewHeight,
-                Capacity = input.Capacity, DefaultColor = input.DefaultColor, Settings = settings, Points = input.Points,
-                WorldHeight = input.WorldHeight };
+            return json.ToString(Formatting.None);
+        }
+        private Completed Execute(ref JsonController controller, int timeoutMs, JObject plan, string payload,
+            Input input, Dictionary<string, bool> settings, CancellationToken cancellation)
+        {
+            cancellation.ThrowIfCancellationRequested();
+            try
+            {
+                if (controller == null) controller = new JsonController(_source, timeoutMs, 524288, 262144, cancellation);
+                var result = controller.Update(payload);
+                if (result["continuous"]?.Type != JTokenType.Boolean) throw new ArgumentException("Invalid group program scheduling hint");
+                return new Completed { Result = result, Plan = plan, Aspect = input.Aspect, Width = input.ViewWidth, Height = input.ViewHeight,
+                    Capacity = input.Capacity, DefaultColor = input.DefaultColor, Settings = settings, Points = input.Points,
+                    WorldHeight = input.WorldHeight };
+            }
+            catch
+            {
+                controller?.Dispose();
+                controller = null;
+                throw;
+            }
         }
         private static bool SameSettings(IReadOnlyDictionary<string, bool> left, IReadOnlyDictionary<string, bool> right)
         {
@@ -116,8 +157,9 @@ namespace PEV.Scripting
             if (_disposed) return;
             _disposed = true; _cancellation.Cancel();
             var pending = _pending; _pending = null; _last = null;
-            if (pending != null) pending.ContinueWith(t => { var ignored = t.Exception; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
-            else _cancellation.Dispose();
+            _controller?.Dispose(); _controller = null;
+            if (pending != null) pending.ContinueWith(t => { var ignored = t.Exception; _backgroundController?.Dispose(); _backgroundController = null; _cancellation.Dispose(); }, TaskContinuationOptions.ExecuteSynchronously);
+            else { _backgroundController?.Dispose(); _backgroundController = null; _cancellation.Dispose(); }
         }
     }
 }
