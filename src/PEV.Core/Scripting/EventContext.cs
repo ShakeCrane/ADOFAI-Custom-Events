@@ -54,7 +54,7 @@ namespace PEV.Scripting
                 { "isPaused", IsPaused }
             };
             if (Settings != null) state["settings"] = Settings;
-            return JsonConvert.SerializeObject(state);
+            return JsonBoundary.Serialize(state);
         }
     }
 
@@ -83,8 +83,7 @@ namespace PEV.Scripting
             try { NoiseFieldRenderer.DestroyAll(); } catch { }
             try { VideoSurface.DestroyAll(); } catch { }
             try { EffectCanvas.DestroyAll(); } catch { }
-            var cam = GameCamera.Current;
-            if (cam != null) cam.GetComponent<ShakeHost>()?.Stop();
+            try { ShakeHost.StopAll(); } catch { }
         }
 
         internal static string ScopedKey(string scope, string key) =>
@@ -94,16 +93,18 @@ namespace PEV.Scripting
         {
             Values.Remove(scope);
             try { ScreenEffectPipeline.Clear(scope); } catch { }
-            ContinuousEffects.DestroyScope(scope);
-            NoiseFieldRenderer.DestroyScope(scope);
+            try { ContinuousEffects.DestroyScope(scope); } catch { }
+            try { NoiseFieldRenderer.DestroyScope(scope); } catch { }
             try { VideoSurface.DestroyScope(scope); } catch { }
             if (!string.IsNullOrEmpty(scope))
             {
-                foreach (var ticker in Root.GetComponentsInChildren<EffectTicker>())
-                    if (ticker.Scope == scope) UnityEngine.Object.Destroy(ticker.gameObject);
-                var cam = GameCamera.Current;
-                var shake = cam != null ? cam.GetComponent<ShakeHost>() : null;
-                if (shake != null && shake.Scope == scope) shake.Stop();
+                var root = EffectCanvas.RootOrNull;
+                if (root != null)
+                {
+                    foreach (var ticker in root.GetComponentsInChildren<EffectTicker>(true))
+                        if (ticker != null && ticker.Scope == scope) UnityEngine.Object.Destroy(ticker.gameObject);
+                }
+                try { ShakeHost.StopScope(scope); } catch { }
             }
         }
 
@@ -126,6 +127,12 @@ namespace PEV.Scripting
                 case "fielddestroy": return NoiseFieldRenderer.Destroy(Str(args, "key"), args, out error);
                 case "fieldmove": return FieldOverride(args, effectName, out error);
                 case "fieldstate":
+                    if (args != null && args.TryGetValue("__manifest", out var fsOwner) &&
+                        fsOwner is PEV.Model.EventManifest fsManifest && fsManifest.ApiVersion > 2)
+                    {
+                        error = "fx.fieldState is only available to apiVersion <= 2 packages";
+                        return false;
+                    }
                     if (args != null && args.TryGetValue("phase", out var phase))
                     {
                         args["key"] = "phase";
@@ -231,7 +238,12 @@ namespace PEV.Scripting
         private static float Flt(Dictionary<string, object> args, string key, float fallback)
         {
             if (args == null || !args.TryGetValue(key, out var v) || v == null) return fallback;
-            try { return Convert.ToSingle(v); } catch { return fallback; }
+            try
+            {
+                float parsed = Convert.ToSingle(v, System.Globalization.CultureInfo.InvariantCulture);
+                return float.IsNaN(parsed) || float.IsInfinity(parsed) ? fallback : parsed;
+            }
+            catch { return fallback; }
         }
 
         private static Vector2 Vec2(Dictionary<string, object> args, string key, Vector2 fallback)
@@ -240,8 +252,15 @@ namespace PEV.Scripting
             try
             {
                 if (v is System.Collections.IList list && list.Count >= 2)
-                    return new Vector2(Convert.ToSingle(list[0]), Convert.ToSingle(list[1]));
-                if (v is Vector2 vec) return vec;
+                {
+                    float x = Convert.ToSingle(list[0], System.Globalization.CultureInfo.InvariantCulture);
+                    float y = Convert.ToSingle(list[1], System.Globalization.CultureInfo.InvariantCulture);
+                    if (!float.IsNaN(x) && !float.IsInfinity(x) && !float.IsNaN(y) && !float.IsInfinity(y))
+                        return new Vector2(x, y);
+                }
+                if (v is Vector2 vec && !float.IsNaN(vec.x) && !float.IsInfinity(vec.x) &&
+                    !float.IsNaN(vec.y) && !float.IsInfinity(vec.y))
+                    return vec;
             }
             catch { }
             return fallback;

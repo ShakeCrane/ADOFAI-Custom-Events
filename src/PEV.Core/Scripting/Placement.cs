@@ -64,32 +64,46 @@ namespace PEV.Scripting
         /// </summary>
         public static Frame Compute(Input i)
         {
-            float tile = i.TileSize > 1e-4f ? i.TileSize : FallbackTileSize;
+            float tile = i.TileSize > 1e-4f && !float.IsNaN(i.TileSize) && !float.IsInfinity(i.TileSize)
+                ? i.TileSize
+                : FallbackTileSize;
+            float sizeX = IsFinite(i.Size.x) ? i.Size.x : 0f;
+            float sizeY = IsFinite(i.Size.y) ? i.Size.y : 0f;
+            float radius = IsFinite(i.Radius) ? i.Radius : 0f;
+            float offX = IsFinite(i.PositionOffset.x) ? i.PositionOffset.x : 0f;
+            float offY = IsFinite(i.PositionOffset.y) ? i.PositionOffset.y : 0f;
+            float rotIn = IsFinite(i.Rotation) ? i.Rotation : 0f;
+            float baseRot = IsFinite(i.BaseRotation) ? i.BaseRotation : 0f;
+            float halfW = IsFinite(i.HalfWidth) ? i.HalfWidth : 0f;
+            float halfH = IsFinite(i.HalfHeight) ? i.HalfHeight : 0f;
+            float px = IsFinite(i.Parallax.x) ? i.Parallax.x : 1f;
+            float py = IsFinite(i.Parallax.y) ? i.Parallax.y : 1f;
 
             Vector2 world;
             if (i.RelativeTo == NoiseFieldRelativeTo.CameraRatio)
             {
-                world = new Vector2(i.Size.x * 2f * i.HalfWidth, i.Size.y * 2f * i.HalfHeight);
+                world = new Vector2(sizeX * 2f * halfW, sizeY * 2f * halfH);
             }
             else
             {
                 if (i.Shape == NoiseFieldShape.Circle)
                 {
-                    float d = i.Radius * 2f * tile;
+                    float d = radius * 2f * tile;
                     world = new Vector2(d, d);
                 }
                 else
                 {
-                    world = new Vector2(i.Size.x * tile, i.Size.y * tile);
+                    world = new Vector2(sizeX * tile, sizeY * tile);
                 }
-            }
 
-            // lockSize keeps the region at a fixed fraction of the viewport as the camera
-            // zooms. Zoom is expressed as orthoSize against the game's default 5.
-            if (i.LockSize)
-            {
-                float zoom = i.HalfHeight / DefaultOrthoSize;
-                if (zoom > 1e-4f) world *= zoom;
+                // lockSize keeps the region at a fixed fraction of the viewport as the camera
+                // zooms. CameraRatio already scales with halfWidth/halfHeight, so only non-ratio
+                // references apply the zoom multiplier here.
+                if (i.LockSize)
+                {
+                    float zoom = halfH / DefaultOrthoSize;
+                    if (zoom > 1e-4f) world *= zoom;
+                }
             }
 
             float w = Mathf.Max(0f, Mathf.Abs(world.x));
@@ -99,18 +113,15 @@ namespace PEV.Scripting
             // Anchor at top-left => rectangle centre is right and below the base point.
             Vector2 sign = AnchorSign(i.Anchor);
 
-            float rot = i.LockRotation ? i.Rotation : i.Rotation + i.BaseRotation;
+            float rot = i.LockRotation ? rotIn : rotIn + baseRot;
             Quaternion q = Quaternion.Euler(0f, 0f, rot);
 
-            Vector3 right = i.Parallax.x == 1f && i.Parallax.y == 1f
-                ? i.CameraRight
-                : i.CameraRight;
+            Vector3 right = i.CameraRight;
             Vector3 up = i.CameraUp;
 
-            Vector3 offset = new Vector3(i.PositionOffset.x * tile, i.PositionOffset.y * tile, 0f);
-            offset = i.Parallax == Vector2.one
-                ? offset
-                : new Vector3(offset.x * i.Parallax.x, offset.y * i.Parallax.y, 0f);
+            Vector3 offset = i.RelativeTo == NoiseFieldRelativeTo.CameraRatio
+                ? right * (offX * 2f * halfW * px) + up * (offY * 2f * halfH * py)
+                : new Vector3(offX * tile * px, offY * tile * py, 0f);
 
             Vector3 quarter = q * new Vector3(sign.x * w * 0.5f, sign.y * h * 0.5f, 0f);
             Vector3 basePos = i.BasePosition + offset;
@@ -127,6 +138,8 @@ namespace PEV.Scripting
                 Base = basePos
             };
         }
+
+        private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 
         /// <summary>Quad scale that makes a unit sprite (pivot centre, PPU 100) cover Size.</summary>
         public static Vector3 ScaleFor(Vector2 size)

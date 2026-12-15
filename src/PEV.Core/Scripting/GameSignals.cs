@@ -43,7 +43,7 @@ namespace PEV.Scripting
             {
                 double time = SongTime();
                 Queue.Enqueue(new Signal { Scope = scope, Time = time,
-                    Payload = JsonConvert.SerializeObject(new { type, time, data }) });
+                    Payload = JsonBoundary.Serialize(new { type, time, data }) });
             }
             catch (Exception e) { PEV.Core.Plugin.Log("game event " + type + ": " + e.Message); }
         }
@@ -111,6 +111,7 @@ namespace PEV.Scripting
         {
             private static void Postfix(int _currentSeqID)
             {
+                RuntimeHost.NotifyRewind();
                 if (RuntimeHost.GameApiActive) Publish("restart", new { floor = _currentSeqID });
             }
         }
@@ -144,7 +145,9 @@ namespace PEV.Scripting
             private static void Prefix(scrMarginTracker __instance, ref HitMargin hit)
             {
                 if (!RuntimeHost.HasScoreHandlers) return;
-                int player = Array.IndexOf(scrMistakesManager.marginTrackers, __instance);
+                var trackers = scrMistakesManager.marginTrackers;
+                if (trackers == null) return;
+                int player = Array.IndexOf(trackers, __instance);
                 if (player < 0) return;
                 var native = hit;
                 hit = RuntimeHost.FilterGameMargin(hit, true,
@@ -153,8 +156,12 @@ namespace PEV.Scripting
 
             private static void Postfix(scrMarginTracker __instance, HitMargin hit)
             {
-                if (RuntimeHost.GameApiActive)
-                    Publish("score", new { player = Array.IndexOf(scrMistakesManager.marginTrackers, __instance), margin = hit.ToString() });
+                if (!RuntimeHost.GameApiActive) return;
+                var trackers = scrMistakesManager.marginTrackers;
+                if (trackers == null) return;
+                int player = Array.IndexOf(trackers, __instance);
+                if (player < 0) return;
+                Publish("score", new { player, margin = hit.ToString() });
             }
         }
 
@@ -202,7 +209,8 @@ namespace PEV.Scripting
         {
             private static void Postfix(Difficulty difficulty, float hitAngle, float refAngle, bool clockwise,
                 float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result) =>
-                __result = Judge(__result, difficulty, null, (hitAngle - refAngle) * Mathf.Rad2Deg * (clockwise ? 1 : -1),
+                __result = Judge(__result, difficulty, null,
+                    Mathf.DeltaAngle(refAngle * Mathf.Rad2Deg, hitAngle * Mathf.Rad2Deg) * (clockwise ? 1 : -1),
                     floorBpm, conductorPitch, marginScale);
         }
 

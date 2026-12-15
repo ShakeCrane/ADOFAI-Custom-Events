@@ -18,29 +18,64 @@ namespace PEV.Scripting
             internal Color Color;
         }
 
+        private const int MaxItemsPerScope = 64;
+
         private static readonly Dictionary<(string Scope, string Key), Item> Items =
             new Dictionary<(string, string), Item>();
 
         internal static void Set(string scope, int order, string key, JObject props)
         {
-            string caption = props.Value<string>("text") ?? "";
+            var id = (scope, key);
+            if (!Items.ContainsKey(id) && Items.Keys.Count(k => k.Scope == scope) >= MaxItemsPerScope)
+                throw new InvalidOperationException("HUD item limit reached for this event instance");
+
+            string caption = ReadString(props, "text", "");
             if (key.Length > 128 || caption.Length > 4096) throw new ArgumentException("HUD key or text is too long");
-            string hex = props.Value<string>("color") ?? "ffffff";
+            string hex = ReadString(props, "color", "ffffff");
             if (!ColorUtility.TryParseHtmlString("#" + hex.TrimStart('#'), out var tint))
                 throw new ArgumentException("HUD color must be RGB or RGBA hex");
-            Items[(scope, key)] = new Item { Text = caption, Order = order,
+            Items[id] = new Item { Text = caption, Order = order,
                 Layout = new Rect(Part(props, "x", 0f), Part(props, "y", 0f),
                     Part(props, "width", .25f), Part(props, "height", .05f)),
-                Button = props.Value<bool?>("button") ?? false,
-                FontSize = Mathf.Clamp(props.Value<int?>("fontSize") ?? 18, 1, 256), Color = tint };
+                Button = ReadBool(props, "button", false),
+                FontSize = Mathf.Clamp(ReadInt(props, "fontSize", 18), 1, 256), Color = tint };
+        }
+
+        private static string ReadString(JObject props, string name, string fallback)
+        {
+            var token = props[name];
+            if (token == null || token.Type == JTokenType.Null) return fallback;
+            if (token.Type != JTokenType.String) throw new ArgumentException("HUD " + name + " must be a string");
+            return token.Value<string>() ?? fallback;
+        }
+
+        private static bool ReadBool(JObject props, string name, bool fallback)
+        {
+            var token = props[name];
+            if (token == null || token.Type == JTokenType.Null) return fallback;
+            if (token.Type != JTokenType.Boolean) throw new ArgumentException("HUD " + name + " must be a boolean");
+            return token.Value<bool>();
+        }
+
+        private static int ReadInt(JObject props, string name, int fallback)
+        {
+            var token = props[name];
+            if (token == null || token.Type == JTokenType.Null) return fallback;
+            if (token.Type != JTokenType.Integer) throw new ArgumentException("HUD " + name + " must be an integer");
+            long value = token.Value<long>();
+            return (int)Math.Max(int.MinValue, Math.Min(int.MaxValue, value));
         }
 
         private static float Part(JObject props, string name, float fallback)
         {
-            float value = props.Value<float?>(name) ?? fallback;
-            if (float.IsNaN(value) || float.IsInfinity(value) || value < 0 || value > 1)
+            var token = props[name];
+            if (token == null || token.Type == JTokenType.Null) return fallback;
+            if (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)
+                throw new ArgumentException("HUD " + name + " must be a number");
+            double value = token.Value<double>();
+            if (double.IsNaN(value) || double.IsInfinity(value) || value < 0 || value > 1)
                 throw new ArgumentException("HUD position and dimensions must be between 0 and 1");
-            return value;
+            return (float)value;
         }
 
         internal static void Remove(string scope, string key) => Items.Remove((scope, key));
@@ -48,17 +83,23 @@ namespace PEV.Scripting
         {
             foreach (var key in Items.Keys.Where(key => key.Scope == scope).ToArray()) Items.Remove(key);
         }
+        internal static void ClearAll() => Items.Clear();
 
         internal static void Draw()
         {
             if (Items.Count == 0 || !RuntimeHost.GameApiActive) return;
-            foreach (var item in Items.OrderBy(x => x.Value.Order))
+            foreach (var item in Items.OrderBy(x => x.Value.Order)
+                .ThenBy(x => x.Key.Scope, StringComparer.Ordinal)
+                .ThenBy(x => x.Key.Key, StringComparer.Ordinal))
             {
                 var v = item.Value;
                 var rect = new Rect(v.Layout.x * Screen.width, v.Layout.y * Screen.height,
                     v.Layout.width * Screen.width, v.Layout.height * Screen.height);
                 var style = new GUIStyle(v.Button ? GUI.skin.button : GUI.skin.label) { fontSize = v.FontSize };
                 style.normal.textColor = v.Color;
+                style.hover.textColor = v.Color;
+                style.active.textColor = v.Color;
+                style.focused.textColor = v.Color;
                 if (v.Button)
                 {
                     if (GUI.Button(rect, v.Text, style))

@@ -1,10 +1,12 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using Jint;
 using Jint.Native;
 using Jint.Runtime;
 using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using PEV.Scripting;
 using UnityEngine;
 
@@ -24,49 +26,32 @@ namespace PEV.Scripting
     public class ScriptHost : IDisposable
     {
         private const string Bootstrap = @"
-var fx = {
-  flash: function (o) { return JSON.parse(__hostFx('flash', JSON.stringify(o || {}))); },
-  shake: function (o) { return JSON.parse(__hostFx('shake', JSON.stringify(o || {}))); },
-  create: function (key, o) {
-    var a = o || {}; a.key = key;
-    return JSON.parse(__hostFx('create', JSON.stringify(a)));
-  },
-  set: function (key, o) {
-    var a = o || {}; a.key = key;
-    return JSON.parse(__hostFx('set', JSON.stringify(a)));
-  },
-  destroy: function (key) {
-    return JSON.parse(__hostFx('destroy', JSON.stringify({ key: key })));
-  },
-  field: function (key, o) {
-    var a = o || {}; a.key = key;
-    return JSON.parse(__hostFx('field', JSON.stringify(a)));
-  },
-  fieldDestroy: function (key) {
-    return JSON.parse(__hostFx('fielddestroy', JSON.stringify({ key: key })));
-  },
-  fieldMove: function (o) {
-    return JSON.parse(__hostFx('fieldmove', JSON.stringify(o || {})));
-  },
-  tagValue: function (o) {
-    return JSON.parse(__hostFx('tagvalue', JSON.stringify(o || {})));
-  },
-  video: function (key, o) {
-    var a = o || {}; a.key = key;
-    return JSON.parse(__hostFx('video', JSON.stringify(a)));
-  },
-  videoDestroy: function (key) {
-    return JSON.parse(__hostFx('videodestroy', JSON.stringify({ key: key })));
-  },
-  screen: function (o) {
-    return JSON.parse(__hostFx('screen', JSON.stringify({ __payload: JSON.stringify(o || {}) })));
-  },
-  screenClear: function () {
-    return JSON.parse(__hostFx('screenclear', JSON.stringify({})));
+(function(__hostFx, __allowLegacyFieldState) {
+  function __copyWithKey(key, o) {
+    var a = Object.assign({}, o || {});
+    a.key = key;
+    return a;
   }
-};
-var __pevReady = true;
-";
+  var api = {
+    flash: function (o) { return JSON.parse(__hostFx('flash', JSON.stringify(o || {}))); },
+    shake: function (o) { return JSON.parse(__hostFx('shake', JSON.stringify(o || {}))); },
+    create: function (key, o) { return JSON.parse(__hostFx('create', JSON.stringify(__copyWithKey(key, o)))); },
+    set: function (key, o) { return JSON.parse(__hostFx('set', JSON.stringify(__copyWithKey(key, o)))); },
+    destroy: function (key) { return JSON.parse(__hostFx('destroy', JSON.stringify({ key: key }))); },
+    field: function (key, o) { return JSON.parse(__hostFx('field', JSON.stringify(__copyWithKey(key, o)))); },
+    fieldDestroy: function (key) { return JSON.parse(__hostFx('fielddestroy', JSON.stringify({ key: key }))); },
+    fieldMove: function (o) { return JSON.parse(__hostFx('fieldmove', JSON.stringify(o || {}))); },
+    tagValue: function (o) { return JSON.parse(__hostFx('tagvalue', JSON.stringify(o || {}))); },
+    video: function (key, o) { return JSON.parse(__hostFx('video', JSON.stringify(__copyWithKey(key, o)))); },
+    videoDestroy: function (key) { return JSON.parse(__hostFx('videodestroy', JSON.stringify({ key: key }))); },
+    screen: function (o) { return JSON.parse(__hostFx('screen', JSON.stringify({ __payload: JSON.stringify(o || {}) }))); },
+    screenClear: function () { return JSON.parse(__hostFx('screenclear', JSON.stringify({}))); }
+  };
+  if (__allowLegacyFieldState) {
+    api.fieldState = function (o) { return JSON.parse(__hostFx('fieldstate', JSON.stringify(o || {}))); };
+  }
+  return api;
+})";
 
         private Engine _engine;
         private JsValue _instance;
@@ -74,11 +59,13 @@ var __pevReady = true;
         private JsValue _disposeFn;
         private JsValue _context;
         private JsValue _invokeCallback;
+        private JsValue _hostGameFn;
         private JsValue _signalFn;
         private JsValue _inputFn;
         private JsValue _judgmentFn;
         private JsValue _scoreFn;
         private bool _readOnlyCallback;
+        private bool _initialized;
         private bool _runtime;
 
         public bool Faulted { get; private set; }
@@ -124,6 +111,9 @@ var __pevReady = true;
                     // single first-frame texture build faulted two of three instances.
                     options.TimeoutInterval(TimeSpan.FromMilliseconds(2000));
                     options.MaxStatements(200000);
+                    options.LimitMemory(32 * 1024 * 1024);
+                    options.MaxArraySize(65536);
+                    options.RegexTimeoutInterval(TimeSpan.FromMilliseconds(200));
 
                     options.LimitRecursion(64);
                     options.Strict();
@@ -137,17 +127,25 @@ var __pevReady = true;
                 });
 
                 host._engine.SetValue("__hostFx", new Func<string, string, string>(host.OnHostFx));
-                host._engine.Execute(Bootstrap);
+                var hostFx = host._engine.GetValue("__hostFx");
+                host._engine.Execute("delete globalThis.__hostFx;");
+                bool allowLegacyFieldState = manifest != null && manifest.ApiVersion <= 2;
+                var fxObject = host._engine.Invoke(host._engine.Evaluate(Bootstrap), hostFx, allowLegacyFieldState);
+                host._engine.SetValue("fx", fxObject);
+                host._engine.SetValue("__pevReady", true);
+
                 // Compile the adapter once per engine, including for synchronous judgment calls.
                 host._invokeCallback = host._engine.Evaluate(
                     "(function(fn, self, ctx, stateJson, arg) {" +
                     "var state = JSON.parse(stateJson); if(state.settings) Object.freeze(state.settings);" +
                     "Object.keys(state).forEach(function(k){ ctx[k] = state[k]; });" +
                     "return fn.call(self, typeof arg === 'string' ? JSON.parse(arg) : arg); })");
-                if (manifest != null && manifest.ApiVersion <= 2)
-                    host._engine.Execute("fx.fieldState = function(o){ return JSON.parse(__hostFx('fieldstate', JSON.stringify(o || {}))); };");
                 if (host.HasGameApi)
+                {
                     host._engine.SetValue("__hostGame", new Func<string, string, string>(host.OnHostGame));
+                    host._hostGameFn = host._engine.GetValue("__hostGame");
+                    host._engine.Execute("delete globalThis.__hostGame;");
+                }
                 host._engine.Execute(source);
                 return host;
             }
@@ -168,7 +166,7 @@ var __pevReady = true;
         internal string ReadGameProbe() => _engine?.Evaluate("JSON.stringify(gameProbe)").AsString();
 #endif
 
-        private bool IsCallable(JsValue fn) => !Faulted && _engine != null && fn != null && fn.IsObject();
+        private bool IsCallable(JsValue fn) => !Faulted && _engine != null && fn != null && fn.IsCallable();
 
         internal string PrepareChart(EventContext context, IDictionary<string, object> parameters,
             ADOFAI.LevelData level, List<scrFloor> floors)
@@ -177,9 +175,9 @@ var __pevReady = true;
             _compileFloors = floors;
             _floorSeq = context.FloorSeq;
             _engine.SetValue("__ctx", context.ToStateJson());
-            _engine.SetValue("__params", JsonConvert.SerializeObject(SanitizeParams(parameters)));
+            _engine.SetValue("__params", JsonBoundary.Serialize(SanitizeParams(parameters)));
             var ctx = _engine.Evaluate("(function(c){if(c.settings)Object.freeze(c.settings);return c;})(JSON.parse(__ctx))");
-            _engine.Invoke(_engine.Evaluate(AttachGameApi), ctx, _engine.GetValue("__hostGame"));
+            _engine.Invoke(_engine.Evaluate(AttachGameApi), ctx, _hostGameFn);
             var call = _engine.Evaluate(
                 "(function(c){if(typeof prepareChart!=='function')throw Error('missing prepareChart(ctx, params)');" +
                 "return JSON.stringify(prepareChart(c,JSON.parse(__params)));})");
@@ -245,6 +243,7 @@ var __pevReady = true;
         private string OnHostFx(string name, string argsJson)
         {
             if (_readOnlyCallback) return "{\"ok\":false,\"error\":\"effects are unavailable inside read-only callbacks\"}";
+            if (!_initialized) return "{\"ok\":false,\"error\":\"effects are unavailable before initialization\"}";
             try
             {
                 if (LogInit && name == "set" && _setLogs < 2)
@@ -255,7 +254,7 @@ var __pevReady = true;
 
                 var args = string.IsNullOrEmpty(argsJson)
                     ? new Dictionary<string, object>()
-                    : JsonConvert.DeserializeObject<Dictionary<string, object>>(argsJson)
+                    : JsonBoundary.DeserializeDictionary(argsJson)
                       ?? new Dictionary<string, object>();
 
                 // A script's key is only unique within its own instance. Stamping the
@@ -290,11 +289,11 @@ var __pevReady = true;
                     catch { }
                 }
 
-                return JsonConvert.SerializeObject(reply);
+                return JsonBoundary.Serialize(reply);
             }
             catch (Exception e)
             {
-                return JsonConvert.SerializeObject(new Dictionary<string, object>
+                return JsonBoundary.Serialize(new Dictionary<string, object>
                 {
                     { "ok", false },
                     { "error", e.Message }
@@ -373,11 +372,17 @@ var __pevReady = true;
         public bool Reinitialize(EventContext context, IDictionary<string, object> parameters, out string error)
         {
             error = null;
+            if (_engine == null)
+            {
+                error = $"[{_debugName}] script host has been disposed";
+                return false;
+            }
+            bool wasReadOnly = _readOnlyCallback;
             try
             {
-                if (!Faulted && _instance != null && _instance.IsObject() &&
-                    _disposeFn != null && _disposeFn.IsObject())
+                if (!Faulted && _instance != null && _instance.IsObject() && _disposeFn != null && _disposeFn.IsCallable())
                 {
+                    _readOnlyCallback = true;
                     var call = _engine.Evaluate("(function(fn, self){ return fn.call(self); })");
                     _engine.Invoke(call, _disposeFn, _instance);
                 }
@@ -385,10 +390,15 @@ var __pevReady = true;
             catch { /* a throwing dispose must not prevent the rebuild */ }
             finally
             {
+                _readOnlyCallback = wasReadOnly;
                 _instance = JsValue.Undefined;
                 _updateFn = JsValue.Undefined;
                 _disposeFn = JsValue.Undefined;
                 _signalFn = _inputFn = _judgmentFn = _scoreFn = JsValue.Undefined;
+                _initialized = false;
+                Faulted = false;
+                LastError = null;
+                if (!wasReadOnly) CleanupScope();
             }
             return Initialize(context, parameters, out error);
         }
@@ -396,10 +406,15 @@ var __pevReady = true;
         public bool Initialize(EventContext context, IDictionary<string, object> parameters, out string error)
         {
             error = null;
+            if (_engine == null)
+            {
+                error = $"[{_debugName}] script host has been disposed";
+                return false;
+            }
             try
             {
-                string paramsJson = JsonConvert.SerializeObject(SanitizeParams(parameters));
-                string ctxJson = context.ToStateJson();
+                string paramsJson = JsonBoundary.Serialize(SanitizeParams(parameters));
+                string ctxJson = context != null ? context.ToStateJson() : "{}";
 
                 if (LogInit) PEV.Core.Plugin.Log($"init {_debugName}: params={paramsJson}");
 
@@ -414,7 +429,8 @@ var __pevReady = true;
 
                 _context = _engine.Evaluate("(function(c){if(c.settings)Object.freeze(c.settings);return c;})(JSON.parse(__ctx))");
                 if (HasGameApi)
-                    _engine.Invoke(_engine.Evaluate(AttachGameApi), _context, _engine.GetValue("__hostGame"));
+                    _engine.Invoke(_engine.Evaluate(AttachGameApi), _context, _hostGameFn);
+                _initialized = true;
                 var createFn = _engine.Evaluate(
                     "(function(ctx){ return (typeof create === 'function') ? create(ctx, JSON.parse(__params)) : null; })");
                 var result = _engine.Invoke(createFn, _context);
@@ -447,9 +463,9 @@ var __pevReady = true;
 
         public void Update(double t, string stateJson)
         {
-            if (Faulted) return;
+            if (Faulted || _engine == null) return;
             if (_instance == null || !_instance.IsObject()) return;
-            if (_updateFn == null || !_updateFn.IsObject()) return;
+            if (_updateFn == null || !_updateFn.IsCallable()) return;
 
             var sw = System.Diagnostics.Stopwatch.StartNew();
             try
@@ -471,11 +487,13 @@ var __pevReady = true;
 
         public void Dispose()
         {
+            bool wasReadOnly = _readOnlyCallback;
             try
             {
-                if (!Faulted && _instance != null && _instance.IsObject() &&
-                    _disposeFn != null && _disposeFn.IsObject())
+                if (!Faulted && _engine != null && _instance != null && _instance.IsObject() &&
+                    _disposeFn != null && _disposeFn.IsCallable())
                 {
+                    _readOnlyCallback = true;
                     var call = _engine.Evaluate("(function(fn, self){ return fn.call(self); })");
                     _engine.Invoke(call, _disposeFn, _instance);
                 }
@@ -483,28 +501,130 @@ var __pevReady = true;
             catch { /* a throwing dispose must not block cleanup of the rest */ }
             finally
             {
+                _readOnlyCallback = wasReadOnly;
+                _initialized = false;
                 _instance = JsValue.Undefined;
                 _updateFn = JsValue.Undefined;
                 _disposeFn = JsValue.Undefined;
                 _signalFn = _inputFn = _judgmentFn = _scoreFn = JsValue.Undefined;
                 _context = JsValue.Undefined;
                 _invokeCallback = JsValue.Undefined;
+                _hostGameFn = JsValue.Undefined;
+                try { _engine?.Dispose(); } catch { }
                 _engine = null;
-                if (!_readOnlyCallback)
-                {
-                    if (HasGameApi) GameApi.DestroyScope(_debugName);
-                    GameBridge.DestroyScope(_debugName);
-                }
+                if (!wasReadOnly) CleanupScope();
             }
+        }
+
+        private void CleanupScope()
+        {
+            if (HasGameApi)
+            {
+                try { GameApi.DestroyScope(_debugName); } catch { }
+            }
+            try { GameBridge.DestroyScope(_debugName); } catch { }
         }
 
         private static string Describe(Exception e, string debugName)
         {
             if (e is JavaScriptException js) return $"[{debugName}] JS error: {js.Message}";
             if (e is StatementsCountOverflowException) return $"[{debugName}] statement budget exceeded";
+            if (e is MemoryLimitExceededException) return $"[{debugName}] memory budget exceeded";
             if (e is TimeoutException) return $"[{debugName}] time budget exceeded";
             if (e is RecursionDepthOverflowException) return $"[{debugName}] recursion limit hit";
             return $"[{debugName}] {e.GetType().Name}: {e.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Shared JSON boundary between C# and Jint: enforces payload length and nesting depth on
+    /// inbound JSON, and serializes non-finite IEEE floats as JSON null so JSON.parse never fails.
+    /// </summary>
+    internal static class JsonBoundary
+    {
+        internal const int MaxJsonLength = 1024 * 1024;
+        internal const int MaxJsonDepth = 32;
+
+        private sealed class FiniteFloatConverter : JsonConverter
+        {
+            public override bool CanRead => false;
+
+            public override bool CanConvert(Type objectType) =>
+                objectType == typeof(float) || objectType == typeof(double) ||
+                objectType == typeof(float?) || objectType == typeof(double?);
+
+            public override object ReadJson(JsonReader reader, Type objectType, object existingValue, JsonSerializer serializer) =>
+                throw new NotSupportedException();
+
+            public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
+            {
+                if (value == null) { writer.WriteNull(); return; }
+                if (value is float f)
+                {
+                    if (float.IsNaN(f) || float.IsInfinity(f)) writer.WriteNull();
+                    else writer.WriteValue(f);
+                    return;
+                }
+                if (value is double d)
+                {
+                    if (double.IsNaN(d) || double.IsInfinity(d)) writer.WriteNull();
+                    else writer.WriteValue(d);
+                    return;
+                }
+                writer.WriteValue(value);
+            }
+        }
+
+        private static readonly JsonSerializerSettings WriteSettings = new JsonSerializerSettings
+        {
+            Converters = new List<JsonConverter> { new FiniteFloatConverter() }
+        };
+
+        private static readonly JsonSerializer ReadSerializer = new JsonSerializer
+        {
+            DateParseHandling = DateParseHandling.None,
+            MaxDepth = MaxJsonDepth
+        };
+
+        internal static string Serialize(object value) => JsonConvert.SerializeObject(value, WriteSettings);
+
+        internal static JToken ParseToken(string json, int maxLength = MaxJsonLength)
+        {
+            if (json == null) throw new ArgumentException("JSON payload is null");
+            if (json.Length > maxLength) throw new ArgumentException("JSON payload exceeds size limit");
+            using (var sr = new StringReader(json))
+            using (var reader = new JsonTextReader(sr)
+            {
+                DateParseHandling = DateParseHandling.None,
+                MaxDepth = MaxJsonDepth
+            })
+            {
+                var token = JToken.ReadFrom(reader);
+                if (reader.Read() && reader.TokenType != JsonToken.None)
+                    throw new ArgumentException("unexpected trailing content in JSON payload");
+                return token;
+            }
+        }
+
+        internal static JObject ParseObject(string json, int maxLength = MaxJsonLength) =>
+            ParseToken(json, maxLength) as JObject ?? throw new ArgumentException("expected a JSON object");
+
+        internal static JArray ParseArray(string json, int maxLength = MaxJsonLength) =>
+            ParseToken(json, maxLength) as JArray ?? throw new ArgumentException("expected a JSON array");
+
+        internal static Dictionary<string, object> DeserializeDictionary(string json, int maxLength = MaxJsonLength)
+        {
+            if (json == null) return new Dictionary<string, object>();
+            if (json.Length > maxLength) throw new ArgumentException("JSON payload exceeds size limit");
+            using (var sr = new StringReader(json))
+            using (var reader = new JsonTextReader(sr)
+            {
+                DateParseHandling = DateParseHandling.None,
+                MaxDepth = MaxJsonDepth
+            })
+            {
+                return ReadSerializer.Deserialize<Dictionary<string, object>>(reader);
+            }
         }
     }
 }

@@ -23,11 +23,22 @@ namespace PEV.Scripting
             new Property { Target = (query, floor) => target(query, floor), Read = obj => read((T)obj),
                 Write = (obj, value) => write((T)obj, (V)value), Parse = token => parse(token) };
 
+        private const int MaxActiveNativePerScope = 256;
+        private const int MaxDecodeDepth = 16;
+
         private static scrFloor SelectFloor(JObject q, int floor) => Floor(Index(q, "floor", floor));
         private static scrPlayer SelectPlayer(JObject q, int _) =>
             Players().FirstOrDefault(player => player.playerID == Index(q, "player", 0));
-        private static scrDecoration SelectDecoration(JObject q, int _) =>
-            Decorations(q).FirstOrDefault(dec => dec.GetInstanceID() == q.Value<int?>("id"));
+        private static scrDecoration SelectDecoration(JObject q, int _)
+        {
+            var token = q["id"];
+            if (IsMissing(token)) return null;
+            if (token.Type != JTokenType.Integer) throw new ArgumentException("id must be an integer");
+            long raw = token.Value<long>();
+            if (raw < int.MinValue || raw > int.MaxValue) return null;
+            int id = (int)raw;
+            return Decorations(q).FirstOrDefault(dec => dec.GetInstanceID() == id);
+        }
         private static scrCamera SelectCamera(JObject q, int _) => scrCamera.instance;
         private static scrController SelectController(JObject q, int _) => scrController.instance;
         private static scrConductor SelectConductor(JObject q, int _) => scrConductor.instance;
@@ -119,7 +130,7 @@ namespace PEV.Scripting
                     current.Apply();
                     return null;
                 case "clear":
-                    if (args["property"] == null)
+                    if (IsMissing(args["property"]))
                         ClearOverrides(scope);
                     else
                     {
@@ -138,6 +149,9 @@ namespace PEV.Scripting
                     return Enqueue(scope, () => RunNative(scope, row));
                 case "spawnDecoration":
                     string decorationKey = RequireString(args, "key");
+                    if (decorationKey.Length > 128) throw new ArgumentException("decoration key is too long");
+                    if (TryGetSpawnedDecoration(scope, decorationKey, out int existingDecorationId))
+                        return existingDecorationId;
                     var decorationType = DecorationType(RequireString(args, "type"));
                     int decorationFloor = Index(args, "floor", floor);
                     if (Floor(decorationFloor) == null) throw new ArgumentException("decoration floor is unavailable");
@@ -198,19 +212,37 @@ namespace PEV.Scripting
             {
                 if (!row.info.propertiesInfo.TryGetValue(item.Name, out var property) || !Writable(property, prepare))
                     throw new ArgumentException("unsupported native property: " + item.Name);
-                if (property.type == PropertyType.Float || property.type == PropertyType.Int ||
-                    property.type == PropertyType.Rating)
+                if (property.type == PropertyType.Float)
                     Number(item.Value, -float.MaxValue, float.MaxValue);
-                if (property.type == PropertyType.Enum)
+                else if (property.type == PropertyType.Int || property.type == PropertyType.Rating)
+                    Integer(item.Value, int.MinValue, int.MaxValue);
+                else if (property.type == PropertyType.Vector2 || property.type == PropertyType.FloatPair)
+                    Vector(item.Value);
+                else if (property.type == PropertyType.Tile)
+                    ValidateTile(item.Value);
+                else if (property.type == PropertyType.Enum)
                 {
                     object option = DecodeValue(item.Value);
-                    if (!(option is int || option is string) || !Enum.IsDefined(property.enumType, option))
-                        throw new ArgumentException("invalid native option: " + item.Name);
+                    bool validEnum = false;
+                    if (option is string enumName)
+                    {
+                        validEnum = Enum.IsDefined(property.enumType, enumName);
+                    }
+                    else if (option is int enumInt)
+                    {
+                        try
+                        {
+                            object typed = Convert.ChangeType(enumInt, Enum.GetUnderlyingType(property.enumType));
+                            validEnum = Enum.IsDefined(property.enumType, typed);
+                        }
+                        catch { validEnum = false; }
+                    }
+                    if (!validEnum) throw new ArgumentException("invalid native option: " + item.Name);
                 }
-                if (property.type == PropertyType.Bool && item.Value.Type != JTokenType.Boolean &&
+                else if (property.type == PropertyType.Bool && item.Value.Type != JTokenType.Boolean &&
                     !Equals(item.Value.ToString(), "Enabled") && !Equals(item.Value.ToString(), "Disabled"))
                     throw new ArgumentException("invalid native boolean: " + item.Name);
-                if (property.type == PropertyType.File)
+                else if (property.type == PropertyType.File)
                 {
                     if (item.Value.Type != JTokenType.String) throw new ArgumentException("native media path must be a string");
                     string path = item.Value.Value<string>();
@@ -242,7 +274,8 @@ namespace PEV.Scripting
                 string filter = row.GetString("filter");
                 var filterType = !string.IsNullOrEmpty(filter) && filter.IndexOfAny(new[] { ',', '[', ']', '+', '\\' }) < 0
                     ? Type.GetType(filter + ", Assembly-CSharp-firstpass", false) : null;
-                if (filterType == null || filterType.IsAbstract || !typeof(MonoBehaviour).IsAssignableFrom(filterType) ||
+                if (filterType == null || filterType.IsAbstract || filterType.IsGenericTypeDefinition ||
+                    !typeof(MonoBehaviour).IsAssignableFrom(filterType) ||
                     filterType.GetMethod("OnRenderImage", System.Reflection.BindingFlags.Instance |
                         System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic,
                         null, new[] { typeof(RenderTexture), typeof(RenderTexture) }, null) == null)
@@ -251,13 +284,29 @@ namespace PEV.Scripting
             return row;
         }
 
-        private static object DecodeValue(JToken token)
+        private static void ValidateTile(JToken token)
         {
-            if (token is JObject obj) return obj.Properties().ToDictionary(item => item.Name, item => DecodeValue(item.Value));
-            if (token is JArray array) return array.Select(DecodeValue).ToList();
+            if (!(token is JArray array) || array.Count != 2)
+                throw new ArgumentException("expected a [offset, relativeTo] tile tuple");
+            Integer(array[0], -1000000, 1000000);
+            object rel = DecodeValue(array[1]);
+            bool valid = (rel is string s && Enum.IsDefined(typeof(TileRelativeTo), s)) ||
+                (rel is int i && Enum.IsDefined(typeof(TileRelativeTo), i));
+            if (!valid) throw new ArgumentException("invalid tile relativeTo value");
+        }
+
+        private static object DecodeValue(JToken token, int depth = 0)
+        {
+            if (depth > MaxDecodeDepth) throw new ArgumentException("native event value exceeds nesting limit");
+            if (token is JObject obj) return obj.Properties().ToDictionary(item => item.Name, item => DecodeValue(item.Value, depth + 1));
+            if (token is JArray array) return array.Select(item => DecodeValue(item, depth + 1)).ToList();
             switch (token.Type)
             {
-                case JTokenType.Integer: return token.Value<int>();
+                case JTokenType.Integer:
+                    long raw = token.Value<long>();
+                    if (raw < int.MinValue || raw > int.MaxValue)
+                        throw new ArgumentException("native integer value out of range");
+                    return (int)raw;
                 case JTokenType.Float: return (float)Number(token, -float.MaxValue, float.MaxValue);
                 case JTokenType.String: return token.Value<string>();
                 case JTokenType.Boolean: return token.Value<bool>();
@@ -272,6 +321,12 @@ namespace PEV.Scripting
             var conductor = scrConductor.instance;
             if (floor == null || conductor == null || conductor.song == null)
                 throw new InvalidOperationException("native event target is no longer available");
+            if (ActiveNative.TryGetValue(scope, out var existing))
+            {
+                existing.RemoveAll(item => item == null);
+                if (existing.Count >= MaxActiveNativePerScope)
+                    throw new InvalidOperationException("native effect limit reached for this event instance");
+            }
             var previouslyAttached = new HashSet<ffxPlusBase>(floor.GetComponents<ffxPlusBase>());
             try
             {
@@ -303,13 +358,15 @@ namespace PEV.Scripting
             if (controller == null) throw new InvalidOperationException("game controller is unavailable");
             switch (name)
             {
-                case "pause": return () => { if (!controller.paused) controller.TogglePauseGame(); };
-                case "resume": return () => { if (controller.paused) controller.TogglePauseGame(); };
-                case "restart": return () => controller.Restart(args["beginning"] != null && Boolean(args["beginning"]));
+                case "pause": return () => { var c = scrController.instance; if (c != null && !c.paused) c.TogglePauseGame(); };
+                case "resume": return () => { var c = scrController.instance; if (c != null && c.paused) c.TogglePauseGame(); };
+                case "restart":
+                    bool beginning = !IsMissing(args["beginning"]) && Boolean(args["beginning"]);
+                    return () => { var c = scrController.instance; if (c != null) c.Restart(beginning); };
                 case "seekFloor":
                     int destination = Index(args, "floor", eventFloor);
                     if (Floor(destination) == null) throw new ArgumentException("destination floor is unavailable");
-                    return () => { if (Floor(destination) != null) controller.Scrub(destination, true); };
+                    return () => { var c = scrController.instance; if (c != null && Floor(destination) != null) c.Scrub(destination, true); };
                 case "killPlayer":
                     var victim = SelectPlayer(args, eventFloor) ?? throw new ArgumentException("player is unavailable");
                     return () => { if (victim != null && victim.alive) victim.Die(); };
@@ -323,27 +380,29 @@ namespace PEV.Scripting
                     if (Floor(checkpoint) == null) throw new ArgumentException("checkpoint floor is unavailable");
                     return () =>
                     {
-                        if (Floor(checkpoint) == null) return;
+                        var c = scrController.instance;
+                        if (c == null || Floor(checkpoint) == null) return;
                         GCS.checkpointNum = checkpoint;
-                        ADOBase.playerManager?.mistakesManager?.MarkCheckpoint(checkpoint - controller.currentSeqID);
+                        ADOBase.playerManager?.mistakesManager?.MarkCheckpoint(checkpoint - c.currentSeqID);
                     };
                 case "addHit":
                     var scorer = SelectPlayer(args, eventFloor) ?? throw new ArgumentException("player is unavailable");
                     string margin = RequireString(args, "margin");
                     if (!GameSignals.TryMargin(margin, out var hit))
                         throw new ArgumentException("unknown hit margin");
-                    return () => { if (scorer != null) scorer.marginTracker.AddHit(hit); };
+                    return () => { if (scorer != null && scorer.marginTracker != null) scorer.marginTracker.AddHit(hit); };
                 case "playHitsound":
                     var conductor = scrConductor.instance;
                     if (conductor == null) throw new InvalidOperationException("conductor is unavailable");
                     string sound = RequireString(args, "sound");
                     if (!Enum.TryParse(sound, out HitSound nativeSound) || nativeSound.ToString() != sound)
                         throw new ArgumentException("unknown native hitsound");
-                    float volume = args["volume"] == null ? 1f : Unit(args["volume"]);
+                    float volume = IsMissing(args["volume"]) ? 1f : Unit(args["volume"]);
                     return () =>
                     {
-                        if (conductor != null && nativeSound != HitSound.None)
-                            AudioManager.Play("snd" + nativeSound, AudioSettings.dspTime, conductor.hitSoundGroup, volume);
+                        var liveConductor = scrConductor.instance;
+                        if (liveConductor != null && nativeSound != HitSound.None)
+                            AudioManager.Play("snd" + nativeSound, AudioSettings.dspTime, liveConductor.hitSoundGroup, volume);
                     };
                 case "cameraPulse": return () => scrCamera.instance?.Pulse();
                 case "emitParticles":
@@ -409,14 +468,49 @@ namespace PEV.Scripting
 
         internal static void DestroyScope(string scope)
         {
-            ClearOverrides(scope);
-            if (ActiveNative.TryGetValue(scope, out var effects))
+            if (string.IsNullOrEmpty(scope)) return;
+            try { RemovePending(scope); } catch { }
+            try { ClearOverrides(scope); } catch { }
+            try
             {
-                ActiveNative.Remove(scope);
-                foreach (var effect in effects) DisposeNative(effect);
+                if (ActiveNative.TryGetValue(scope, out var effects))
+                {
+                    ActiveNative.Remove(scope);
+                    foreach (var effect in effects) DisposeNative(effect);
+                }
             }
-            GameHud.RemoveScope(scope);
-            DestroyDecorations(scope);
+            catch { }
+            try { GameHud.RemoveScope(scope); } catch { }
+            try { DestroyDecorations(scope); } catch { }
+        }
+
+        internal static void DestroyAll()
+        {
+            Pending.Clear();
+            foreach (var key in Overrides.Keys.ToArray())
+            {
+                var item = Overrides[key];
+                Overrides.Remove(key);
+                item.Values.Clear();
+                try { item.Apply(); } catch { }
+            }
+            foreach (var effects in ActiveNative.Values.ToArray())
+                foreach (var effect in effects) DisposeNative(effect);
+            ActiveNative.Clear();
+            try { GameHud.ClearAll(); } catch { }
+            try { DestroyAllDecorations(); } catch { }
+        }
+
+        private static void RemovePending(string scope)
+        {
+            if (Pending.Count == 0) return;
+            int remaining = Pending.Count;
+            for (int i = 0; i < remaining; i++)
+            {
+                var item = Pending.Dequeue();
+                if (!string.Equals(item.Scope, scope, StringComparison.Ordinal))
+                    Pending.Enqueue(item);
+            }
         }
 
         internal static void ClearPending() => Pending.Clear();
