@@ -46,8 +46,8 @@ namespace PEV.Storage
             return ImageMarker;
         }
 
-        /// <summary>Default for older packages without an explicit tag declaration.</summary>
-        public const string DefaultTag = "pev";
+        /// <summary>Default for packages without an explicit tag declaration: empty, like native decorations.</summary>
+        public const string DefaultTag = "";
 
         /// <summary>Prefix that tells our payload apart from a real masking target.</summary>
         public const string PayloadPrefix = "pev1:";

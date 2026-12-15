@@ -59,10 +59,26 @@ namespace PEV.Editor
         }
 
         /// <summary>
-        /// Duplicating a field must give the copy its own identity. The editor clones the
-        /// LevelEvent, and our uid travels inside its data dictionary, so without this the
-        /// copy would share the original's renderer scope and the two would render as one.
+        /// Duplicating or pasting a decoration must give the copy its own identity. Every native
+        /// path that inserts a decoration row (PasteDecorations, DuplicateDecorations, PasteFloors,
+        /// PasteEvents) funnels through AddDecoration(LevelEvent, int).
         /// </summary>
+        [HarmonyPatch]
+        public static class AddDecorationRowPatch
+        {
+            public static System.Reflection.MethodBase TargetMethod()
+            {
+                return AccessTools.Method(typeof(scnEditor), "AddDecoration",
+                    new[] { typeof(LevelEvent), typeof(int) });
+            }
+
+            public static void Postfix()
+            {
+                try { EnsureUniqueUids(); }
+                catch (Exception e) { Plugin.Log("decoration add fixup failed: " + e.Message); }
+            }
+        }
+
         [HarmonyPatch]
         public static class PasteDecorationsPatch
         {
@@ -76,6 +92,22 @@ namespace PEV.Editor
             {
                 try { EnsureUniqueUids(); }
                 catch (Exception e) { Plugin.Log("decoration paste fixup failed: " + e.Message); }
+            }
+        }
+
+        [HarmonyPatch]
+        public static class UndoOrRedoPatch
+        {
+            public static System.Reflection.MethodBase TargetMethod()
+            {
+                return AccessTools.Method(typeof(scnEditor), "UndoOrRedo",
+                    new[] { typeof(bool) });
+            }
+
+            public static void Postfix()
+            {
+                try { EnsureUniqueUids(); }
+                catch (Exception e) { Plugin.Log("undo/redo identity fixup failed: " + e.Message); }
             }
         }
 
@@ -175,10 +207,11 @@ namespace PEV.Editor
                 if (kv.Value == null) continue;
                 try
                 {
+                    string panelKey = DecorationParams.PanelKey(manifest, kv.Key);
                     PropertyInfo pi = null;
-                    row.info?.propertiesInfo.TryGetValue(kv.Key, out pi);
-                    row[kv.Key] = ParamCoercion.Coerce(pi, kv.Value);
-                    if (row.disabled != null) row.disabled[kv.Key] = false;
+                    row.info?.propertiesInfo.TryGetValue(panelKey, out pi);
+                    row[panelKey] = ParamCoercion.Coerce(pi, kv.Value);
+                    if (row.disabled != null) row.disabled[panelKey] = false;
                 }
                 catch { }
             }
@@ -246,23 +279,7 @@ namespace PEV.Editor
             var level = ADOBase.editor != null ? ADOBase.editor.levelData : null;
             if (level == null) return;
 
-            var rows = level.decorations;
-            if (rows == null) return;
-
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var row in rows)
-            {
-                if (row == null) continue;
-                if (!LevelStorage.TryGetData(row, out var data)) continue;
-
-                if (string.IsNullOrEmpty(data.Uid) || !seen.Add(data.Uid))
-                {
-                    var clone = data.Clone(StableId.NewUid());
-                    seen.Add(clone.Uid);
-                    LevelStorage.Attach(row, clone);
-                }
-            }
-
+            LevelStorage.EnsureUniqueIdentities(level);
             LevelStorage.SyncDecorations(level);
         }
     }

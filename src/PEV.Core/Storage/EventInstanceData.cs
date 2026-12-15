@@ -131,7 +131,7 @@ namespace PEV.Storage
                 if (Raw.TryGetValue(spec.Name, out var token))
                     Effective[spec.Name] = ToPlain(token);
                 else
-                    Effective[spec.Name] = spec.Default;
+                    Effective[spec.Name] = ClonePlain(spec.Default);
             }
 
             // Unknown-to-the-manifest keys are preserved verbatim but still readable.
@@ -189,15 +189,36 @@ namespace PEV.Storage
             };
             foreach (var kv in Raw)
                 copy.Raw[kv.Key] = kv.Value?.DeepClone();
-            copy.Effective = new Dictionary<string, object>(Effective, StringComparer.Ordinal);
+            copy.Effective = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var kv in Effective)
+                copy.Effective[kv.Key] = ClonePlain(kv.Value);
             return copy;
         }
 
         /// <summary>Updates a raw value, keeping it in both the raw and effective views.</summary>
-        public void Set(string name, object value)
+        public void Set(string name, object value) => Set(name, value, null);
+
+        public void Set(string name, object value, ADOFAI.PropertyInfo info)
         {
-            Raw[name] = value == null ? JValue.CreateNull() : JToken.FromObject(value);
+            Raw[name] = value == null ? JValue.CreateNull() : StorageValue.Canonical(info, value);
             Effective[name] = value;
+        }
+
+        private static object ClonePlain(object value)
+        {
+            if (value is List<object> list)
+            {
+                var copy = new List<object>(list.Count);
+                foreach (var item in list) copy.Add(ClonePlain(item));
+                return copy;
+            }
+            if (value is Dictionary<string, object> dict)
+            {
+                var copy = new Dictionary<string, object>(dict.Count, StringComparer.Ordinal);
+                foreach (var kv in dict) copy[kv.Key] = ClonePlain(kv.Value);
+                return copy;
+            }
+            return value;
         }
 
         public bool TryGet(string name, out object value) => Effective.TryGetValue(name, out value);

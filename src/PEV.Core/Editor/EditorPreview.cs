@@ -87,6 +87,7 @@ namespace PEV.Editor
             // the editor's `events` list does not contain it at all. Iterating only that list
             // is why a placed field stayed invisible until the author hit play.
             var level = editor.levelData;
+            LevelStorage.EnsureUniqueIdentities(level);
             var rows = level != null ? level.decorations : null;
             if (rows != null)
             {
@@ -156,7 +157,8 @@ namespace PEV.Editor
                     object value = kv.Value;
                     try
                     {
-                        object liveValue = data.IsDeclared(kv.Key) ? ev.Get<object>(kv.Key) : null;
+                        string panelKey = ev.IsDecoration ? DecorationParams.PanelKey(manifest, kv.Key) : kv.Key;
+                        object liveValue = data.IsDeclared(kv.Key) ? ev.Get<object>(panelKey) : null;
                         if (liveValue != null) value = liveValue;
                     }
                     catch { }

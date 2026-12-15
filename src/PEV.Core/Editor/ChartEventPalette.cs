@@ -123,7 +123,8 @@ namespace PEV.Editor
         {
             if (__result && __0?.eventType == LevelEventType.AddDecoration &&
                 PEV.Storage.LevelStorage.TryGetData(__0, out var data) && EventRegistry.TryGetById(data.Id, out var manifest) &&
-                manifest.HiddenDecorationProperties.Contains(__instance.name)) __result = false;
+                (__instance.name == "decorationImage" || __instance.name == "maskingTarget" ||
+                 manifest.HiddenDecorationProperties.Contains(__instance.name))) __result = false;
         }
     }
 
@@ -144,7 +145,7 @@ namespace PEV.Editor
         private static void Postfix(ListItem_Decoration __instance, LevelEvent ev)
         {
             if (PEV.Storage.LevelStorage.TryGetData(ev, out var data) && EventRegistry.TryGetById(data.Id, out var manifest) &&
-                manifest.DecorationListName != null && GCS.levelEventIcons.TryGetValue((LevelEventType)PEV.Util.StableId.FromEventId(manifest.Id), out var icon))
+                GCS.levelEventIcons.TryGetValue((LevelEventType)PEV.Util.StableId.FromEventId(manifest.Id), out var icon))
                 __instance.itemTypeImage.sprite = icon;
         }
     }

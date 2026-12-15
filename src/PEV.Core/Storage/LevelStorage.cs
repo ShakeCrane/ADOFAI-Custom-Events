@@ -101,6 +101,89 @@ namespace PEV.Storage
             Detached.Add(ev);
         }
 
+        /// <summary>
+        /// Enforces the fundamental 1-to-1 identity invariant across a level: every custom
+        /// decoration row and every custom virtual event owns its own distinct EventInstanceData
+        /// and unique Uid. Recovers unattached decoration rows from their maskingTarget payload
+        /// (e.g. clipboard paste across chart reload or third-party mod clone) and splits any
+        /// shared or colliding Uid immediately so two rows can never overwrite each other in
+        /// preview, runtime, parameter edits, or save.
+        /// </summary>
+        public static int EnsureUniqueIdentities(LevelData level)
+        {
+            if (level == null) return 0;
+
+            int fixedCount = 0;
+            var seenData = new HashSet<EventInstanceData>();
+            var seenUids = new HashSet<string>(StringComparer.Ordinal);
+
+            List<LevelEvent> decorations = null;
+            try { decorations = level.decorations; } catch { }
+            if (decorations != null)
+            {
+                var dummy = new DecodeSummary();
+                foreach (var row in decorations)
+                {
+                    if (row == null) continue;
+                    if (!TryGetData(row, out var data))
+                    {
+                        string image = null;
+                        try { image = row.GetString("decorationImage"); } catch { }
+                        if (!DecorationCarrier.IsOurs(image)) continue;
+
+                        string payload = null;
+                        try { payload = row.GetString("maskingTarget"); } catch { }
+                        if (!DecorationCarrier.TryUnpack(payload, out var unpacked)) continue;
+                        if (!EventRegistry.TryGetById(unpacked.Id, out var manifest) || !manifest.DecorationBacked) continue;
+                        if (Major(unpacked.Version) > Major(manifest.Version)) continue;
+
+                        unpacked.Materialize(manifest.Params);
+                        Adopt(row, unpacked, dummy);
+                        data = unpacked;
+                        fixedCount++;
+                    }
+
+                    if (data.IsPlaceholder) continue;
+                    if (string.IsNullOrEmpty(data.Uid) || !seenData.Add(data) || !seenUids.Add(data.Uid))
+                    {
+                        var clone = data.Clone(StableId.NewUid());
+                        Attach(row, clone);
+                        seenData.Add(clone);
+                        seenUids.Add(clone.Uid);
+                        try
+                        {
+                            row["maskingTarget"] = DecorationCarrier.Pack(clone);
+                            if (row.disabled != null) row.disabled["maskingTarget"] = false;
+                        }
+                        catch { }
+                        fixedCount++;
+                    }
+                }
+            }
+
+            List<LevelEvent> events = null;
+            try { events = level.levelEvents; } catch { }
+            if (events != null)
+            {
+                foreach (var row in events)
+                {
+                    if (row == null) continue;
+                    if (!TryGetData(row, out var data) || data.IsPlaceholder) continue;
+
+                    if (string.IsNullOrEmpty(data.Uid) || !seenData.Add(data) || !seenUids.Add(data.Uid))
+                    {
+                        var clone = data.Clone(StableId.NewUid());
+                        Attach(row, clone);
+                        seenData.Add(clone);
+                        seenUids.Add(clone.Uid);
+                        fixedCount++;
+                    }
+                }
+            }
+
+            return fixedCount;
+        }
+
         public static void Clear()
         {
             ByUid.Clear();
@@ -389,6 +472,8 @@ namespace PEV.Storage
             var summary = new EncodeSummary();
             if (actions == null) return summary;
 
+            EnsureUniqueIdentities(level);
+
             // TryGetData also recovers events whose object identity changed under us
             // (undo/redo rebuilds the list), so querying it here is what keeps those
             // instances visible to the encoder.
@@ -536,12 +621,14 @@ namespace PEV.Storage
             // PropertyInfo the values would land as raw strings and the panel would render
             // them in whichever control the type guess produced.
             try { Registry.DecorationParams.Publish(); } catch { }
+            EventRegistry.TryGetById(data.Id, out var manifest);
 
             foreach (var kv in data.Effective)
             {
                 if (!data.IsDeclared(kv.Key) || kv.Value == null) continue;
+                string panelKey = DecorationParams.PanelKey(manifest, kv.Key);
                 PropertyInfo pi = null;
-                try { ev.info?.propertiesInfo.TryGetValue(kv.Key, out pi); } catch { }
+                try { ev.info?.propertiesInfo.TryGetValue(panelKey, out pi); } catch { }
 
                 object coerced;
                 try { coerced = ParamCoercion.Coerce(pi, kv.Value); }
@@ -553,8 +640,8 @@ namespace PEV.Storage
 
                 try
                 {
-                    ev[kv.Key] = coerced;
-                    if (ev.disabled != null) ev.disabled[kv.Key] = false;
+                    ev[panelKey] = coerced;
+                    if (ev.disabled != null) ev.disabled[panelKey] = false;
                 }
                 catch { /* a property the row cannot hold is not worth failing the load */ }
             }
@@ -564,16 +651,20 @@ namespace PEV.Storage
 
         private static void SyncParameters(LevelEvent ev, EventInstanceData data, LevelEventInfo info)
         {
+            EventManifest manifest = null;
+            if (ev != null && ev.IsDecoration) EventRegistry.TryGetById(data.Id, out manifest);
+
             // Legacy payload keys may now name a native property or another package's control.
             foreach (var prop in data.Effective.Keys.ToList())
             {
                 if (!data.IsDeclared(prop)) continue;
+                string panelKey = manifest != null ? DecorationParams.PanelKey(manifest, prop) : prop;
                 try
                 {
-                    object live = ev.Get<object>(prop);
+                    object live = ev.Get<object>(panelKey);
                     if (live == null) continue;
                     PropertyInfo pi = null;
-                    info?.propertiesInfo.TryGetValue(prop, out pi);
+                    info?.propertiesInfo.TryGetValue(panelKey, out pi);
                     data.Raw[prop] = StorageValue.Canonical(pi, live);
                     data.Effective[prop] = live;
                 }
@@ -590,6 +681,8 @@ namespace PEV.Storage
         public static void SyncDecorations(LevelData level)
         {
             if (level == null) return;
+
+            EnsureUniqueIdentities(level);
 
             List<LevelEvent> rows;
             try { rows = level.decorations; }

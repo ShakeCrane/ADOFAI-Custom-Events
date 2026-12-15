@@ -66,6 +66,7 @@ namespace PEV.Editor
             var live = new HashSet<string>(StringComparer.Ordinal);
 
             var level = editor.levelData;
+            LevelStorage.EnsureUniqueIdentities(level);
             var rows = level != null ? level.decorations : null;
             if (rows != null)
             {
@@ -109,7 +110,8 @@ namespace PEV.Editor
                     if (!data.Effective.TryGetValue(binding.Key, out var value)) continue;
                     try
                     {
-                        object liveValue = ev.Get<object>(binding.Key);
+                        string panelKey = ev.IsDecoration ? DecorationParams.PanelKey(manifest, binding.Key) : binding.Key;
+                        object liveValue = ev.Get<object>(panelKey);
                         if (liveValue != null) value = liveValue;
                     }
                     catch { }

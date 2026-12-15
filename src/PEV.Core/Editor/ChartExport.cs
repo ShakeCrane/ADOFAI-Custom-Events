@@ -97,7 +97,7 @@ namespace PEV.Editor
             bool seen = false;
             foreach (var row in __instance.levelData.decorations)
             {
-                if (!DecorationCarrier.IsOurs(row.GetString("decorationImage"))) continue;
+                if (!string.Equals(row.GetString("decorationImage"), name, StringComparison.OrdinalIgnoreCase)) continue;
                 seen = true;
                 if (!DecorationCarrier.TryUnpack(row.GetString("maskingTarget"), out _)) return true;
             }

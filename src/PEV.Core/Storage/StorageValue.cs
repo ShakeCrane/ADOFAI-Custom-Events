@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using ADOFAI;
 using Newtonsoft.Json.Linq;
 
@@ -45,13 +46,13 @@ namespace PEV.Storage
 
                     case PropertyType.Float:
                     case PropertyType.Rating:
-                        return new JValue(Convert.ToSingle(live));
+                        return new JValue(Convert.ToSingle(live, CultureInfo.InvariantCulture));
 
                     case PropertyType.Int:
-                        return new JValue(Convert.ToInt32(live));
+                        return new JValue(Convert.ToInt32(live, CultureInfo.InvariantCulture));
 
                     case PropertyType.Bool:
-                        return new JValue(Convert.ToBoolean(live));
+                        return new JValue(Convert.ToBoolean(live, CultureInfo.InvariantCulture));
 
                     case PropertyType.String:
                     case PropertyType.LongString:
@@ -71,6 +72,12 @@ namespace PEV.Storage
 
         private static JToken SafeFromObject(object live)
         {
+            if (live is UnityEngine.Vector2 v2) return new JArray(v2.x, v2.y);
+            if (live is UnityEngine.Vector3 v3) return new JArray(v3.x, v3.y, v3.z);
+            if (live is UnityEngine.Color c) return new JValue(UnityEngine.ColorUtility.ToHtmlStringRGB(c));
+            if (live is Tuple<int, TileRelativeTo> tile) return new JArray(tile.Item1, tile.Item2.ToString());
+            if (live is Tuple<float, float> pair) return new JArray(pair.Item1, pair.Item2);
+            if (live is Enum e) return new JValue(e.ToString());
             try { return JToken.FromObject(live); }
             catch { return new JValue(live.ToString()); }
         }

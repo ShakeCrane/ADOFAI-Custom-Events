@@ -12,9 +12,19 @@ namespace PEV.Model
         public bool Default;
         public string Binding;
         public readonly Dictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        public string Label(string locale) =>
-            !string.IsNullOrEmpty(locale) && Labels.TryGetValue(locale, out var text) ? text :
-            Labels.TryGetValue("English", out var english) ? english : Name;
+        public string Label(string locale)
+        {
+            if (!string.IsNullOrEmpty(locale))
+            {
+                if (Labels.TryGetValue(locale, out var text) && !string.IsNullOrEmpty(text)) return text;
+                if (string.Equals(locale, "Chinese", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (Labels.TryGetValue("ChineseSimplified", out var sc) && !string.IsNullOrEmpty(sc)) return sc;
+                    if (Labels.TryGetValue("ChineseTraditional", out var tc) && !string.IsNullOrEmpty(tc)) return tc;
+                }
+            }
+            return Labels.TryGetValue("English", out var english) && !string.IsNullOrEmpty(english) ? english : Name;
+        }
     }
 
     public sealed class ImageAssetSpec
@@ -254,23 +264,32 @@ namespace PEV.Model
         /// </summary>
         public string LocaleName(string locale)
         {
-            if (!string.IsNullOrEmpty(locale) && Names.TryGetValue(locale, out var localized)
-                && !string.IsNullOrEmpty(localized))
-                return localized;
-            if (Names.TryGetValue("English", out var en) && !string.IsNullOrEmpty(en))
-                return en;
+            string localized = LookupLocale(Names, locale);
+            if (!string.IsNullOrEmpty(localized)) return localized;
             if (!string.IsNullOrEmpty(DisplayName)) return DisplayName;
             return Id;
         }
 
         public string LocaleDescription(string locale)
         {
-            if (!string.IsNullOrEmpty(locale) && Descriptions.TryGetValue(locale, out var localized)
-                && !string.IsNullOrEmpty(localized))
-                return localized;
-            if (Descriptions.TryGetValue("English", out var en) && !string.IsNullOrEmpty(en))
-                return en;
-            return Description;
+            string localized = LookupLocale(Descriptions, locale);
+            return !string.IsNullOrEmpty(localized) ? localized : Description;
+        }
+
+        private static string LookupLocale(Dictionary<string, string> map, string locale)
+        {
+            if (map == null || map.Count == 0) return null;
+            if (!string.IsNullOrEmpty(locale))
+            {
+                if (map.TryGetValue(locale, out var exact) && !string.IsNullOrEmpty(exact)) return exact;
+                if (string.Equals(locale, "Chinese", StringComparison.OrdinalIgnoreCase))
+                {
+                    if (map.TryGetValue("ChineseSimplified", out var sc) && !string.IsNullOrEmpty(sc)) return sc;
+                    if (map.TryGetValue("ChineseTraditional", out var tc) && !string.IsNullOrEmpty(tc)) return tc;
+                }
+            }
+            if (map.TryGetValue("English", out var en) && !string.IsNullOrEmpty(en)) return en;
+            return null;
         }
 
         public static EventManifest Parse(string json, string sourcePath, out string error)
@@ -634,16 +653,36 @@ namespace PEV.Model
                         error = "a param entry is missing 'name' or 'type'";
                         return null;
                     }
-                    if (m.Params.Any(existing => existing.Name == spec.Name) || spec.Name == "__pevUid" ||
+                    if (m.Params.Any(existing => existing.Name == spec.Name) ||
+                        spec.Name.StartsWith("__", StringComparison.Ordinal) ||
+                        spec.Name == "constructor" || spec.Name == "prototype" ||
                         (m.DecorationBacked && (spec.Name == "decorationImage" || spec.Name == "maskingTarget" || spec.Name == "components")))
                     {
                         error = "duplicate or reserved parameter name '" + spec.Name + "'";
                         return null;
                     }
                     var def = p["default"];
-                    if (def != null) spec.Default = ToPlain(def);
-                    if (p["min"] != null) spec.Min = p.Value<double>("min");
-                    if (p["max"] != null) spec.Max = p.Value<double>("max");
+                    if (def != null && def.Type != JTokenType.Null) spec.Default = ToPlain(def);
+                    if (p["min"] != null)
+                    {
+                        if (p["min"].Type != JTokenType.Integer && p["min"].Type != JTokenType.Float)
+                        { error = "param '" + spec.Name + "' min must be numeric"; return null; }
+                        double minVal = p.Value<double>("min");
+                        if (double.IsNaN(minVal) || double.IsInfinity(minVal))
+                        { error = "param '" + spec.Name + "' min must be finite"; return null; }
+                        spec.Min = minVal;
+                    }
+                    if (p["max"] != null)
+                    {
+                        if (p["max"].Type != JTokenType.Integer && p["max"].Type != JTokenType.Float)
+                        { error = "param '" + spec.Name + "' max must be numeric"; return null; }
+                        double maxVal = p.Value<double>("max");
+                        if (double.IsNaN(maxVal) || double.IsInfinity(maxVal))
+                        { error = "param '" + spec.Name + "' max must be finite"; return null; }
+                        spec.Max = maxVal;
+                    }
+                    if (spec.Min.HasValue && spec.Max.HasValue && spec.Min.Value > spec.Max.Value)
+                    { error = "param '" + spec.Name + "' min exceeds max"; return null; }
                     if (p["options"] is JArray opts)
                     {
                         spec.Options = new List<string>();
@@ -732,9 +771,19 @@ namespace PEV.Model
         {
             if (label?.Type == JTokenType.String) return label.Value<string>();
             if (!(label is JObject locales)) return "";
-            foreach (var item in locales.Properties())
-                if (item.Value.Type == JTokenType.String && NormalizeLocale(item.Name) == locale)
-                    return item.Value.Value<string>();
+            if (!string.IsNullOrEmpty(locale))
+            {
+                foreach (var item in locales.Properties())
+                    if (item.Value.Type == JTokenType.String && NormalizeLocale(item.Name) == locale)
+                        return item.Value.Value<string>();
+                if (string.Equals(locale, "Chinese", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var fallback in new[] { "ChineseSimplified", "ChineseTraditional" })
+                        foreach (var item in locales.Properties())
+                            if (item.Value.Type == JTokenType.String && NormalizeLocale(item.Name) == fallback)
+                                return item.Value.Value<string>();
+                }
+            }
             return LocalizedValue(locales) ?? "";
         }
 
@@ -745,7 +794,7 @@ namespace PEV.Model
             {
                 if (!ValidFieldArgumentName(item.Name) || item.Value.Type != JTokenType.String ||
                     !PEV.Loading.EventLoader.IsPackageRelativePath(item.Value.Value<string>())) return false;
-                target.Add(item.Name, item.Value.Value<string>());
+                target.Add(item.Name, item.Value.Value<string>().Replace('\\', '/'));
             }
             return true;
         }
@@ -908,8 +957,21 @@ namespace PEV.Model
         {
             switch (t.Type)
             {
-                case JTokenType.Float: return t.Value<float>();
-                case JTokenType.Integer: return t.Value<int>();
+                case JTokenType.Null:
+                    return null;
+                case JTokenType.Float:
+                {
+                    double d = t.Value<double>();
+                    if (double.IsNaN(d) || double.IsInfinity(d)) return 0f;
+                    float f = (float)d;
+                    return float.IsInfinity(f) ? (d > 0 ? float.MaxValue : float.MinValue) : f;
+                }
+                case JTokenType.Integer:
+                {
+                    long n = t.Value<long>();
+                    if (n >= int.MinValue && n <= int.MaxValue) return (int)n;
+                    return n;
+                }
                 case JTokenType.Boolean: return t.Value<bool>();
                 case JTokenType.String: return t.ToString();
                 case JTokenType.Array:

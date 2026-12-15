@@ -114,9 +114,21 @@ namespace PEV.Editor
 
                     var clone = source.Clone(StableUid());
                     LevelStorage.Attach(__result, clone);
-                    // The clone copies the source's data, angleOffset included, but guard
-                    // anyway: a legacy event copied from an old chart may lack it.
-                    EnsureAngleOffset(__result);
+                    if (__result.IsDecoration)
+                    {
+                        try
+                        {
+                            __result["maskingTarget"] = DecorationCarrier.Pack(clone);
+                            if (__result.disabled != null) __result.disabled["maskingTarget"] = false;
+                        }
+                        catch { }
+                    }
+                    else
+                    {
+                        // The clone copies the source's data, angleOffset included, but guard
+                        // anyway: a legacy event copied from an old chart may lack it.
+                        EnsureAngleOffset(__result);
+                    }
                     Plugin.Log($"copied '{clone.Id}' -> uid={clone.Uid} at floor {__result.floor}");
                 }
                 catch (Exception e)
