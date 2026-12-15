@@ -36,6 +36,7 @@ namespace PEV.Editor
         private readonly int[] _vector = new int[Bins * Bins];
 
         private Texture2D _readback;
+        private GUIStyle _labelStyle;
         private float _lastCapture = -1f;
         private bool _valid;
 
@@ -132,13 +133,13 @@ namespace PEV.Editor
                 int y = Mathf.Clamp(luma, 0, Bins - 1);
                 _wave[y * Bins + Mathf.Clamp(x, 0, Bins - 1)]++;
 
-                // Vectorscope: chroma plane, scaled so saturated primaries sit near the rim.
+                // Vectorscope: Rec.709 Cb/Cr already span [-0.5, +0.5], so adding 0.5 maps them cleanly to [0, 1].
                 float r = pixel.r / 255f, g = pixel.g / 255f, b = pixel.b / 255f;
                 float cb = -0.1146f * r - 0.3854f * g + 0.5f * b;
                 float cr = 0.5f * r - 0.4542f * g - 0.0458f * b;
-                int vx = Mathf.Clamp((int)((cb * 2f + 0.5f) * Bins), 0, Bins - 1);
+                int vx = Mathf.Clamp((int)((cb + 0.5f) * Bins), 0, Bins - 1);
                 // Red sits at the top of a vectorscope, blue at the bottom.
-                int vy = Mathf.Clamp((int)((cr * 2f + 0.5f) * Bins), 0, Bins - 1);
+                int vy = Mathf.Clamp((int)((cr + 0.5f) * Bins), 0, Bins - 1);
                 _vector[vy * Bins + vx]++;
             }
 
@@ -287,10 +288,11 @@ namespace PEV.Editor
         }
 #endif
 
-        private static void DrawScope(Texture texture, string label, float width)
+        private void DrawScope(Texture texture, string label, float width)
         {
+            if (_labelStyle == null) _labelStyle = new GUIStyle(GUI.skin.label) { fontSize = 10 };
             GUILayout.BeginVertical(GUILayout.Width(width));
-            GUILayout.Label(label, new GUIStyle(GUI.skin.label) { fontSize = 10 });
+            GUILayout.Label(label, _labelStyle);
             float height = width * 0.5f;
             var rect = GUILayoutUtility.GetRect(width, height);
             GUI.DrawTexture(rect, texture, ScaleMode.StretchToFill, false);

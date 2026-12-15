@@ -46,6 +46,7 @@ namespace PEV.Scripting
         private const int MaxTextBytes = 16 * 1024 * 1024;
         private const int MinThreeDimensionalSize = 2;
         private const int MaxThreeDimensionalSize = 64;
+        private const int MaxDataFloats = MaxThreeDimensionalSize * MaxThreeDimensionalSize * MaxThreeDimensionalSize * 3;
         private const int MinOneDimensionalSize = 2;
         private const int MaxOneDimensionalSize = 4096;
         private const long MaxTotalBytes = 96L * 1024 * 1024;
@@ -74,6 +75,12 @@ namespace PEV.Scripting
             return null;
         }
 
+        internal static bool IsCurrent(string cacheKey, string resolvedKey)
+        {
+            if (string.IsNullOrEmpty(cacheKey) || string.IsNullOrEmpty(resolvedKey)) return false;
+            return string.Equals(cacheKey, resolvedKey + "|" + Stamp(resolvedKey), StringComparison.Ordinal);
+        }
+
         internal static Entry Acquire(string resolvedKey, string sourcePackage, string relative, out string error)
         {
             error = null;
@@ -87,7 +94,7 @@ namespace PEV.Scripting
                 return cached;
             }
 
-            ValidateBudget(out error);
+            ValidateBudget(0, out error);
             if (error != null) return null;
 
             byte[] bytes = ReadBytes(resolvedKey, sourcePackage, relative, out error);
@@ -95,6 +102,13 @@ namespace PEV.Scripting
 
             var entry = Parse(bytes, out error);
             if (entry == null) return null;
+
+            ValidateBudget(entry.Bytes, out error);
+            if (error != null)
+            {
+                Destroy(entry);
+                return null;
+            }
 
             entry.Key = cacheKey;
             entry.References = 1;
@@ -141,9 +155,9 @@ namespace PEV.Scripting
             entry.Strip = null;
         }
 
-        private static void ValidateBudget(out string error)
+        private static void ValidateBudget(long additionalBytes, out string error)
         {
-            long bytes = 0;
+            long bytes = additionalBytes;
             foreach (var entry in Entries.Values) bytes += entry.Bytes;
             error = bytes > MaxTotalBytes
                 ? $"LUT memory budget exceeded ({bytes} bytes); too many LUTs are loaded at once"
@@ -158,6 +172,12 @@ namespace PEV.Scripting
                 if (separator > 0)
                 {
                     string package = resolvedKey.Substring(0, separator);
+                    string relative = resolvedKey.Substring(separator + 1);
+                    if (Directory.Exists(package))
+                    {
+                        var unpacked = new FileInfo(Path.Combine(package, relative.Replace('/', Path.DirectorySeparatorChar)));
+                        return unpacked.Exists ? unpacked.Length + ":" + unpacked.LastWriteTimeUtc.Ticks : "unpacked";
+                    }
                     var info = new FileInfo(package);
                     return info.Exists ? info.Length + ":" + info.LastWriteTimeUtc.Ticks : "package";
                 }
@@ -199,11 +219,12 @@ namespace PEV.Scripting
             string text;
             try { text = new UTF8Encoding(false, true).GetString(bytes); }
             catch (Exception e) { error = "LUT is not valid UTF-8: " + e.Message; return null; }
+            if (text.Length > 0 && text[0] == '\uFEFF') text = text.Substring(1);
 
             int size3D = 0, size1D = 0;
             var min = new Vector3(0f, 0f, 0f);
             var max = new Vector3(1f, 1f, 1f);
-            var values = new List<float>(1 << 18);
+            var values = new List<float>(4096);
             var parts = new float[3];
 
             using (var reader = new StringReader(text))
@@ -235,20 +256,26 @@ namespace PEV.Scripting
                         if (!Triple(line.Substring(10), out max)) { error = "invalid DOMAIN_MAX"; return null; }
                         continue;
                     }
-                    if (line.StartsWith("TITLE", StringComparison.Ordinal)) continue;
+                    if (char.IsLetter(line[0])) continue;
                     if (line[0] < '0' && line[0] != '-' && line[0] != '.' && line[0] != '+') continue;
 
                     var tokens = line.Split(new[] { ' ', '\t' }, StringSplitOptions.RemoveEmptyEntries);
                     if (tokens.Length < 3) continue;
-                    if (values.Count > (1 << 18)) { error = "LUT has too many entries"; return null; }
+                    if (values.Count + 3 > MaxDataFloats) { error = "LUT has too many entries"; return null; }
                     for (int i = 0; i < 3; i++)
-                        if (!float.TryParse(tokens[i], NumberStyles.Float, CultureInfo.InvariantCulture, out parts[i]))
+                    {
+                        if (!float.TryParse(tokens[i], NumberStyles.Float, CultureInfo.InvariantCulture, out parts[i]) ||
+                            float.IsNaN(parts[i]) || float.IsInfinity(parts[i]))
                         { error = "LUT data line is not numeric"; return null; }
+                    }
                     values.Add(parts[0]);
                     values.Add(parts[1]);
                     values.Add(parts[2]);
                 }
             }
+
+            if (max.x <= min.x || max.y <= min.y || max.z <= min.z)
+            { error = "LUT DOMAIN_MAX must be strictly greater than DOMAIN_MIN"; return null; }
 
             if (size3D > 0 && size1D > 0) { error = "a LUT cannot be both 1D and 3D"; return null; }
             if (size3D <= 0 && size1D <= 0) { error = "LUT declares neither LUT_3D_SIZE nor LUT_1D_SIZE"; return null; }
@@ -326,6 +353,10 @@ namespace PEV.Scripting
             if (!float.TryParse(tokens[0], NumberStyles.Float, CultureInfo.InvariantCulture, out value.x)) return false;
             if (!float.TryParse(tokens[1], NumberStyles.Float, CultureInfo.InvariantCulture, out value.y)) return false;
             if (!float.TryParse(tokens[2], NumberStyles.Float, CultureInfo.InvariantCulture, out value.z)) return false;
+            if (float.IsNaN(value.x) || float.IsInfinity(value.x) ||
+                float.IsNaN(value.y) || float.IsInfinity(value.y) ||
+                float.IsNaN(value.z) || float.IsInfinity(value.z))
+                return false;
             return true;
         }
 

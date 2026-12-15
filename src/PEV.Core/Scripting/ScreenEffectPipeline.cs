@@ -63,6 +63,7 @@ namespace PEV.Scripting
             internal float FadeOutApplied = 1f;
 
             internal string Mode = "replace";
+            internal readonly HashSet<string> Superseded = new HashSet<string>(StringComparer.Ordinal);
 
             internal readonly Dictionary<string, CurveSlot> Curves =
                 new Dictionary<string, CurveSlot>(StringComparer.Ordinal);
@@ -146,7 +147,7 @@ namespace PEV.Scripting
             int order;
             try
             {
-                spec = JObject.Parse(payload);
+                spec = JsonBoundary.ParseObject(payload);
                 mode = spec.Value<string>("mode") == "stack" ? "stack" : "replace";
                 if ((Replaced.Contains(scope) || existing?.FadingOut == true) && mode == "replace") return true;
                 enabled = spec.Value<bool?>("enabled") ?? true;
@@ -157,30 +158,43 @@ namespace PEV.Scripting
             }
             catch (Exception e) { error = "invalid screen effect payload: " + e.Message; return false; }
 
-            if (!Layers.ContainsKey(scope) && Layers.Count >= MaxLayers)
+            if (!Layers.ContainsKey(scope))
             {
-                if (_warnedLimit != MaxLayers)
+                int activeCount = 0;
+                foreach (var candidate in Layers.Values)
+                    if (!candidate.FadingOut) activeCount++;
+                if (activeCount >= MaxLayers)
                 {
-                    _warnedLimit = MaxLayers;
-                    PEV.Core.Plugin.Log($"screen effect layer limit reached ({MaxLayers}); ignoring '{scope}'");
+                    if (_warnedLimit != MaxLayers)
+                    {
+                        _warnedLimit = MaxLayers;
+                        PEV.Core.Plugin.Log($"screen effect layer limit reached ({MaxLayers}); ignoring '{scope}'");
+                    }
+                    error = "too many simultaneous screen effects";
+                    return false;
                 }
-                error = "too many simultaneous screen effects";
-                return false;
             }
 
             var layer = existing;
             if (layer == null)
                 layer = new Layer { Scope = scope, Sequence = _sequence++, Manifest = manifest };
+            else if (layer.Manifest != manifest)
+            {
+                layer.Manifest = manifest;
+                DestroyMaterial(layer);
+            }
 
             try
             {
                 if (!EnsureMaterial(layer, out error)) return false;
+                // Bake and validate curves before mutating other uniforms so a bad curve cannot leave partial state.
+                if (!PrepareCurves(layer, spec["curves"] as JObject, out var preparedCurves, out var seenCurves, out error))
+                    return false;
                 ApplyFloats(layer.Material, spec["floats"] as JObject);
                 ApplyVectors(layer.Material, spec["vectors"] as JObject);
                 ApplyVectorArrays(layer.Material, spec["vectorArrays"] as JObject);
                 ApplyColors(layer.Material, spec["colors"] as JObject);
-                ApplyCurves(layer, spec["curves"] as JObject, out error);
-                if (error != null) return false;
+                CommitCurves(layer, preparedCurves, seenCurves);
                 ApplyLut(layer, spec["lut"] as JObject, out error);
                 if (error != null) return false;
             }
@@ -205,22 +219,40 @@ namespace PEV.Scripting
                 foreach (var other in Layers.Values)
                 {
                     if (other == layer || other.Mode != "replace" || other.Sequence >= layer.Sequence) continue;
-                    if (other.FadingOut) continue;
+                    layer.Superseded.Add(other.Scope);
+                    if (other.FadingOut)
+                    {
+                        other.FadeOutRemaining = Mathf.Min(other.FadeOutRemaining, fade);
+                        other.FadeOutDuration = Mathf.Min(other.FadeOutDuration, fade);
+                        continue;
+                    }
                     other.FadingOut = true;
                     other.FadeOutDuration = fade;
                     other.FadeOutRemaining = fade;
                     other.FadeOutApplied = 1f;
                 }
             }
-            else if (mode == "stack")
+            else
             {
-                Replaced.Remove(scope);
-                layer.FadingOut = false;
-                layer.FadeOutApplied = 1f;
+                ReleaseSuperseded(layer);
+                if (mode == "stack")
+                {
+                    Replaced.Remove(scope);
+                    layer.FadingOut = false;
+                    layer.FadeOutApplied = 1f;
+                }
             }
 
             if (enabled && weight > 0f) EnsureDriver();
             return true;
+        }
+
+        private static void ReleaseSuperseded(Layer layer)
+        {
+            if (layer == null || layer.Superseded.Count == 0) return;
+            foreach (var scope in layer.Superseded)
+                Replaced.Remove(scope);
+            layer.Superseded.Clear();
         }
 
         private static void ValidateUniforms(JObject spec)
@@ -319,29 +351,35 @@ namespace PEV.Scripting
             foreach (var property in values.Properties())
             {
                 if (property.Value.Type != JTokenType.String) continue;
-                if (ColorUtility.TryParseHtmlString("#" + property.Value.Value<string>(), out var color))
+                string raw = property.Value.Value<string>();
+                if (string.IsNullOrEmpty(raw)) continue;
+                if (ColorUtility.TryParseHtmlString("#" + raw.TrimStart('#'), out var color))
                     material.SetColor(property.Name, color);
             }
         }
 
-        /// <summary>
-        /// Bakes each requested curve role into its own RGBA table.
-        ///
-        /// Roles are named by the package, so a grading stage can ask for a curve table and a
-        /// hue table without Core knowing what either is for. A role with no points keeps an
-        /// identity table bound: sampling an unbound sampler returns white, which would blow
-        /// the picture out, so "not configured" has to mean "no change", not "no texture".
-        /// </summary>
-        private static void ApplyCurves(Layer layer, JObject curves, out string error)
+        private sealed class PreparedCurve
+        {
+            internal string Name;
+            internal string Signature;
+            internal Texture2D Texture;
+            internal bool Reused;
+        }
+
+        private static bool PrepareCurves(Layer layer, JObject curves, out List<PreparedCurve> prepared,
+            out HashSet<string> seen, out string error)
         {
             error = null;
-            var seen = new List<string>();
-            if (curves != null)
+            prepared = new List<PreparedCurve>();
+            seen = new HashSet<string>(StringComparer.Ordinal);
+            if (curves == null) return true;
+
+            try
             {
                 foreach (var property in curves.Properties())
                 {
                     if (!(property.Value is JObject set)) continue;
-                    if (seen.Count >= MaxCurveRoles) { error = "too many curve roles"; return; }
+                    if (seen.Count >= MaxCurveRoles) { error = "too many curve roles"; break; }
                     seen.Add(property.Name);
 
                     var master = Floats(set["master"]);
@@ -350,25 +388,42 @@ namespace PEV.Scripting
                     var blue = Floats(set["blue"]);
                     string signature = Signature(master, red, green, blue);
 
-                    if (!layer.Curves.TryGetValue(property.Name, out var slot))
+                    if (layer.Curves.TryGetValue(property.Name, out var existingSlot) &&
+                        existingSlot.Texture != null && existingSlot.Signature == signature)
                     {
-                        slot = new CurveSlot();
-                        layer.Curves[property.Name] = slot;
-                    }
-                    if (slot.Texture != null && slot.Signature == signature)
-                    {
-                        layer.Material.SetTexture(property.Name, slot.Texture);
+                        prepared.Add(new PreparedCurve { Name = property.Name, Signature = signature, Texture = existingSlot.Texture, Reused = true });
                         continue;
                     }
 
                     var texture = CurveBake.BuildTexture(master, red, green, blue,
                         "PEV.Curve." + layer.Scope + "." + property.Name);
-                    if (texture == null) { error = "curve points are invalid for " + property.Name; return; }
-                    if (slot.Texture != null) UnityEngine.Object.Destroy(slot.Texture);
-                    slot.Texture = texture;
-                    slot.Signature = signature;
-                    layer.Material.SetTexture(property.Name, texture);
+                    if (texture == null) { error = "curve points are invalid for " + property.Name; break; }
+                    prepared.Add(new PreparedCurve { Name = property.Name, Signature = signature, Texture = texture, Reused = false });
                 }
+            }
+            catch (Exception e) { error = e.Message; }
+
+            if (error == null) return true;
+            foreach (var item in prepared)
+                if (!item.Reused && item.Texture != null) UnityEngine.Object.Destroy(item.Texture);
+            prepared.Clear();
+            return false;
+        }
+
+        private static void CommitCurves(Layer layer, List<PreparedCurve> prepared, HashSet<string> seen)
+        {
+            foreach (var item in prepared)
+            {
+                if (!layer.Curves.TryGetValue(item.Name, out var slot))
+                {
+                    slot = new CurveSlot();
+                    layer.Curves[item.Name] = slot;
+                }
+                if (!item.Reused && slot.Texture != null && slot.Texture != item.Texture)
+                    UnityEngine.Object.Destroy(slot.Texture);
+                slot.Texture = item.Texture;
+                slot.Signature = item.Signature;
+                layer.Material.SetTexture(item.Name, item.Texture);
             }
 
             if (layer.Curves.Count == 0) return;
@@ -426,7 +481,7 @@ namespace PEV.Scripting
                 return;
             }
 
-            if (layer.LutKey != null && layer.LutResolved == resolved)
+            if (layer.LutKey != null && layer.LutResolved == resolved && LutCache.IsCurrent(layer.LutKey, resolved))
             {
                 layer.Material.SetFloat("_LutEnabled", 1f);
                 return;
@@ -463,6 +518,12 @@ namespace PEV.Scripting
 
         private static void ReleaseLut(Layer layer)
         {
+            if (layer.Material != null)
+            {
+                layer.Material.SetTexture("_LutTex", null);
+                layer.Material.SetTexture("_LutTex2D", null);
+                layer.Material.SetFloat("_LutEnabled", 0f);
+            }
             if (layer.LutKey == null) return;
             LutCache.Release(layer.LutKey);
             layer.LutKey = null;
@@ -475,6 +536,7 @@ namespace PEV.Scripting
             Replaced.Remove(scope);
             if (!Layers.TryGetValue(scope, out var layer)) return;
             Layers.Remove(scope);
+            ReleaseSuperseded(layer);
             Dispose(layer);
             if (Layers.Count == 0) DetachDriver();
         }
@@ -613,7 +675,11 @@ namespace PEV.Scripting
         {
             var camera = GameCamera.Current;
             if (camera == null) return;
-            if (_driver != null && _driverObject == camera.gameObject && _driver.isActiveAndEnabled) return;
+            if (_driver != null && _driverObject == camera.gameObject)
+            {
+                if (!_driver.enabled) _driver.enabled = true;
+                return;
+            }
 
             DetachDriver();
             try
@@ -697,19 +763,21 @@ namespace PEV.Scripting
             if (layers.Count == 0) { Graphics.Blit(source, destination); return; }
 
             RenderTexture current = source;
+            bool captureViaTemp = ScreenEffectPipeline.CaptureScopes && destination == null;
+            bool wroteDestination = false;
             try
             {
-                if (ScreenEffectPipeline.CaptureScopes) ScreenEffectPipeline.CaptureScope(source);
-
                 for (int i = 0; i < layers.Count; i++)
                 {
-                    var material = layers[i].Material;
-                    material.SetFloat("_PEVWeight", ScreenEffectPipeline.WeightFor(layers[i]));
+                    var layer = layers[i];
+                    var material = layer.Material;
+                    int pass = layer.Manifest?.ScreenEffect != null ? layer.Manifest.ScreenEffect.Pass : -1;
+                    material.SetFloat("_PEVWeight", ScreenEffectPipeline.WeightFor(layer));
                     bool last = i == layers.Count - 1;
-                    RenderTexture target = last
+                    RenderTexture target = last && !captureViaTemp
                         ? destination
                         : RenderTexture.GetTemporary(source.width, source.height, 0, source.format);
-                    try { Graphics.Blit(current, target, material); }
+                    try { Graphics.Blit(current, target, material, pass); }
                     catch (Exception e)
                     {
                         PEV.Core.Plugin.Log("screen effect blit failed: " + e.Message);
@@ -718,11 +786,27 @@ namespace PEV.Scripting
                     if (current != source) RenderTexture.ReleaseTemporary(current);
                     current = target;
                 }
+
+                if (captureViaTemp)
+                {
+                    ScreenEffectPipeline.CaptureScope(current);
+                    Graphics.Blit(current, destination);
+                }
+                else if (ScreenEffectPipeline.CaptureScopes && destination != null)
+                {
+                    ScreenEffectPipeline.CaptureScope(destination);
+                }
+                wroteDestination = true;
             }
             catch
             {
-                if (current != source && current != destination) Graphics.Blit(source, destination);
+                if (!wroteDestination) Graphics.Blit(source, destination);
                 throw;
+            }
+            finally
+            {
+                if (current != null && current != source && current != destination)
+                    RenderTexture.ReleaseTemporary(current);
             }
         }
     }

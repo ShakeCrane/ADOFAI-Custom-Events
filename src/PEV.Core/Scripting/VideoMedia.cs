@@ -48,15 +48,33 @@ namespace PEV.Scripting
         private static string _ffmpegPath;
         private static readonly object ConversionLock = new object();
         private static readonly Dictionary<string, ConversionJob> Jobs =
-            new Dictionary<string, ConversionJob>(StringComparer.Ordinal);
+            new Dictionary<string, ConversionJob>(StringComparer.OrdinalIgnoreCase);
+        private static readonly HashSet<Process> ActiveProcesses = new HashSet<Process>();
+        private static bool _quittingHooked;
+
+        private static void HookQuitting()
+        {
+            if (_quittingHooked) return;
+            _quittingHooked = true;
+            try { Application.quitting += CancelAll; } catch { }
+        }
+
+        internal static void CancelAll()
+        {
+            List<Process> running;
+            lock (ConversionLock)
+            {
+                running = new List<Process>(ActiveProcesses);
+                ActiveProcesses.Clear();
+            }
+            foreach (var proc in running)
+            {
+                try { if (!proc.HasExited) proc.Kill(); } catch { }
+            }
+        }
 
         /// <summary>
-        /// Builds an argument string with every value quoted.
-        ///
-        /// .NET Framework has no ProcessStartInfo.ArgumentList, and a path with spaces — the
-        /// default for "Documents\A Dance of Fire and Ice\..." — breaks an unquoted command
-        /// line silently. Quoting unconditionally is correct because FFmpeg accepts a quoted
-        /// argument anywhere and this code never builds an option that must stay bare.
+        /// Builds a Windows CommandLineToArgvW-compliant argument string.
         /// </summary>
         private static string Quote(params string[] parts)
         {
@@ -69,11 +87,23 @@ namespace PEV.Scripting
                                    part.IndexOf('&') >= 0 || part.IndexOf('\t') >= 0;
                 if (!needsQuotes) { sb.Append(part); continue; }
                 sb.Append('"');
+                int backslashes = 0;
                 foreach (char c in part)
                 {
-                    if (c == '"') sb.Append('\\');
-                    sb.Append(c);
+                    if (c == '\\') { backslashes++; continue; }
+                    if (c == '"')
+                    {
+                        sb.Append('\\', backslashes * 2 + 1);
+                        sb.Append('"');
+                        backslashes = 0;
+                    }
+                    else
+                    {
+                        if (backslashes > 0) { sb.Append('\\', backslashes); backslashes = 0; }
+                        sb.Append(c);
+                    }
                 }
+                if (backslashes > 0) sb.Append('\\', backslashes * 2);
                 sb.Append('"');
             }
             return sb.ToString();
@@ -316,32 +346,50 @@ namespace PEV.Scripting
         /// Returns false when no converter is available, which is a diagnosis the caller can
         /// show; a conversion that is merely slow returns true and reports through the job.
         /// </summary>
-        public static bool StartConversion(string path, bool alpha, out string note)
+        public static bool StartConversion(string path, bool alpha, out string note, bool forceTranscode = false)
         {
             note = null;
-            string ffmpeg = FfmpegPath();
-            if (string.IsNullOrEmpty(ffmpeg))
+            try
             {
-                note = "no FFmpeg found — install ffmpeg.exe next to PEV.Core or on PATH";
-                return false;
-            }
-
-            string target = ConversionTarget(path, alpha);
-            if (string.IsNullOrEmpty(target)) { note = "no cache directory"; return false; }
-
-            lock (ConversionLock)
-            {
-                if (Jobs.TryGetValue(path, out var running) && running.Target == target && !running.Done)
+                HookQuitting();
+                string ffmpeg = FfmpegPath();
+                if (string.IsNullOrEmpty(ffmpeg))
                 {
+                    note = "no FFmpeg found — install ffmpeg.exe next to PEV.Core or on PATH";
+                    return false;
+                }
+
+                string target = ConversionTarget(path, alpha);
+                if (string.IsNullOrEmpty(target)) { note = "no cache directory"; return false; }
+
+                lock (ConversionLock)
+                {
+                    if (Jobs.Count > 64)
+                    {
+                        var finished = new List<string>();
+                        foreach (var kv in Jobs)
+                            if (kv.Value.Done) finished.Add(kv.Key);
+                        foreach (var k in finished) Jobs.Remove(k);
+                    }
+
+                    if (Jobs.TryGetValue(path, out var running) &&
+                        string.Equals(running.Target, target, StringComparison.OrdinalIgnoreCase) && !running.Done)
+                    {
+                        note = "converting";
+                        return true;
+                    }
+
+                    var job = new ConversionJob { Target = target };
+                    Jobs[path] = job;
+                    System.Threading.Tasks.Task.Run(() => ConvertFile(ffmpeg, path, job, alpha, forceTranscode));
                     note = "converting";
                     return true;
                 }
-
-                var job = new ConversionJob { Target = target };
-                Jobs[path] = job;
-                System.Threading.Tasks.Task.Run(() => ConvertFile(ffmpeg, path, job, alpha));
-                note = "converting";
-                return true;
+            }
+            catch (Exception e)
+            {
+                note = "cannot start conversion: " + e.Message;
+                return false;
             }
         }
 
@@ -358,7 +406,7 @@ namespace PEV.Scripting
             }
         }
 
-        private static void ConvertFile(string ffmpeg, string source, ConversionJob job, bool alpha)
+        private static void ConvertFile(string ffmpeg, string source, ConversionJob job, bool alpha, bool forceTranscode)
         {
             string target = job.Target;
             string temporary = target + "." + Guid.NewGuid().ToString("N") + Path.GetExtension(target);
@@ -372,10 +420,11 @@ namespace PEV.Scripting
                     "-format_whitelist", "mov,matroska,webm,avi,asf,flv,mpegts,ogg,mpeg,mpegvideo",
                     "-i", source, "-map", "0:v:0", "-map", "0:a:0?"
                 };
-                bool success = !alpha && RunConversion(ffmpeg, temporary, input,
+                bool success = !alpha && !forceTranscode && RunConversion(ffmpeg, temporary, input,
                     new[] { "-c", "copy", "-movflags", "+faststart" }, 120000, out message);
                 if (!success)
                 {
+                    TryDelete(temporary);
                     var codecs = alpha
                         ? new[] { "-c:v", "libvpx", "-pix_fmt", "yuva420p", "-auto-alt-ref", "0",
                                   "-b:v", "8M", "-c:a", "libvorbis" }
@@ -427,24 +476,32 @@ namespace PEV.Scripting
                     if (e.Data != null && stderr.Length < 400) stderr.AppendLine(Limit(e.Data, 400));
                 };
                 process.Start();
-                process.BeginErrorReadLine();
-                if (!process.WaitForExit(timeout))
+                lock (ConversionLock) ActiveProcesses.Add(process);
+                try
                 {
-                    process.Kill();
+                    process.BeginErrorReadLine();
+                    if (!process.WaitForExit(timeout))
+                    {
+                        try { process.Kill(); } catch { }
+                        try { process.WaitForExit(5000); } catch { }
+                        error = "FFmpeg timed out";
+                        return false;
+                    }
                     process.WaitForExit();
-                    error = "FFmpeg timed out";
+                    if (process.ExitCode == 0 && File.Exists(target) && new FileInfo(target).Length > 1024)
+                    {
+                        error = null;
+                        return true;
+                    }
+
+                    error = stderr.Length > 0 ? Limit(stderr.ToString().Trim(), 400)
+                        : "FFmpeg produced no usable video (exit " + process.ExitCode + ")";
                     return false;
                 }
-                process.WaitForExit();
-                if (process.ExitCode == 0 && File.Exists(target) && new FileInfo(target).Length > 1024)
+                finally
                 {
-                    error = null;
-                    return true;
+                    lock (ConversionLock) ActiveProcesses.Remove(process);
                 }
-
-                error = stderr.Length > 0 ? Limit(stderr.ToString().Trim(), 400)
-                    : "FFmpeg produced no usable video (exit " + process.ExitCode + ")";
-                return false;
             }
         }
 

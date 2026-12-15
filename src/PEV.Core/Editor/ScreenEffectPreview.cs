@@ -32,7 +32,12 @@ namespace PEV.Editor
             internal ScriptHost Host;
             internal EventContext Context;
             internal string Signature;
+            internal double LastBpm;
+            internal bool Failed;
+            internal float FailedAt;
         }
+
+        private const float FailureRetrySeconds = 2f;
 
         private static readonly Dictionary<string, Instance> Live = new Dictionary<string, Instance>(StringComparer.Ordinal);
 
@@ -45,6 +50,7 @@ namespace PEV.Editor
             double bpm = ReadBpm();
 
             var level = editor.levelData;
+            if (level != null) LevelStorage.EnsureUniqueIdentities(level);
             if (level != null && level.decorations != null)
                 foreach (var ev in level.decorations) Apply(ev, seen, bpm);
 
@@ -75,11 +81,19 @@ namespace PEV.Editor
             string scope = ScopePrefix + uid;
             seen.Add(uid);
 
-            string signature = Signature(ev, data);
+            string signature = Signature(ev, data, manifest);
             if (Live.TryGetValue(uid, out var instance) && instance.Signature == signature)
             {
-                TickInstance(instance, bpm);
-                return;
+                if (instance.Failed)
+                {
+                    if (Time.realtimeSinceStartup - instance.FailedAt < FailureRetrySeconds) return;
+                }
+                else
+                {
+                    if (Math.Abs(instance.LastBpm - bpm) > 1e-6 || ScreenEffectPipeline.Find(scope) == null)
+                        TickInstance(instance, bpm);
+                    return;
+                }
             }
 
             // Reuse the compiled engine when one already exists; only the parameters changed.
@@ -88,6 +102,7 @@ namespace PEV.Editor
                 if (TryReinitialize(instance, manifest, data, ev, out string reinitError))
                 {
                     instance.Signature = signature;
+                    instance.Failed = false;
                     TickInstance(instance, bpm);
                     return;
                 }
@@ -99,9 +114,9 @@ namespace PEV.Editor
             if (!TryCreate(manifest, data, ev, scope, out var created, out string error))
             {
                 PEV.Core.Plugin.Log("screen preview: " + error);
-                // No signature means "try again next frame": a failure here is often a shader
-                // bundle that is still loading, not a permanent one.
-                Live[uid] = new Instance();
+                // Throttle retries on identical failing signatures so a broken script or missing
+                // shader bundle does not recompile and spam the log 60 times a second.
+                Live[uid] = new Instance { Signature = signature, Failed = true, FailedAt = Time.realtimeSinceStartup };
                 return;
             }
             created.Signature = signature;
@@ -164,6 +179,7 @@ namespace PEV.Editor
             if (instance?.Host == null) return;
             try
             {
+                instance.LastBpm = bpm;
                 instance.Context.Bpm = bpm > 0 ? bpm : 120;
                 instance.Context.Time = SettledSeconds;
                 instance.Context.T = SettledSeconds;
@@ -175,6 +191,8 @@ namespace PEV.Editor
                     PEV.Core.Plugin.Log("screen preview faulted: " + instance.Host.LastError);
                     instance.Host.Dispose();
                     instance.Host = null;
+                    instance.Failed = true;
+                    instance.FailedAt = Time.realtimeSinceStartup;
                 }
             }
             catch (Exception e)
@@ -187,15 +205,19 @@ namespace PEV.Editor
         /// The signature covers everything the script reads. Parameter edits change it, which
         /// is what makes a slider drag rebuild the grade instead of leaving the preview stale.
         /// </summary>
-        private static string Signature(LevelEvent ev, EventInstanceData data)
+        private static string Signature(LevelEvent ev, EventInstanceData data, PEV.Model.EventManifest manifest)
         {
             var builder = new StringBuilder(128);
+            builder.Append("f=").Append(ev.floor).Append(";s=").Append(PEV.Core.Plugin.EventSettings.Revision).Append(';');
             foreach (var pair in data.Effective)
             {
                 object value = pair.Value;
                 try
                 {
-                    object live = data.IsDeclared(pair.Key) ? ev.Get<object>(pair.Key) : null;
+                    string panelKey = ev.IsDecoration && manifest != null
+                        ? Registry.DecorationParams.PanelKey(manifest, pair.Key)
+                        : pair.Key;
+                    object live = data.IsDeclared(pair.Key) ? ev.Get<object>(panelKey) : null;
                     if (live != null) value = live;
                 }
                 catch { }

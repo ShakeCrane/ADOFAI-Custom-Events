@@ -32,23 +32,28 @@ namespace PEV.Scripting
         {
             if (destination == null || destination.Length < Resolution) return false;
 
-            var xs = new List<float>();
-            var ys = new List<float>();
+            var raw = new List<Vector2>();
             if (points != null && points.Count >= 4)
             {
-                for (int i = 0; i + 1 < points.Count && xs.Count < MaxPoints; i += 2)
+                for (int i = 0; i + 1 < points.Count && raw.Count < MaxPoints; i += 2)
                 {
                     float x = points[i];
                     float y = points[i + 1];
                     if (float.IsNaN(x) || float.IsInfinity(x) || float.IsNaN(y) || float.IsInfinity(y)) return false;
-                    x = Mathf.Clamp01(x);
-                    y = Mathf.Clamp01(y);
-                    // Sorted and de-duplicated: two points at the same input have no defined
-                    // output, and a shader reading them would flicker between the two.
-                    if (xs.Count > 0 && x <= xs[xs.Count - 1] + 1e-4f) continue;
-                    xs.Add(x);
-                    ys.Add(y);
+                    raw.Add(new Vector2(Mathf.Clamp01(x), Mathf.Clamp01(y)));
                 }
+                raw.Sort((a, b) => a.x.CompareTo(b.x));
+            }
+
+            var xs = new List<float>(raw.Count);
+            var ys = new List<float>(raw.Count);
+            foreach (var p in raw)
+            {
+                // Sorted and de-duplicated: two points at the same input have no defined
+                // output, and a shader reading them would flicker between the two.
+                if (xs.Count > 0 && p.x <= xs[xs.Count - 1] + 1e-4f) continue;
+                xs.Add(p.x);
+                ys.Add(p.y);
             }
 
             if (xs.Count == 0)
@@ -76,7 +81,6 @@ namespace PEV.Scripting
                 else if (x >= xs[xs.Count - 1]) value = ys[ys.Count - 1];
                 else
                 {
-                    while (segment + 2 < xs.Count && x > xs[segment + 1]) segment++;
                     float h = xs[segment + 1] - xs[segment];
                     float t = h <= 0f ? 0f : (x - xs[segment]) / h;
                     float t2 = t * t;
