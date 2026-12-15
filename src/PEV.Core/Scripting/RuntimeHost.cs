@@ -121,6 +121,7 @@ namespace PEV.Scripting
             LegacyFieldTextureSet.Clear();
             ReferenceNoiseTextures.Clear();
 #endif
+            VideoMedia.CancelAll();
             if (_instance == null)
             {
                 EffectCanvas.DestroyRoot();

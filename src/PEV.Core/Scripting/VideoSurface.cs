@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using UnityEngine;
@@ -75,6 +76,7 @@ namespace PEV.Scripting
 
             /// <summary>The file the author named, before any conversion substitution.</summary>
             public string OriginalPath;
+            public bool RetriedTranscode;
 
             /// <summary>Whether to fall back to a converted copy when the backend refuses a file.</summary>
             public bool AllowConversion = true;
@@ -110,11 +112,11 @@ namespace PEV.Scripting
             /// acknowledges it is what makes the picture stutter and stay behind.
             /// </summary>
             public bool SeekPending;
-            public int SeekFrames;
+            public float SeekSince;
             public int SeekAttempts;
             public double LastObservedTime = -1;
-            public int StallFrames;
-            public int LastRestartFrame = int.MinValue / 2;
+            public float StallSeconds;
+            public float LastRestartTime = -100f;
 
             /// <summary>Geometry and tint, read from the bound decoration every frame.</summary>
             public Placement.Frame World;
@@ -140,11 +142,38 @@ namespace PEV.Scripting
         /// Objects whose destroy had to be postponed because their decoder was still opening.
         /// </summary>
         private static readonly List<PendingDestroy> Deferred = new List<PendingDestroy>();
+        private static DeferredDestroyPump _deferredPump;
 
         private struct PendingDestroy
         {
             public GameObject Object;
             public float Since;
+        }
+
+        private sealed class DeferredDestroyPump : MonoBehaviour
+        {
+            private void Update()
+            {
+                FlushDeferred();
+                if (Deferred.Count == 0)
+                {
+                    if (_deferredPump == this) _deferredPump = null;
+                    Destroy(gameObject);
+                }
+            }
+
+            private void OnDestroy()
+            {
+                if (_deferredPump == this) _deferredPump = null;
+            }
+        }
+
+        private static void EnsureDeferredPump()
+        {
+            if (_deferredPump != null || Deferred.Count == 0) return;
+            var go = new GameObject("PEV.VideoDeferredPump") { hideFlags = HideFlags.DontSave };
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            _deferredPump = go.AddComponent<DeferredDestroyPump>();
         }
 
         public static int LiveCount => Live.Count;
@@ -293,7 +322,7 @@ namespace PEV.Scripting
                     if (!ColorUtility.TryParseHtmlString("#" + Str(args, "color", "ffffff"), out entry.Tint))
                         entry.Tint = Color.white;
                 }
-                ApplyAudio(entry);
+                ApplyAudio(entry, entry.Bound == null || IsPreviewScope(entry.Scope) != RuntimeActive);
 
                 if (!entry.Prepared) error = entry.SourceError ?? entry.PlayerError;
                 return error == null || entry.Converting;
@@ -335,6 +364,8 @@ namespace PEV.Scripting
         {
             foreach (var entry in Live.Values) Release(entry);
             Live.Clear();
+            _lastClock = double.NegativeInfinity;
+            _lastClockAdvanceTime = -1f;
         }
 
         /// <summary>
@@ -368,7 +399,7 @@ namespace PEV.Scripting
                         if (entry.Renderer != null) entry.Renderer.enabled = false;
                         try { if (entry.Player != null && SafeBool(() => entry.Player.isPlaying)) entry.Player.Pause(); }
                         catch { }
-                        ApplyAudio(entry);
+                        ApplyAudio(entry, false);
                         continue;
                     }
                     RetryConverted(entry);
@@ -376,7 +407,7 @@ namespace PEV.Scripting
                     // sequencer returns early while it waits for a frame or a seek, and an
                     // author who sets a volume expects it to take effect regardless of where
                     // the decoder happens to be.
-                    ApplyAudio(entry);
+                    ApplyAudio(entry, true);
                     Reconcile(entry);
                     ApplyGeometry(entry);
                 }
@@ -435,12 +466,18 @@ namespace PEV.Scripting
         /// freezes when the game pauses, so a time delta is still the honest signal.
         /// </summary>
         private static double _lastClock = double.NegativeInfinity;
+        private static float _lastClockAdvanceTime = -1f;
 
         private static void UpdateClock()
         {
 #if PEV_DIAGNOSTICS
             if (ClockOverride != 0) { ClockRunning = ClockOverride > 0; return; }
 #endif
+            if (scrController.instance != null && scrController.instance.paused)
+            {
+                ClockRunning = false;
+                return;
+            }
             double now;
             try
             {
@@ -450,13 +487,27 @@ namespace PEV.Scripting
             }
             catch { ClockRunning = false; return; }
 
-            // Jitter in the audio-derived clock is a few milliseconds; anything smaller than
-            // this is not motion and must not count as advancing.
-            const double Epsilon = 1e-4;
-            bool rewound = now < _lastClock - 0.05;
-            ClockRunning = rewound || now > _lastClock + Epsilon;
-            _lastClock = now;
+            if (double.IsNaN(now) || double.IsInfinity(now)) { ClockRunning = false; return; }
 
+            // Jitter in the audio-derived clock is a few milliseconds; anything smaller than
+            // this is not motion and must not count as advancing. High-refresh monitors also see
+            // identical DSP clock samples between audio buffer steps (~10-20 ms), so keep motion
+            // alive briefly between ticks while unpaused.
+            const double Epsilon = 1e-4;
+            const float ClockHoldSeconds = 0.06f;
+            float realtime = Time.realtimeSinceStartup;
+            bool rewound = now < _lastClock - 0.05;
+            bool advanced = rewound || now > _lastClock + Epsilon;
+            if (advanced)
+            {
+                _lastClock = now;
+                _lastClockAdvanceTime = realtime;
+                ClockRunning = true;
+            }
+            else
+            {
+                ClockRunning = _lastClockAdvanceTime >= 0f && (realtime - _lastClockAdvanceTime) < ClockHoldSeconds;
+            }
         }
 
         /// <summary>
@@ -665,8 +716,21 @@ namespace PEV.Scripting
 
                 // The target texture is created only once the decoded size is known, so the
                 // picture is never resampled through a guessed resolution.
-                entry.Target = new RenderTexture(entry.Width, entry.Height, 0, RenderTextureFormat.ARGB32);
-                if (!entry.Target.Create()) throw new InvalidOperationException("could not create video render target");
+                if (entry.Target != null)
+                {
+                    try { vp.targetTexture = null; } catch { }
+                    if (ReferenceEquals(RenderTexture.active, entry.Target)) RenderTexture.active = null;
+                    entry.Target.Release();
+                    UnityEngine.Object.Destroy(entry.Target);
+                    entry.Target = null;
+                }
+                var rt = new RenderTexture(entry.Width, entry.Height, 0, RenderTextureFormat.ARGB32);
+                if (!rt.Create())
+                {
+                    UnityEngine.Object.Destroy(rt);
+                    throw new InvalidOperationException("could not create video render target");
+                }
+                entry.Target = rt;
                 vp.renderMode = VideoRenderMode.RenderTexture;
                 vp.targetTexture = entry.Target;
 
@@ -697,10 +761,18 @@ namespace PEV.Scripting
             // container this build opens and still fails. So a decode error is the second
             // trigger for the compatibility tier, and it is the one that actually decides.
             if (!entry.AllowConversion || entry.OriginalPath == null) return;
-            if (entry.SourcePath != null && !string.Equals(entry.SourcePath, entry.OriginalPath, StringComparison.Ordinal))
-                return; // already playing a converted copy that failed; nothing left to try
+            bool alreadyConverted = entry.SourcePath != null &&
+                !string.Equals(entry.SourcePath, entry.OriginalPath, StringComparison.Ordinal);
+            if (alreadyConverted)
+            {
+                // A fast lossless remux can succeed in FFmpeg yet still carry a codec (e.g. VP9
+                // or 10-bit) this backend cannot decode. Retry once with a full H.264 transcode.
+                if (entry.RetriedTranscode) return;
+                entry.RetriedTranscode = true;
+                try { if (File.Exists(entry.SourcePath)) File.Delete(entry.SourcePath); } catch { }
+            }
 
-            if (VideoMedia.StartConversion(entry.OriginalPath, false, out string note))
+            if (VideoMedia.StartConversion(entry.OriginalPath, false, out string note, forceTranscode: alreadyConverted))
             {
                 entry.SourceError = "converting " + Path.GetFileName(entry.OriginalPath);
                 entry.Converting = true;
@@ -783,21 +855,38 @@ namespace PEV.Scripting
             // Only meaningful while motion is actually wanted: a surface that is paused on
             // purpose — the editor is idle, the song is stopped — holds its position, and
             // counting that as a stall would restart playback in a loop.
+            float dt = Time.unscaledDeltaTime;
+            if (dt <= 0f || float.IsNaN(dt) || float.IsInfinity(dt)) dt = 1f / 60f;
+            float realtime = Time.realtimeSinceStartup;
+
+            if (entry.SeekPending)
+            {
+                entry.StallSeconds = 0f;
+                // A seek that never comes back (an unsupported file, a decoder stall) must not
+                // pin the picture forever; give up and retry after 1.5 seconds.
+                if (realtime - entry.SeekSince > 1.5f)
+                {
+                    entry.SeekPending = false;
+                    entry.SeekAttempts++;
+                }
+                else return;
+            }
+
             bool wantMotion = entry.DesiredPlaying && ClockRunning;
             bool advancing = now > entry.LastObservedTime + 1e-3;
             entry.LastObservedTime = now;
-            if (wantMotion && !advancing && SafeBool(() => vp.isPlaying)) entry.StallFrames++;
-            else entry.StallFrames = 0;
+            if (wantMotion && !advancing && SafeBool(() => vp.isPlaying)) entry.StallSeconds += dt;
+            else entry.StallSeconds = 0f;
 
-            if (entry.StallFrames > 30)
+            if (entry.StallSeconds > 0.5f)
             {
-                entry.StallFrames = 0;
+                entry.StallSeconds = 0f;
                 entry.SeekPending = false;
-                // One restart per surface per few seconds. A decoder that cannot advance at all
+                // One restart per surface per 3 seconds. A decoder that cannot advance at all
                 // would otherwise be stopped and restarted on every stall window forever.
-                if (Time.frameCount - entry.LastRestartFrame > 180)
+                if (realtime - entry.LastRestartTime > 3f)
                 {
-                    entry.LastRestartFrame = Time.frameCount;
+                    entry.LastRestartTime = realtime;
                     PEV.Core.Plugin.Log("video " + entry.Key + ": decoder stalled; restarting playback");
                     try
                     {
@@ -807,18 +896,6 @@ namespace PEV.Scripting
                     catch (Exception e) { LogOnce(entry, "restart failed: " + e.Message); }
                 }
                 return;
-            }
-
-            if (entry.SeekPending)
-            {
-                // A seek that never comes back (an unsupported file, a decoder stall) must not
-                // pin the picture forever; give up and retry on a later frame.
-                if (++entry.SeekFrames > 90)
-                {
-                    entry.SeekPending = false;
-                    entry.SeekAttempts++;
-                }
-                else return;
             }
 
             if (drift > tolerance)
@@ -837,7 +914,7 @@ namespace PEV.Scripting
                 {
                     vp.time = target;
                     entry.SeekPending = true;
-                    entry.SeekFrames = 0;
+                    entry.SeekSince = realtime;
 
                     // A paused surface asks the decoder to materialise the frame it just
                     // seeked to. Without this the assignment can sit unapplied until some
@@ -864,7 +941,7 @@ namespace PEV.Scripting
 
             if (entry.Audio != null)
             {
-                ApplyAudio(entry);
+                ApplyAudio(entry, true);
             }
         }
 
@@ -875,11 +952,13 @@ namespace PEV.Scripting
         /// surface is not the one drawing: an author who mutes a video expects it muted the
         /// moment they press play, not one frame after the runtime takes ownership.
         /// </summary>
-        private static void ApplyAudio(Entry entry)
+        private static void ApplyAudio(Entry entry, bool owned)
         {
             if (entry.Audio == null) return;
-            entry.Audio.volume = entry.DesiredMuted ? 0f : Mathf.Clamp01(entry.DesiredVolume);
-            entry.Audio.mute = entry.DesiredMuted;
+            bool forceSilent = !owned || !entry.DesiredPlaying;
+            bool mute = entry.DesiredMuted || forceSilent;
+            entry.Audio.volume = mute ? 0f : Mathf.Clamp01(entry.DesiredVolume);
+            entry.Audio.mute = mute;
             entry.Audio.loop = entry.DesiredLoop;
         }
 
@@ -906,22 +985,29 @@ namespace PEV.Scripting
             if (!entry.Converting) return;
             if ((Time.frameCount & 15) != 0) return;
 
-            string state = VideoMedia.ConversionState(entry.OriginalPath ?? entry.SourcePath, out bool failed);
+            string original = entry.OriginalPath ?? entry.SourcePath;
+            string state = VideoMedia.ConversionState(original, out bool failed);
             if (state == null) return;
             if (failed)
             {
+                Release(entry);
                 entry.Converting = false;
+                entry.PrepareFailed = true;
+                entry.SourcePath = original;
+                entry.OriginalPath = original;
                 entry.SourceError = "conversion failed: " + state;
                 PEV.Core.Plugin.Log("video " + entry.Key + ": conversion failed —" + state);
                 return;
             }
 
-            string converted = VideoMedia.CachedConversion(entry.OriginalPath ?? entry.SourcePath);
+            string converted = VideoMedia.CachedConversion(original);
             if (converted == null) return;
 
+            bool retried = entry.RetriedTranscode;
             Release(entry);
             entry.SourcePath = converted;
-            entry.OriginalPath = null;
+            entry.OriginalPath = original;
+            entry.RetriedTranscode = retried;
             OpenPrepared(entry);
         }
 
@@ -1104,6 +1190,7 @@ namespace PEV.Scripting
                     entry.GameObject.transform.SetParent(null);
                     UnityEngine.Object.DontDestroyOnLoad(entry.GameObject);
                     Deferred.Add(new PendingDestroy { Object = entry.GameObject, Since = Time.realtimeSinceStartup });
+                    EnsureDeferredPump();
                 }
                 else
                     try { UnityEngine.Object.Destroy(entry.GameObject); } catch { }
@@ -1121,13 +1208,15 @@ namespace PEV.Scripting
             entry.Converting = false;
             entry.SourcePath = null;
             entry.OriginalPath = null;
+            entry.RetriedTranscode = false;
             entry.PlayerError = null;
             entry.SourceError = null;
             entry.SeekPending = false;
+            entry.SeekSince = 0f;
             entry.SeekAttempts = 0;
-            entry.StallFrames = 0;
+            entry.StallSeconds = 0f;
             entry.LastObservedTime = -1;
-            entry.LastRestartFrame = int.MinValue / 2;
+            entry.LastRestartTime = -100f;
             entry.Duration = 0;
             entry.Width = entry.Height = 0;
         }
@@ -1152,7 +1241,7 @@ namespace PEV.Scripting
             {
                 try
                 {
-                    double n = Convert.ToDouble(v);
+                    double n = Convert.ToDouble(v, CultureInfo.InvariantCulture);
                     if (!double.IsNaN(n) && !double.IsInfinity(n) && Math.Abs(n) <= float.MaxValue) return n;
                 }
                 catch { }
