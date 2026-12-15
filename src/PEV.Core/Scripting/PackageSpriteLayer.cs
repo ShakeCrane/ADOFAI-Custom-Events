@@ -114,6 +114,7 @@ namespace PEV.Scripting
             if (float.IsNaN(n) || float.IsInfinity(n) || Math.Abs(n) > 1000000f) throw new ArgumentOutOfRangeException("compositor number");
             return n;
         }
+        internal void SyncCamera(Camera camera) => _compositor.SyncCamera(camera);
         internal void Hide() => _compositor.Hide();
         public void Dispose() => _compositor.Dispose();
     }

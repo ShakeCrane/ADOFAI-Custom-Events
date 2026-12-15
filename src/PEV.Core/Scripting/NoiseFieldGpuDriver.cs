@@ -40,10 +40,15 @@ namespace PEV.Scripting
             }
 
             var camera = GameCamera.Current;
+            bool cameraValid = camera != null && camera.orthographic &&
+                camera.pixelWidth > 0 && camera.pixelHeight > 0 &&
+                camera.orthographicSize > 0f && camera.aspect > 0f &&
+                !float.IsNaN(camera.orthographicSize) && !float.IsInfinity(camera.orthographicSize) &&
+                !float.IsNaN(camera.aspect) && !float.IsInfinity(camera.aspect);
             float time = playing ? (float)songTime : Time.unscaledTime;
             if (float.IsNaN(time) || float.IsInfinity(time)) return;
             _ready.Clear();
-            if (camera != null)
+            if (cameraValid)
             {
                 foreach (var pair in _groups)
                 {
@@ -71,7 +76,7 @@ namespace PEV.Scripting
             // Dispose unused or camera-less groups before restoring their CPU layers.
             var stale = new List<EventManifest>();
             foreach (var pair in _coordinators)
-                if (camera == null || !_groups.ContainsKey(pair.Key)) stale.Add(pair.Key);
+                if (!cameraValid || !_groups.ContainsKey(pair.Key)) stale.Add(pair.Key);
             foreach (var provider in stale) DisposeCoordinator(provider);
             NoiseFieldRenderer.SetGpuProviders(_ready);
         }

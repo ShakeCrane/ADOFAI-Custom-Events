@@ -402,7 +402,7 @@ namespace PEV.Scripting
             return inst?.ToString() ?? "";
         }
 
-        private static string Scoped(string scope, string key) => scope + "/" + (key ?? "");
+        private static string Scoped(string scope, string key) => GameBridge.ScopedKey(scope, key ?? "");
 
         public static bool Set(string key, Dictionary<string, object> args, out string error)
         {
@@ -874,6 +874,9 @@ namespace PEV.Scripting
         internal static Placement.Frame ProjectionFrame(Entry entry) =>
             DecorationBridge.TryRead(ResolveBinding(entry, entry.Arguments), out var live) ? live.Frame : entry.World;
 
+        internal static bool TryProjectionLive(Entry entry, out DecorationBridge.Live live) =>
+            DecorationBridge.TryRead(ResolveBinding(entry, entry.Arguments), out live);
+
         private static ADOFAI.LevelEvent ResolveBinding(Entry entry, Dictionary<string, object> args)
         {
             if (entry.Scope != null && Bound.TryGetValue(entry.Scope, out var ev) && ev != null) return ev;
@@ -950,7 +953,15 @@ namespace PEV.Scripting
                     // change its order without also changing where it sits among its peers.
                     string key = depth + "#" + groupKey + "#" + clusters[i][0].Key;
                     wanted.Add(key);
-                    if (!CompositeCluster(key, depth, clusters[i])) ok = false;
+                    try
+                    {
+                        if (!CompositeCluster(key, depth, clusters[i])) ok = false;
+                    }
+                    catch (Exception e)
+                    {
+                        PEV.Core.Plugin.Log("noise cluster composite failed: " + e.Message);
+                        ok = false;
+                    }
                 }
             }
 
@@ -1043,6 +1054,12 @@ namespace PEV.Scripting
             // hysteresis that keeps camera motion from triggering a rebake.
             if (!Layers.TryGetValue(key, out var layer) || layer.GameObject == null)
             {
+                if (layer != null)
+                {
+                    if (layer.Material != null) UnityEngine.Object.Destroy(layer.Material);
+                    NoiseTextureFactory.Release(layer.Frames);
+                    NoiseTextureFactory.Release(layer.PendingFrames);
+                }
                 var go = EffectCanvas.CreateObject("PEV.Field." + key);
                 var sr = go.AddComponent<SpriteRenderer>();
                 layer = new Layer { GameObject = go, Renderer = sr };
@@ -1432,11 +1449,21 @@ namespace PEV.Scripting
             if (args == null || !args.TryGetValue(key, out var v) || v == null) return fallback;
             try
             {
+                float x, y;
                 if (v is System.Collections.IList list && list.Count >= 2)
-                    return new Vector2(Convert.ToSingle(list[0]), Convert.ToSingle(list[1]));
-                if (v is IDictionary<string, object> map && map.ContainsKey("x") && map.ContainsKey("y"))
-                    return new Vector2(Convert.ToSingle(map["x"]), Convert.ToSingle(map["y"]));
-                if (v is Vector2 vec) return vec;
+                {
+                    x = Convert.ToSingle(list[0], CultureInfo.InvariantCulture);
+                    y = Convert.ToSingle(list[1], CultureInfo.InvariantCulture);
+                }
+                else if (v is IDictionary<string, object> map && map.ContainsKey("x") && map.ContainsKey("y"))
+                {
+                    x = Convert.ToSingle(map["x"], CultureInfo.InvariantCulture);
+                    y = Convert.ToSingle(map["y"], CultureInfo.InvariantCulture);
+                }
+                else if (v is Vector2 vec) { x = vec.x; y = vec.y; }
+                else return fallback;
+                if (!float.IsNaN(x) && !float.IsInfinity(x) && !float.IsNaN(y) && !float.IsInfinity(y))
+                    return new Vector2(x, y);
             }
             catch { }
             return fallback;

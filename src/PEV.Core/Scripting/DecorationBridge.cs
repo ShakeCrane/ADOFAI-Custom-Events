@@ -98,7 +98,6 @@ namespace PEV.Scripting
                 // visible through a zero scale would be a decoration that ignores its own
                 // transform — the one thing the whole decoration mapping exists to prevent.
                 Vector2 scale = dec.scaleVec;
-                bool collapsed = Mathf.Abs(scale.x) < 1e-4f || Mathf.Abs(scale.y) < 1e-4f;
 
                 var pivot = dec.pivotTrans;
                 var visual = dec.childTransform;
@@ -110,6 +109,7 @@ namespace PEV.Scripting
                     if (Mathf.Abs(nativeScale.x) > 1e-4f) scale.x = worldScale.x / nativeScale.x;
                     if (Mathf.Abs(nativeScale.y) > 1e-4f) scale.y = worldScale.y / nativeScale.y;
                 }
+                bool collapsed = Mathf.Abs(scale.x) < 1e-4f || Mathf.Abs(scale.y) < 1e-4f;
 
                 live.Frame = new Placement.Frame
                 {

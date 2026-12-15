@@ -29,6 +29,11 @@ namespace PEV.Scripting
                 !manifest.ImageAssets.TryGetValue(role, out var spec) || spec == null || !EventLoader.IsPackageRelativePath(spec.Path))
             { error = "Unknown package image"; return false; }
             string key = PackageIdentity.Of(manifest) + ":" + role;
+            if (Entries.TryGetValue(key, out var stale) && stale.Texture == null && stale.Pending == null && stale.Error == null)
+            {
+                stale.Cancellation.Dispose();
+                Entries.Remove(key);
+            }
             if (!Entries.TryGetValue(key, out var entry))
             {
                 entry = new Entry(); Entries.Add(key, entry);

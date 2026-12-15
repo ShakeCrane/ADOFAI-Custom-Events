@@ -85,10 +85,6 @@ namespace PEV.Scripting
                 else if (value.Type == JTokenType.Float) _inputs[property.Name] = Number(value);
                 else throw new ArgumentException("Invalid compute input");
             }
-            // Uniform declarations determine whether a JSON integer must be passed as a float.
-            foreach (var uniform in _definition.Uniforms) ConvertUniform(uniform);
-            foreach (var entry in _definition.Entries.Values)
-                foreach (var pass in entry) foreach (var uniform in pass.Uniforms) ConvertUniform(uniform);
             _dimensions[0] = Width; _dimensions[1] = Height;
             _inputs["dimensions"] = _dimensions;
             _inputs["time"] = time;
@@ -102,11 +98,6 @@ namespace PEV.Scripting
             }
             _graph.Run("render", _inputs, _images);
         }
-        private void ConvertUniform(GpuGraphDefinition.Uniform uniform)
-        {
-            if (uniform.Input != null && uniform.Type == "float" && _inputs.TryGetValue(uniform.Input, out var value) && value is int integer)
-                _inputs[uniform.Input] = (float)integer;
-        }
         private static float Number(JToken value)
         {
             if (value == null || (value.Type != JTokenType.Integer && value.Type != JTokenType.Float)) throw new ArgumentException("Invalid compute number");
@@ -118,8 +109,16 @@ namespace PEV.Scripting
         {
             if (input == null || output == null || input.width != Width || input.height != Height || output.width != Width || output.height != Height)
                 throw new ArgumentException("External textures must match the compute graph size");
-            _images[inputName] = input; _images[outputName] = output;
-            _graph.Run(entry, _inputs, _images);
+            bool hadIn = _images.TryGetValue(inputName, out var prevIn);
+            bool hadOut = _images.TryGetValue(outputName, out var prevOut);
+            _images[inputName] = input;
+            _images[outputName] = output;
+            try { _graph.Run(entry, _inputs, _images); }
+            finally
+            {
+                if (hadIn) _images[inputName] = prevIn; else _images.Remove(inputName);
+                if (hadOut) _images[outputName] = prevOut; else _images.Remove(outputName);
+            }
         }
         public void Dispose() => _graph.Dispose();
     }

@@ -71,8 +71,16 @@ namespace PEV.Scripting
                 else if (buffer is byte[] bytes) _bytes.Push(bytes);
                 else if (buffer is FloatBuffer floating && floating.Resource == null)
                 {
-                    if (!_floats.TryGetValue(floating.Values.Length, out var pool)) _floats.Add(floating.Values.Length, pool = new Stack<float[]>());
-                    pool.Push(floating.Values);
+                    if (_floats.TryGetValue(floating.Values.Length, out var pool))
+                    {
+                        if (pool.Count < 8) pool.Push(floating.Values);
+                    }
+                    else if (_floats.Count < 16)
+                    {
+                        pool = new Stack<float[]>();
+                        pool.Push(floating.Values);
+                        _floats.Add(floating.Values.Length, pool);
+                    }
                 }
             }
             _buffers.Clear();
@@ -171,8 +179,8 @@ namespace PEV.Scripting
                 for (int y = start; y < end; y++)
                 {
                     if ((y & 255) == 0) Checkpoint();
-                    float dy = (((y + .5f) * 2f / _height - 1f) / _aspect - cy) / scale, lo = -1f, hi = 1f;
-                    Clip(c, s * dy, hx, cx, ref lo, ref hi); Clip(-s, c * dy, hy, cx, ref lo, ref hi);
+                    float dy = ((y + .5f) * 2f / _height - 1f) / _aspect - cy, lo = -1f, hi = 1f;
+                    Clip(c, s * dy, hx * scale, cx, ref lo, ref hi); Clip(-s, c * dy, hy * scale, cx, ref lo, ref hi);
                     if (lo > hi) continue;
                     int first = Bound((int)Math.Ceiling((lo + 1f) * _width * .5f - .5f), _width);
                     int last = Bound((int)Math.Floor((hi + 1f) * _width * .5f - .5f) + 1, _width);

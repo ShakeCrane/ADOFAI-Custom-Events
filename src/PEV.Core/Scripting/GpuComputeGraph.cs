@@ -16,6 +16,7 @@ namespace PEV.Scripting
         private readonly Dictionary<string, RenderTexture> _textures = new Dictionary<string, RenderTexture>();
         private readonly Dictionary<string, BufferSlot> _buffers = new Dictionary<string, BufferSlot>();
         private readonly Dictionary<string, Kernel> _kernels = new Dictionary<string, Kernel>();
+        private bool _disposed;
         internal int Width { get; private set; }
         internal int Height { get; private set; }
 
@@ -37,8 +38,15 @@ namespace PEV.Scripting
 
         internal void Resize(int viewportWidth, int viewportHeight)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(GpuComputeGraph));
             _definition.Size(viewportWidth, viewportHeight, out int width, out int height);
-            if (Width == width && Height == height && _textures.Count > 0) return;
+            if (Width == width && Height == height && _textures.Count > 0)
+            {
+                bool allCreated = true;
+                foreach (var tex in _textures.Values)
+                    if (tex == null || !tex.IsCreated()) { allCreated = false; break; }
+                if (allCreated) return;
+            }
             ReleaseTextures();
             try
             {
@@ -65,6 +73,7 @@ namespace PEV.Scripting
 
         internal void Upload(string name, Array data, int count)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(GpuComputeGraph));
             if (!_definition.Resources.TryGetValue(name, out var resource) || !resource.Buffer)
                 throw new ArgumentException("Unknown compute buffer");
             if (data == null || count < 0 || count > data.Length || count > 65536 ||
@@ -89,6 +98,7 @@ namespace PEV.Scripting
 
         internal void Run(string entry, IReadOnlyDictionary<string, object> inputs, IReadOnlyDictionary<string, Texture> externals)
         {
+            if (_disposed) throw new ObjectDisposedException(nameof(GpuComputeGraph));
             if (Width == 0 || !_definition.Entries.TryGetValue(entry, out var passes))
                 throw new InvalidOperationException("Compute graph is not ready");
             SetUniforms(_definition.Uniforms, inputs);
@@ -107,7 +117,7 @@ namespace PEV.Scripting
                     Texture texture;
                     if (binding.Value[0] == '$')
                     {
-                        if (!externals.TryGetValue(binding.Value.Substring(1), out texture) || texture == null)
+                        if (externals == null || !externals.TryGetValue(binding.Value.Substring(1), out texture) || texture == null)
                             throw new ArgumentException("Missing external compute texture");
                     }
                     else texture = _textures[binding.Value];
@@ -138,7 +148,10 @@ namespace PEV.Scripting
                         else throw new ArgumentException("Invalid integer compute input");
                         break;
                     case "float":
-                        float number = uniform.Input == null ? uniform.FloatValue : value is float f ? f : float.NaN;
+                        float number = uniform.Input == null ? uniform.FloatValue
+                            : value is float f ? f
+                            : value is int i ? (float)i
+                            : float.NaN;
                         if (float.IsNaN(number) || float.IsInfinity(number)) throw new ArgumentException("Invalid float compute input");
                         _shader.SetFloat(uniform.Name, number);
                         break;
@@ -152,11 +165,13 @@ namespace PEV.Scripting
 
         private void ReleaseTextures()
         {
-            foreach (var texture in _textures.Values) { texture.Release(); UnityEngine.Object.Destroy(texture); }
+            foreach (var texture in _textures.Values) { if (texture != null) { texture.Release(); UnityEngine.Object.Destroy(texture); } }
             _textures.Clear(); Width = Height = 0;
         }
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             ReleaseTextures();
             foreach (var slot in _buffers.Values) slot.Buffer?.Release();
             _buffers.Clear();
