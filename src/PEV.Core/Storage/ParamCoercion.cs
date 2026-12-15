@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using ADOFAI;
 using Newtonsoft.Json.Linq;
@@ -26,9 +27,9 @@ namespace PEV.Storage
                 {
                     case PropertyType.Float:
                     case PropertyType.Rating:
-                        return Convert.ToSingle(value);
+                        return Convert.ToSingle(value, CultureInfo.InvariantCulture);
                     case PropertyType.Int:
-                        return Convert.ToInt32(value);
+                        return Convert.ToInt32(value, CultureInfo.InvariantCulture);
                     case PropertyType.Bool:
                         return ToBool(value);
                     case PropertyType.String:
@@ -69,12 +70,25 @@ namespace PEV.Storage
         {
             if (enumType == null) return value;
             if (value.GetType() == enumType) return value;
-            if (value is int i) return Enum.ToObject(enumType, i);
+            if (value is int i)
+            {
+                object boxed = Convert.ChangeType(i, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture);
+                return Enum.IsDefined(enumType, boxed) ? Enum.ToObject(enumType, i) : Enum.ToObject(enumType, 0);
+            }
             string s = value.ToString();
-            if (!string.IsNullOrEmpty(s) && Enum.IsDefined(enumType, s))
-                return Enum.Parse(enumType, s, true);
-            if (value is IConvertible && Enum.IsDefined(enumType, Convert.ToInt32(value)))
-                return Enum.ToObject(enumType, Convert.ToInt32(value));
+            if (!string.IsNullOrEmpty(s))
+            {
+                foreach (string name in Enum.GetNames(enumType))
+                    if (string.Equals(name, s, StringComparison.OrdinalIgnoreCase))
+                        return Enum.Parse(enumType, name, false);
+            }
+            if (value is IConvertible)
+            {
+                int numeric = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                object boxed = Convert.ChangeType(numeric, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture);
+                if (Enum.IsDefined(enumType, boxed))
+                    return Enum.ToObject(enumType, numeric);
+            }
             return Enum.ToObject(enumType, 0);
         }
 
@@ -88,7 +102,7 @@ namespace PEV.Storage
             if (value is IEnumerable<object> seq)
             {
                 var parts = seq.ToList();
-                if (parts.Count >= 1) floor = Convert.ToInt32(parts[0]);
+                if (parts.Count >= 1) floor = Convert.ToInt32(parts[0], CultureInfo.InvariantCulture);
                 if (parts.Count >= 2) rel = parts[1]?.ToString();
             }
             else if (value is JArray arr)
@@ -105,11 +119,12 @@ namespace PEV.Storage
         {
             if (value is UnityEngine.Vector2 v) return v;
             float x = 0, y = 0;
+            if (value is Tuple<float, float> pair) return new UnityEngine.Vector2(pair.Item1, pair.Item2);
             if (value is IEnumerable<object> seq)
             {
                 var parts = seq.ToList();
-                if (parts.Count >= 1) x = Convert.ToSingle(parts[0]);
-                if (parts.Count >= 2) y = Convert.ToSingle(parts[1]);
+                if (parts.Count >= 1) x = Convert.ToSingle(parts[0], CultureInfo.InvariantCulture);
+                if (parts.Count >= 2) y = Convert.ToSingle(parts[1], CultureInfo.InvariantCulture);
             }
             else if (value is JArray arr)
             {
@@ -122,12 +137,13 @@ namespace PEV.Storage
         private static object ToFloatPair(object value)
         {
             if (value is Tuple<float, float> tup) return tup;
+            if (value is UnityEngine.Vector2 vec) return new Tuple<float, float>(vec.x, vec.y);
             float x = 0, y = 0;
             if (value is IEnumerable<object> seq)
             {
                 var parts = seq.ToList();
-                if (parts.Count >= 1) x = Convert.ToSingle(parts[0]);
-                if (parts.Count >= 2) y = Convert.ToSingle(parts[1]);
+                if (parts.Count >= 1) x = Convert.ToSingle(parts[0], CultureInfo.InvariantCulture);
+                if (parts.Count >= 2) y = Convert.ToSingle(parts[1], CultureInfo.InvariantCulture);
             }
             else if (value is JArray arr)
             {

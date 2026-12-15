@@ -158,13 +158,17 @@ namespace PEV.Scripting
         internal static Dictionary<string, object> ReadLiveParams(LevelEvent ev, EventInstanceData data)
         {
             var result = new Dictionary<string, object>(StringComparer.Ordinal);
+            EventManifest manifest = null;
+            if (ev != null && ev.IsDecoration && data != null)
+                PEV.Registry.EventRegistry.TryGetById(data.Id, out manifest);
 
             foreach (var kv in data.Effective)
             {
                 object value = kv.Value;
                 try
                 {
-                    object live = data.IsDeclared(kv.Key) ? ev.Get<object>(kv.Key) : null;
+                    string panelKey = manifest != null ? PEV.Registry.DecorationParams.PanelKey(manifest, kv.Key) : kv.Key;
+                    object live = data.IsDeclared(kv.Key) ? ev.Get<object>(panelKey) : null;
                     if (live != null) value = live;
                 }
                 catch { /* keep the snapshot value */ }

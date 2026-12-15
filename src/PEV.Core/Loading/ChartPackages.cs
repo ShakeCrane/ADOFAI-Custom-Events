@@ -122,6 +122,16 @@ namespace PEV.Loading
                 if (candidates.Count == 1) selected.Add(candidates[0]);
                 else if (candidates.Count > 1) _current.Problems.Add("谱面目录中事件 ID 重复：" + group.Key);
             }
+            var markerOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var manifest in selected)
+            {
+                if (!manifest.DecorationBacked) continue;
+                string marker = DecorationCarrier.MarkerFor(manifest);
+                if (markerOwners.TryGetValue(marker, out var ownerId) && ownerId != manifest.Id)
+                    _current.Problems.Add("谱面目录中装饰标识冲突：" + marker + "（" + ownerId + " / " + manifest.Id + "）");
+                else
+                    markerOwners[marker] = manifest.Id;
+            }
             foreach (var dependency in state.Entries)
             {
                 var match = selected.FirstOrDefault(m => m.Id == dependency.Id);

@@ -32,6 +32,7 @@ namespace PEV.Registry
         public static readonly LevelEventType NativeType = LevelEventType.AddDecoration;
 
         private static readonly HashSet<string> Injected = new HashSet<string>(StringComparer.Ordinal);
+        private static readonly Dictionary<string, string> PanelKeys = new Dictionary<string, string>(StringComparer.Ordinal);
 
         /// <summary>
         /// Names whose row also carries a condition of its own, on top of the marker.
@@ -49,11 +50,23 @@ namespace PEV.Registry
 
         public static bool IsConditional(string name) => name != null && Conditional.Contains(name);
 
+        /// <summary>
+        /// Key used on the native AddDecoration LevelEvent / inspector panel for a package parameter.
+        /// Uncollided parameters keep their exact declared name; when two decoration-backed packages
+        /// installed on the same chart declare the same custom parameter name, the later package is
+        /// mapped to a stable per-package panel key so both controls coexist cleanly without clobbering.
+        /// </summary>
+        internal static string PanelKey(EventManifest manifest, string paramName)
+        {
+            if (manifest == null || string.IsNullOrEmpty(paramName)) return paramName;
+            return PanelKeys.TryGetValue(manifest.Id + "\0" + paramName, out var mapped) ? mapped : paramName;
+        }
+
         internal static void ClearChart()
         {
             if (TryGetNativeInfo(out var info))
                 foreach (var name in Injected) info.propertiesInfo.Remove(name);
-            Injected.Clear(); Conditional.Clear();
+            Injected.Clear(); Conditional.Clear(); PanelKeys.Clear();
         }
 
         /// <summary>
@@ -132,13 +145,27 @@ namespace PEV.Registry
                     try { EnumLabels.Register(spec, log); }
                     catch (Exception e) { log?.Invoke($"enum labels for '{spec.Name}' failed: {e.Message}"); }
 
-                    // Native wins. Our manifest still declares the parameter so scripts and
-                    // Materialize see it, but the UI row is the game's own.
-                    if (info.propertiesInfo.ContainsKey(spec.Name)) continue;
+                    // Native wins. When two custom decoration packages declare the same
+                    // parameter name, namespace the second package's panel key instead of
+                    // dropping its UI control or coercing against the first package's PropertyInfo.
+                    string lookupKey = m.Id + "\0" + spec.Name;
+                    string panelKey = spec.Name;
+                    if (PanelKeys.TryGetValue(lookupKey, out var existingPanelKey))
+                    {
+                        panelKey = existingPanelKey;
+                        if (info.propertiesInfo.ContainsKey(panelKey)) continue;
+                    }
+                    else if (info.propertiesInfo.ContainsKey(panelKey))
+                    {
+                        if (!Injected.Contains(panelKey)) continue;
+                        panelKey = $"__pev_{PEV.Util.StableId.FromEventId(m.Id)}_{spec.Name}";
+                        if (info.propertiesInfo.ContainsKey(panelKey)) continue;
+                    }
 
                     try
                     {
                         var dict = spec.ToPropertyDict();
+                        dict["name"] = panelKey;
                         // Only for rows that carry this package's marker. Without this every
                         // native decoration in the editor would grow an empty set of rows, and
                         // with a single shared marker every installed package's rows would
@@ -154,8 +181,9 @@ namespace PEV.Registry
                         };
                         if (spec.ShowIf != null && spec.ShowIf.Count > 0)
                         {
-                            conditions.AddRange(spec.ShowIf);
-                            Conditional.Add(spec.Name);
+                            for (int i = 0; i < spec.ShowIf.Count; i++)
+                                conditions.Add(i % 2 == 0 ? PanelKey(m, spec.ShowIf[i]) : spec.ShowIf[i]);
+                            Conditional.Add(panelKey);
                         }
                         // List<object>, because RDEditorUtils.DecodeStringArray is an
                         // `is List<object>` cast: a string[] comes back as null and the
@@ -174,8 +202,9 @@ namespace PEV.Registry
                         dict["canBeDisabled"] = false;
                         if (!string.IsNullOrEmpty(homeGroup)) dict["group"] = homeGroup;
 
-                        info.propertiesInfo[spec.Name] = new PropertyInfo(dict, info);
-                        Injected.Add(spec.Name);
+                        info.propertiesInfo[panelKey] = new PropertyInfo(dict, info);
+                        Injected.Add(panelKey);
+                        PanelKeys[lookupKey] = panelKey;
                         added++;
                     }
                     catch (Exception e)

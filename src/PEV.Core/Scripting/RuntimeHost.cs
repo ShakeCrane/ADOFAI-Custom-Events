@@ -162,6 +162,7 @@ namespace PEV.Scripting
         {
             Teardown();
             if (level == null) return;
+            LevelStorage.EnsureUniqueIdentities(level);
             _gameLevel = level;
 
             ArmRows(level.decorations);

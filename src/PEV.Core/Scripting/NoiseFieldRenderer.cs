@@ -484,7 +484,12 @@ namespace PEV.Scripting
             {
                 if (kv.Key.StartsWith("__", StringComparison.Ordinal)) continue;
                 object value = kv.Value;
-                try { if (data.IsDeclared(kv.Key)) value = ev.Get<object>(kv.Key) ?? value; } catch { }
+                try
+                {
+                    string panelKey = ev.IsDecoration ? PEV.Registry.DecorationParams.PanelKey(manifest, kv.Key) : kv.Key;
+                    if (data.IsDeclared(kv.Key)) value = ev.Get<object>(panelKey) ?? value;
+                }
+                catch { }
                 args[kv.Key] = value;
             }
             ApplyFieldBindings(manifest, args);
