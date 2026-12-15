@@ -29,4 +29,9 @@
 3. 在独立面板编辑曲线、色轮、LUT 和 HSL 分区。A/B 控制当前事件的开关，Scopes 提供直方图、RGB Parade、波形和矢量示波器。
 4. 使用内置 LUT，或选“无”后在自定义文件框填写 `.cube` 相对路径。包外 LUT 与谱面一同分享，导出后确认它在归档中。预览显示稳定后的效果，实际淡入时序用试玩确认。
 
-事件开发规则见 [`.event` 开发指南](EVENT-SDK.md)。
+## 黑洞事件
+
+1. 将 `BlackHole.event` 放在 `.adofai` 同级目录，重开谱面并在装饰面板放置“黑洞”。新放置的黑洞默认标签留空，可用原生装饰工具拖拽、缩放、旋转和调整深度。
+2. 黑洞按原生深度在所在层合成，仅扭曲绘制在其下方的画面内容。填写标签后可由 `MoveDecorations` 驱动。
+
+事件开发原则与规范见 [核心设计原则与开发规范](EVENT-DEVELOPMENT-GUIDE.md)，技术 API 见 [`.event` 开发指南](EVENT-SDK.md)，核心冻结基线与审计报告见 [CORE-BASELINE.md](CORE-BASELINE.md)。
