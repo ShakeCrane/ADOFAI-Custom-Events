@@ -56,7 +56,11 @@ namespace PEV.Scripting
         public static void Invalidate() => _cached = null;
 
         /// <summary>Half-height and half-width of the view, in world units.</summary>
-        public static bool TryGetHalfExtents(out float halfHeight, out float halfWidth)
+        public static bool TryGetHalfExtents(out float halfHeight, out float halfWidth) =>
+            TryGetHalfExtents(1f, out halfHeight, out halfWidth);
+
+        /// <summary>Half-height and half-width of the view at the given depth in front of the camera.</summary>
+        public static bool TryGetHalfExtents(float depth, out float halfHeight, out float halfWidth)
         {
             halfHeight = halfWidth = 0f;
             var cam = Current;
@@ -68,7 +72,8 @@ namespace PEV.Scripting
             }
             else
             {
-                halfHeight = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                float safeDepth = Mathf.Max(depth, cam.nearClipPlane + 0.05f);
+                halfHeight = Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * safeDepth;
             }
             halfWidth = halfHeight * cam.aspect;
             return true;
@@ -83,13 +88,14 @@ namespace PEV.Scripting
             var cam = Current;
             if (cam == null) return new Vector3(x, y, 0f);
 
-            if (!TryGetHalfExtents(out float halfHeight, out float halfWidth))
-                return cam.transform.position + cam.transform.forward * depth;
+            float safeDepth = Mathf.Max(depth, cam.nearClipPlane + 0.05f);
+            if (!TryGetHalfExtents(safeDepth, out float halfHeight, out float halfWidth))
+                return cam.transform.position + cam.transform.forward * safeDepth;
 
             return cam.transform.position
                    + cam.transform.right * (x * halfWidth)
                    + cam.transform.up * (y * halfHeight)
-                   + cam.transform.forward * depth;
+                   + cam.transform.forward * safeDepth;
         }
     }
 }

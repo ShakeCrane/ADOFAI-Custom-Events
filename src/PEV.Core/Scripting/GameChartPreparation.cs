@@ -20,16 +20,23 @@ namespace PEV.Scripting
             {
                 case LevelEventType.SetSpeed:
                     string field = (SpeedType)row["speedType"] == SpeedType.Bpm ? "beatsPerMinute" : "bpmMultiplier";
-                    if (!(row.GetFloat(field) > 0)) throw new ArgumentException(field + " must be positive");
+                    float speed = row.GetFloat(field);
+                    if (float.IsNaN(speed) || float.IsInfinity(speed) || speed < 1e-3f || speed > 1e6f)
+                        throw new ArgumentException(field + " must be between 0.001 and 1000000");
                     break;
                 case LevelEventType.RepeatEvents:
                     bool beats = (RepeatType)row["repeatType"] == RepeatType.Beat;
                     int count = row.GetInt(beats ? "repetitions" : "floorCount");
                     if (count < 0 || count > MaxRepeats)
                         throw new ArgumentException("invalid repeat count");
-                    if (beats ? !(row.GetFloat("interval") > 0) :
-                        row.GetInt("gapLength") < 1 || (long)count * row.GetInt("gapLength") + row.floor > int.MaxValue)
-                        throw new ArgumentException("invalid repeat interval or gap");
+                    if (beats)
+                    {
+                        float interval = row.GetFloat("interval");
+                        if (float.IsNaN(interval) || float.IsInfinity(interval) || interval < 1e-3f || interval > 1e6f)
+                            throw new ArgumentException("invalid repeat interval");
+                    }
+                    else if (row.GetInt("gapLength") < 1 || (long)count * row.GetInt("gapLength") + row.floor > int.MaxValue)
+                        throw new ArgumentException("invalid repeat gap");
                     break;
                 case LevelEventType.Multitap:
                     if (row.GetInt("taps") < 1 || row.GetInt("taps") > 1000)
@@ -107,7 +114,7 @@ namespace PEV.Scripting
                                 string result = host.PrepareChart(context, EventInstance.ReadLiveParams(row, data), levelData, floors);
                                 if (result == null || result == "null") continue;
                                 if (additions == null) additions = new List<LevelEvent>();
-                                AppendPreparedRows(JArray.Parse(result), row.floor, floors.Count, conditions, additions);
+                                AppendPreparedRows(JsonBoundary.ParseArray(result), row.floor, floors.Count, conditions, additions);
                             }
                         }
                         catch (Exception e) { PEV.Core.Plugin.Log(scope + ": " + e.Message); }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using UnityEngine;
 
 namespace PEV.Scripting
@@ -17,6 +18,8 @@ namespace PEV.Scripting
     /// </summary>
     public static class ContinuousEffects
     {
+        private const int MaxLivePerScope = 256;
+
         private sealed class Entry
         {
             public GameObject GameObject;
@@ -60,6 +63,20 @@ namespace PEV.Scripting
             {
                 if (Live.TryGetValue(key, out var existing) && existing.GameObject != null)
                     return true;
+
+                string scope = args != null && args.TryGetValue("__instance", out var rawScope) ? rawScope?.ToString() : null;
+                if (!string.IsNullOrEmpty(scope))
+                {
+                    string prefix = GameBridge.ScopedKey(scope, "");
+                    int count = 0;
+                    foreach (var kv in Live)
+                        if (kv.Key.StartsWith(prefix, StringComparison.Ordinal) && kv.Value.GameObject != null) count++;
+                    if (count >= MaxLivePerScope)
+                    {
+                        error = "continuous effect limit reached for this event instance";
+                        return false;
+                    }
+                }
 
                 // Must go through the canvas: it assigns the effect layer and parents the
                 // object under the root that owns the dedicated camera. Creating a bare
@@ -147,7 +164,9 @@ namespace PEV.Scripting
         private static void Apply(Entry entry, Dictionary<string, object> args)
         {
             if (args == null) return;
-            foreach (var kv in args) entry.State[kv.Key] = kv.Value;
+            foreach (var kv in args)
+                if (!string.IsNullOrEmpty(kv.Key) && !kv.Key.StartsWith("__", StringComparison.Ordinal))
+                    entry.State[kv.Key] = kv.Value;
             args = entry.State;
 
             // Values are normalized screen-ish coordinates around the camera centre:
@@ -158,24 +177,30 @@ namespace PEV.Scripting
             float scale = ParseFloat(args, "scale", 1f);
             float alpha = ParseFloat(args, "alpha", 1f);
             float angle = ParseFloat(args, "angle", 0f);
+            if (args.ContainsKey("sortingOrder"))
+                entry.Renderer.sortingOrder = ParseInt(args, "sortingOrder", entry.Renderer.sortingOrder);
 
             var cam = GameCamera.Current;
             Vector3 pos;
+            Quaternion rot;
             if (cam != null)
             {
+                float depth = Mathf.Max(0.5f, cam.nearClipPlane + 0.05f);
                 float halfH = cam.orthographic
                     ? cam.orthographicSize
-                    : Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad);
+                    : Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) * depth;
                 float halfW = halfH * cam.aspect;
 
                 pos = cam.transform.position
                       + cam.transform.right * (x * halfW)
                       + cam.transform.up * (y * halfH)
-                      + cam.transform.forward * 0.5f;
+                      + cam.transform.forward * depth;
+                rot = cam.transform.rotation * Quaternion.Euler(0f, 0f, angle);
             }
             else
             {
                 pos = new Vector3(x, y, 0f);
+                rot = Quaternion.Euler(0f, 0f, angle);
             }
 
             // One-shot diagnostics: proves which camera was chosen and where the sprite
@@ -205,7 +230,7 @@ namespace PEV.Scripting
 
             entry.GameObject.transform.position = pos;
             entry.GameObject.transform.localScale = new Vector3(scale, scale, 1f);
-            entry.GameObject.transform.rotation = Quaternion.Euler(0f, 0f, angle);
+            entry.GameObject.transform.rotation = rot;
             entry.Renderer.color = ParseColor(args, "color", Color.white).WithAlpha(alpha);
 
             entry.LastScale = scale;
@@ -217,7 +242,12 @@ namespace PEV.Scripting
         {
             if (args != null && args.TryGetValue(key, out var v) && v != null)
             {
-                try { return Convert.ToSingle(v); } catch { }
+                try
+                {
+                    float parsed = Convert.ToSingle(v, CultureInfo.InvariantCulture);
+                    if (!float.IsNaN(parsed) && !float.IsInfinity(parsed)) return parsed;
+                }
+                catch { }
             }
             return fallback;
         }
@@ -226,7 +256,7 @@ namespace PEV.Scripting
         {
             if (args != null && args.TryGetValue(key, out var v) && v != null)
             {
-                try { return Convert.ToInt32(v); } catch { }
+                try { return Convert.ToInt32(v, CultureInfo.InvariantCulture); } catch { }
             }
             return fallback;
         }

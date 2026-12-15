@@ -18,6 +18,8 @@ namespace PEV.Scripting
 
         private static Transform _root;
 
+        public static Transform RootOrNull => _root;
+
         public static Transform Root
         {
             get
@@ -57,6 +59,13 @@ namespace PEV.Scripting
             if (_root == null) return;
             for (int i = _root.childCount - 1; i >= 0; i--)
                 Object.Destroy(_root.GetChild(i).gameObject);
+        }
+
+        public static void DestroyRoot()
+        {
+            if (_root == null) return;
+            Object.Destroy(_root.gameObject);
+            _root = null;
         }
 
         /// <summary>Diagnostic: which cameras render, and are they enabled.</summary>

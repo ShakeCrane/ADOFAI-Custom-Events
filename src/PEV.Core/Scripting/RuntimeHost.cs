@@ -37,6 +37,12 @@ namespace PEV.Scripting
         private LevelData _gameLevel;
         private readonly List<EventInstance> _gameInstances = new List<EventInstance>();
         private bool _wasPlaying;
+        private bool _pendingRewind;
+
+        internal static void NotifyRewind()
+        {
+            if (_instance != null) _instance._pendingRewind = true;
+        }
 
         private bool PlayingLevel
         {
@@ -67,7 +73,7 @@ namespace PEV.Scripting
             foreach (var inst in _instance._gameInstances)
             {
                 if (inst.Host?.HasInputFilter != true || time < inst.EntryTime) continue;
-                var payload = JsonConvert.SerializeObject(new { player, state = state.ToString(), auto, nativeAllowed, allowed });
+                var payload = JsonBoundary.Serialize(new { player, state = state.ToString(), auto, nativeAllowed, allowed });
                 try { allowed = inst.FilterGameInput(payload, time) ?? allowed; }
                 catch (Exception e) { Plugin.Log(inst.Key + ": onInput failed: " + e.Message); }
             }
@@ -83,7 +89,7 @@ namespace PEV.Scripting
                 if ((score ? inst.Host?.HasScore : inst.Host?.HasJudgment) != true || time < inst.EntryTime) continue;
                 try
                 {
-                    string response = inst.FilterGameMargin(score, JsonConvert.SerializeObject(data(margin)), time);
+                    string response = inst.FilterGameMargin(score, JsonBoundary.Serialize(data(margin)), time);
                     if (GameSignals.TryMargin(response, out var next)) margin = next;
                 }
                 catch (Exception e) { Plugin.Log(inst.Key + ": game callback failed: " + e.Message); }
@@ -115,8 +121,15 @@ namespace PEV.Scripting
             LegacyFieldTextureSet.Clear();
             ReferenceNoiseTextures.Clear();
 #endif
-            if (_instance == null) { ShaderBundleCache.Clear(); PackageImageCache.Clear(); return; }
+            if (_instance == null)
+            {
+                EffectCanvas.DestroyRoot();
+                ShaderBundleCache.Clear();
+                PackageImageCache.Clear();
+                return;
+            }
             _instance.Teardown();
+            EffectCanvas.DestroyRoot();
             ShaderBundleCache.Clear();
             PackageImageCache.Clear();
             UnityEngine.Object.Destroy(_instance.gameObject);
@@ -274,17 +287,18 @@ namespace PEV.Scripting
             // audio device clock and jitters by a few milliseconds frame to frame. Treating
             // that jitter as a rewind would reset every instance several times a second.
             bool advancing = songTime > _lastSongTime + AdvanceEpsilon;
-            bool rewound = songTime < _lastSongTime - RewindThreshold;
+            bool rewound = _pendingRewind || songTime < _lastSongTime - RewindThreshold;
+            _pendingRewind = false;
 
             if (rewound)
             {
-                GameSignals.Clear();
-                GameApi.ClearPending();
                 int reset = 0;
                 foreach (var inst in _instances)
                 {
                     if (inst.Phase != InstancePhase.Dormant) { inst.Reset(); reset++; }
                 }
+                GameSignals.Clear();
+                GameApi.ClearPending();
                 Plugin.Log($"rewind detected (songTime {_lastSongTime:F3} -> {songTime:F3}); reset {reset} instance(s)");
 
                 // Rebase on the new position. Without this the baseline stays at the old
@@ -346,8 +360,10 @@ namespace PEV.Scripting
             _gameInstances.Clear();
             _gameLevel = null;
             _wasPlaying = false;
+            _pendingRewind = false;
             GameSignals.Clear();
-            GameApi.ClearPending();
+            try { GameApi.DestroyAll(); } catch { }
+            GameCamera.Invalidate();
             _live = false;
             _lastSongTime = double.NegativeInfinity;
 

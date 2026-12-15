@@ -9,10 +9,24 @@ namespace PEV.Scripting
 {
     internal static partial class GameApi
     {
+        private const int MaxDecorationsPerScope = 256;
+        private static readonly System.Reflection.FieldInfo DecorationsWithSameTextureField =
+            AccessTools.Field(typeof(scrDecorationManager), "decorationsWithSameTexture");
         private static readonly LevelEventType[] DecorationEvents =
             { LevelEventType.AddDecoration, LevelEventType.AddText, LevelEventType.AddParticle, LevelEventType.AddObject };
         private static readonly Dictionary<(string Scope, string Key), scrDecoration> Spawned =
             new Dictionary<(string, string), scrDecoration>();
+
+        private static bool TryGetSpawnedDecoration(string scope, string key, out int id)
+        {
+            if (Spawned.TryGetValue((scope, key), out var existing) && existing != null)
+            {
+                id = existing.GetInstanceID();
+                return true;
+            }
+            id = 0;
+            return false;
+        }
 
         private static LevelEventType DecorationType(string name)
         {
@@ -25,6 +39,9 @@ namespace PEV.Scripting
             if (key.Length > 128) throw new ArgumentException("decoration key is too long");
             var id = (scope, key);
             if (Spawned.TryGetValue(id, out var existing) && existing != null) return existing.GetInstanceID();
+            int scopeCount = Spawned.Count(entry => entry.Key.Scope == scope && entry.Value != null);
+            if (scopeCount >= MaxDecorationsPerScope)
+                throw new InvalidOperationException("decoration limit reached for this event instance");
             var manager = scrDecorationManager.instance;
             if (manager == null || manager.allDecorations == null)
                 throw new InvalidOperationException("decoration manager is unavailable");
@@ -34,9 +51,10 @@ namespace PEV.Scripting
                 throw new ArgumentException("decoration image must be an existing chart-relative file");
 
             // Setup registers sprites and tags. If a bad row throws after Instantiate, remove
-            // that new object and any entries it managed to register.
-            var before = new HashSet<Transform>();
-            foreach (Transform child in manager.transform) before.Add(child);
+            // that new object and any entries it managed to register, even if parented to a floor/camera/planet.
+            var beforeChildren = new HashSet<Transform>();
+            foreach (Transform child in manager.transform) beforeChildren.Add(child);
+            var beforeDecorations = new HashSet<scrDecoration>(manager.allDecorations.Where(item => item != null));
             try
             {
                 manager.CreateDecoration(row, out _);
@@ -47,9 +65,19 @@ namespace PEV.Scripting
             }
             catch
             {
+                foreach (var dec in manager.allDecorations.ToArray())
+                {
+                    if (dec == null || beforeDecorations.Contains(dec)) continue;
+                    Unregister(dec);
+                    if (dec.gameObject != null)
+                    {
+                        dec.gameObject.SetActive(false);
+                        UnityEngine.Object.Destroy(dec.gameObject);
+                    }
+                }
                 foreach (Transform child in manager.transform)
                 {
-                    if (before.Contains(child)) continue;
+                    if (beforeChildren.Contains(child)) continue;
                     var item = child.GetComponentInChildren<scrDecoration>(true);
                     if (item != null) Unregister(item);
                     child.gameObject.SetActive(false);
@@ -74,21 +102,29 @@ namespace PEV.Scripting
             foreach (var key in Spawned.Keys.Where(key => key.Scope == scope).ToArray()) RemoveDecoration(key);
         }
 
+        private static void DestroyAllDecorations()
+        {
+            foreach (var key in Spawned.Keys.ToArray()) RemoveDecoration(key);
+        }
+
         private static void Unregister(scrDecoration decoration)
         {
             var manager = decoration.manager;
             if (manager == null) return;
             manager.allDecorations?.Remove(decoration);
-            foreach (var list in manager.taggedDecorations.Values) list.RemoveAll(item => item == decoration);
-            foreach (var list in manager.hitboxEventTagDecorations.Values) list.RemoveAll(item => item == decoration);
-            foreach (var key in manager.hitboxCollidersToDecorations
-                .Where(entry => entry.Value == decoration).Select(entry => entry.Key).ToArray())
-                manager.hitboxCollidersToDecorations.Remove(key);
-            if (decoration.parentFloor != null) decoration.parentFloor.targetDecorations.Remove(decoration);
+            if (manager.taggedDecorations != null)
+                foreach (var list in manager.taggedDecorations.Values) list?.RemoveAll(item => item == decoration);
+            if (manager.hitboxEventTagDecorations != null)
+                foreach (var list in manager.hitboxEventTagDecorations.Values) list?.RemoveAll(item => item == decoration);
+            if (manager.hitboxCollidersToDecorations != null)
+                foreach (var key in manager.hitboxCollidersToDecorations
+                    .Where(entry => entry.Value == decoration).Select(entry => entry.Key).ToArray())
+                    manager.hitboxCollidersToDecorations.Remove(key);
+            if (decoration.parentFloor != null && decoration.parentFloor.targetDecorations != null)
+                decoration.parentFloor.targetDecorations.Remove(decoration);
             if (decoration is scrVisualDecoration visual &&
-                AccessTools.Field(typeof(scrDecorationManager), "decorationsWithSameTexture")?.GetValue(manager)
-                    is Dictionary<string, List<scrVisualDecoration>> images)
-                foreach (var list in images.Values) list.RemoveAll(item => item == visual);
+                DecorationsWithSameTextureField?.GetValue(manager) is Dictionary<string, List<scrVisualDecoration>> images)
+                foreach (var list in images.Values) list?.RemoveAll(item => item == visual);
         }
     }
 }

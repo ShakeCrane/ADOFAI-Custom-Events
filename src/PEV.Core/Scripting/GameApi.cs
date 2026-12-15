@@ -21,8 +21,7 @@ namespace PEV.Scripting
         {
             try
             {
-                var args = JsonConvert.DeserializeObject<JObject>(json, new JsonSerializerSettings
-                    { DateParseHandling = DateParseHandling.None }) ?? throw new ArgumentException("expected game arguments");
+                var args = JsonBoundary.ParseObject(json);
                 object result;
                 switch (method)
                 {
@@ -45,13 +44,13 @@ namespace PEV.Scripting
                         result = Change(method, args, scope, floor, eventTime, eventOrder);
                         break;
                 }
-                return JsonConvert.SerializeObject(new { ok = true, value = result, error = (string)null });
+                return JsonBoundary.Serialize(new { ok = true, value = result, error = (string)null });
             }
             catch (Exception e)
             {
                 if (!(e is ArgumentException) && !(e is InvalidOperationException))
                     Core.Plugin.Log("[game] " + method + ": " + e);
-                return JsonConvert.SerializeObject(new { ok = false, value = (object)null, error = e.Message });
+                return JsonBoundary.Serialize(new { ok = false, value = (object)null, error = e.Message });
             }
         }
 
@@ -69,10 +68,13 @@ namespace PEV.Scripting
                 case "level":
                     return level == null ? null : new
                     {
-                        floorCount = floors?.Count ?? 0, eventCount = level.levelEvents.Count,
-                        decorationCount = level.decorations.Count, level.bpm, level.pitch, level.offset,
+                        floorCount = floors?.Count ?? 0,
+                        eventCount = level.levelEvents?.Count ?? 0,
+                        decorationCount = level.decorations?.Count ?? 0,
+                        level.bpm, level.pitch, level.offset,
                         level.pathData,
-                        settings = level.settings.Where(row => row != null).Select(row => row.Encode(true)).ToArray()
+                        settings = (level.settings ?? Enumerable.Empty<LevelEvent>())
+                            .Where(row => row != null).Select(row => row.Encode(true)).ToArray()
                     };
                 case "angles":
                     return level?.angleData?.Skip(Index(q, "start", 0)).Take(Count(q)).ToArray() ?? Array.Empty<float>();
@@ -82,29 +84,30 @@ namespace PEV.Scripting
                     return (floors ?? Enumerable.Empty<scrFloor>()).Skip(Index(q, "start", 0))
                         .Take(Count(q)).Select(FloorSnapshot).ToArray();
                 case "events":
-                    int? atFloor = q["floor"] == null ? (int?)null : Index(q, "floor", eventFloor);
+                    int? atFloor = IsMissing(q["floor"]) ? (int?)null : Index(q, "floor", eventFloor);
                     return (level?.levelEvents ?? Enumerable.Empty<LevelEvent>())
                         .Where(row => row != null && (!atFloor.HasValue || row.floor == atFloor))
                         .Skip(Index(q, "start", 0)).Take(Count(q)).Select(row => row.Encode()).ToArray();
                 case "players":
                     return Players().Select(PlayerSnapshot).ToArray();
                 case "planets":
-                    return Players().Where(player => q["player"] == null || player.playerID == Index(q, "player", 0))
+                    int? targetPlayer = IsMissing(q["player"]) ? (int?)null : Index(q, "player", 0);
+                    return Players().Where(player => !targetPlayer.HasValue || player.playerID == targetPlayer.Value)
                         .SelectMany(player => player.planetarySystem?.planetList?
                             .Where(planet => planet != null && !planet.dummyPlanets && !planet.toDelete)
                             .Select(planet => PlanetSnapshot(player, planet)) ?? Enumerable.Empty<object>()).ToArray();
                 case "input":
-                    var pressed = new List<AnyKeyCode>();
-                    var held = new List<AnyKeyCode>();
-                    RDInput.GetMainPressKeys(pressed);
-                    RDInput.GetMainHeldKeys(held);
-                    if (q["key"] != null)
+                    if (!IsMissing(q["key"]))
                     {
                         string keyName = RequireString(q, "key");
                         if (!Enum.TryParse(keyName, out KeyCode key) || key == KeyCode.None || key.ToString() != keyName)
                             throw new ArgumentException("unknown Unity key name");
                         return new { pressed = key.WentDown(), released = key.WentUp(), held = key.IsDown() };
                     }
+                    var pressed = new List<AnyKeyCode>();
+                    var held = new List<AnyKeyCode>();
+                    RDInput.GetMainPressKeys(pressed);
+                    RDInput.GetMainHeldKeys(held);
                     return new { pressed = pressed.Select(key => key.ToString()).ToArray(),
                         held = held.Select(key => key.ToString()).ToArray() };
                 case "decorations":
@@ -131,13 +134,20 @@ namespace PEV.Scripting
                     };
                 case "score":
                     var score = ADOBase.playerManager?.mistakesManager;
+                    var trackers = scrMistakesManager.marginTrackers;
                     return score == null ? null : new
                     {
                         score.percentAcc, score.percentXAcc, score.maxPossibleXAcc, score.percentComplete,
-                        players = scrMistakesManager.marginTrackers.Select((tracker, player) => new { player,
-                            tracker.percentAcc, tracker.percentXAcc, tracker.percentComplete,
-                            deaths = tracker.GetDeaths(), hits = tracker.hitMargins.GroupBy(m => m.ToString())
-                                .ToDictionary(group => group.Key, group => group.Count()) }).ToArray()
+                        players = (trackers ?? Array.Empty<scrMarginTracker>()).Select((tracker, player) => tracker == null
+                            ? (object)null
+                            : new
+                            {
+                                player,
+                                tracker.percentAcc, tracker.percentXAcc, tracker.percentComplete,
+                                deaths = tracker.GetDeaths(),
+                                hits = (tracker.hitMargins ?? Enumerable.Empty<HitMargin>()).GroupBy(m => m.ToString())
+                                    .ToDictionary(group => group.Key, group => group.Count())
+                            }).Where(entry => entry != null).ToArray()
                     };
                 case "gameplay":
                     return ctrl == null ? null : new
@@ -199,8 +209,8 @@ namespace PEV.Scripting
         {
             var manager = scrDecorationManager.instance;
             if (manager == null || manager.allDecorations == null) return Enumerable.Empty<scrDecoration>();
-            if (q["tag"] == null) return manager.allDecorations.Where(item => item != null);
-            var tags = RequireString(q, "tag").Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (IsMissing(q["tag"])) return manager.allDecorations.Where(item => item != null);
+            var tags = RequireString(q, "tag").Split((char[])null, StringSplitOptions.RemoveEmptyEntries);
             return manager.GetTaggedDecorations(tags).Where(item => item != null);
         }
 
@@ -220,10 +230,12 @@ namespace PEV.Scripting
         private static scrFloor Floor(int index, List<scrFloor> floors) =>
             floors != null && index >= 0 && index < floors.Count ? floors[index] : null;
 
+        private static bool IsMissing(JToken token) => token == null || token.Type == JTokenType.Null;
+
         private static int Count(JObject obj) => Index(obj, "count", 128, 1024);
         private static int Index(JObject obj, string name, int fallback, int max = int.MaxValue)
         {
-            if (obj[name] == null) return fallback;
+            if (IsMissing(obj[name])) return fallback;
             if (obj[name].Type != JTokenType.Integer || obj.Value<long>(name) < 0 || obj.Value<long>(name) > max)
                 throw new ArgumentException(name + " must be an integer from 0 to " + max);
             return obj.Value<int>(name);

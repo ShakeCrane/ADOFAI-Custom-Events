@@ -241,6 +241,11 @@ namespace PEV.Scripting
             Context.Beat = Context.T * Context.Bpm / 60;
             Context.IsPaused = scrController.instance != null && scrController.instance.paused;
             Context.IsPlaying = !Context.IsPaused;
+            if (Manifest != null && Manifest.ApiVersion >= 2 && _settingsRevision != Plugin.EventSettings.Revision)
+            {
+                Context.Settings = Plugin.EventSettings.Snapshot(Manifest);
+                _settingsRevision = Plugin.EventSettings.Revision;
+            }
             return Context.ToStateJson();
         }
 
