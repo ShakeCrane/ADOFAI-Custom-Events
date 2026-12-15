@@ -107,6 +107,7 @@ namespace PEV.Diagnostics
             bool placed = editor.levelData.decorations.Any(x => LevelStorage.TryGetData(x, out var data) && data.Id == field.Id) &&
                 editor.levelData.levelEvents.Any(x => LevelStorage.TryGetData(x, out var data) && data.Id == state.Id);
             Row("CHART-place-events", placed);
+            yield return CheckDecorationDuplicationAndPanel(editor, fieldType, field.Id);
             string serialized = editor.levelData.Encode();
             var document = JObject.Parse(serialized);
             var dependencies = document[ChartDependencies.Key] as JArray;
@@ -218,6 +219,101 @@ namespace PEV.Diagnostics
             var parsed = (Dictionary<string, object>)GDMiniJSON.Json.Deserialize(new LevelData().Encode());
             unrelated.Decode(parsed, out var status);
             Row("CHART-detached-decode", status == LoadResult.Successful && LevelStorage.TryGetData(row, out _));
+
+            // Pre-existing duplicate UIDs (legacy broken chart) must auto-heal to unique identities.
+            var dupLevel = new LevelData();
+            for (int i = 0; i < 20; i++)
+            {
+                var d = new LevelEvent(1, LevelEventType.AddDecoration);
+                d["decorationImage"] = "pev/field";
+                d["maskingTarget"] = "pev1:{\"id\":\"" + fieldId + "\",\"uid\":\"dup-" + (i % 10) + "\",\"p\":{}}";
+                dupLevel.decorations.Add(d);
+            }
+            LevelStorage.Restore(dupLevel);
+            LevelStorage.EnsureUniqueIdentities(dupLevel);
+            var healedUids = new HashSet<string>(StringComparer.Ordinal);
+            var healedData = new HashSet<EventInstanceData>();
+            foreach (var d in dupLevel.decorations)
+                if (LevelStorage.TryGetData(d, out var hd) && !string.IsNullOrEmpty(hd.Uid))
+                { healedUids.Add(hd.Uid); healedData.Add(hd); }
+            Row("CHART-duplicate-uid-autoheal", healedUids.Count == 20 && healedData.Count == 20,
+                "uids=" + healedUids.Count + " data=" + healedData.Count);
+
+            // Cross-reload clipboard paste: unattached carrier row recovers from maskingTarget with a new UID.
+            var pasteLevel = new LevelData();
+            var origDec = new LevelEvent(1, LevelEventType.AddDecoration);
+            origDec["decorationImage"] = "pev/field";
+            origDec["maskingTarget"] = "pev1:{\"id\":\"" + fieldId + "\",\"uid\":\"clip-1\",\"p\":{\"invert\":true}}";
+            pasteLevel.decorations.Add(origDec);
+            LevelStorage.Restore(pasteLevel);
+            var pastedDec = origDec.Copy();
+            LevelStorage.Detach(pastedDec);
+            pasteLevel.decorations.Add(pastedDec);
+            LevelStorage.EnsureUniqueIdentities(pasteLevel);
+            bool clipRecovered = LevelStorage.TryGetData(origDec, out var origData) &&
+                LevelStorage.TryGetData(pastedDec, out var pastedData) &&
+                !ReferenceEquals(origData, pastedData) && origData.Uid != pastedData.Uid &&
+                Equals(pastedData.Effective["invert"], true);
+            Row("CHART-clipboard-rebind", clipRecovered);
+        }
+
+        private static IEnumerator CheckDecorationDuplicationAndPanel(scnEditor editor, LevelEventType fieldType, string fieldId)
+        {
+            var initial = editor.levelData.decorations.Where(x => LevelStorage.TryGetData(x, out var d) && d.Id == fieldId).ToList();
+            bool emptyTag = initial.Count == 1 && string.IsNullOrEmpty(initial[0].GetString("tag")) &&
+                DecorationCarrier.DefaultTag == "";
+
+            // Panel cleanliness: internal carrier fields must be hidden on custom decorations, visible on vanilla.
+            var addDecInfo = GCS.levelEventsInfo["AddDecoration"];
+            var vanillaDec = new LevelEvent(1, LevelEventType.AddDecoration);
+            bool imgInfoOk = addDecInfo.propertiesInfo.TryGetValue("decorationImage", out var imgProp);
+            bool maskInfoOk = addDecInfo.propertiesInfo.TryGetValue("maskingTarget", out var maskProp);
+            bool panelClean = emptyTag && imgInfoOk && maskInfoOk &&
+                !imgProp.CheckIfShown(initial[0], null) && !maskProp.CheckIfShown(initial[0], null) &&
+                imgProp.CheckIfShown(vanillaDec, null);
+            Row("CHART-decoration-panel-clean", panelClean,
+                "emptyTag=" + emptyTag + " customImg=" + (imgInfoOk && imgProp.CheckIfShown(initial[0], null)) +
+                " customMask=" + (maskInfoOk && maskProp.CheckIfShown(initial[0], null)) +
+                " vanillaImg=" + (imgInfoOk && imgProp.CheckIfShown(vanillaDec, null)));
+
+            // Reproduce the exact 10 -> 20 duplication workflow in the real editor.
+            for (int i = 0; i < 9; i++) editor.AddEventAtSelected(fieldType);
+            yield return null;
+            var ten = editor.levelData.decorations.Where(x => LevelStorage.TryGetData(x, out var d) && d.Id == fieldId).ToList();
+            editor.selectedDecorations.Clear();
+            editor.selectedDecorations.AddRange(ten);
+            editor.DuplicateDecorations();
+            yield return null;
+            yield return null;
+
+            var twenty = editor.levelData.decorations.Where(x => LevelStorage.TryGetData(x, out var d) && d.Id == fieldId).ToList();
+            var uids = new HashSet<string>(StringComparer.Ordinal);
+            var datas = new HashSet<EventInstanceData>();
+            foreach (var dec in twenty)
+                if (LevelStorage.TryGetData(dec, out var d) && !string.IsNullOrEmpty(d.Uid))
+                { uids.Add(d.Uid); datas.Add(d); }
+            int liveFields = PEV.Scripting.NoiseFieldRenderer.LiveCount;
+            var savedUids = new HashSet<string>(StringComparer.Ordinal);
+            var encoded = JObject.Parse(editor.levelData.Encode())["decorations"] as JArray;
+            if (encoded != null)
+                foreach (var obj in encoded.OfType<JObject>())
+                    if (DecorationCarrier.TryUnpack(obj.Value<string>("maskingTarget"), out var unpacked) &&
+                        unpacked.Id == fieldId && !string.IsNullOrEmpty(unpacked.Uid))
+                        savedUids.Add(unpacked.Uid);
+
+            Row("CHART-decoration-duplicate-10to20",
+                twenty.Count == 20 && uids.Count == 20 && datas.Count == 20 && liveFields >= 20 && savedUids.Count == 20,
+                "rows=" + twenty.Count + " uids=" + uids.Count + " data=" + datas.Count + " live=" + liveFields + " saved=" + savedUids.Count);
+
+            // Restore chart A to its single NoiseField row so downstream checks stay unchanged.
+            editor.selectedDecorations.Clear();
+            for (int i = 1; i < twenty.Count; i++)
+            {
+                editor.levelData.decorations.Remove(twenty[i]);
+                LevelStorage.Detach(twenty[i]);
+            }
+            editor.RemakePath();
+            yield return null;
         }
 
         private static bool IsDisabledComment(JToken action) =>

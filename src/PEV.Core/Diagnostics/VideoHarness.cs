@@ -151,6 +151,7 @@ namespace PEV.Diagnostics
 
                 // Write the encoded chart next to the fixture and reopen it through the same
                 // entry point the editor uses, so this is not a second, synthetic path.
+                string beforeUid = UidOf(_placed);
                 string reopened = _chartPath + ".reopen.adofai";
                 try { File.WriteAllText(reopened, saved); }
                 catch (Exception e) { Row("REOPEN", "EXCEPTION", "cannot write: " + One(e)); yield break; }
@@ -183,9 +184,10 @@ namespace PEV.Diagnostics
                 if (restored != null)
                 {
                     LevelStorage.TryGetData(restored, out var data);
-                    bool sameUid = UidOf(restored) == UidOf(_placed);
+                    string afterUid = UidOf(restored);
+                    bool sameUid = !string.IsNullOrEmpty(beforeUid) && afterUid == beforeUid;
                     Row("REOPEN-IDENTITY", sameUid ? "PASS" : "FAIL",
-                        "before=" + UidOf(_placed) + " after=" + UidOf(restored));
+                        "before=" + beforeUid + " after=" + afterUid);
 
                     // The surface must come back too: a row that exists but draws nothing is a
                     // regression the row check alone would miss.

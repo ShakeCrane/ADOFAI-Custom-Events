@@ -3354,6 +3354,76 @@ return [run({op:'pixelPack',channels:[channel(0),channel(1),channel(2),channel(3
                 ContinuousEffects.Destroy("review/partial", out _);
                 return scale == 2 && alpha == 0.5f && before == after;
             });
+            Check("CORE-vector2-canonical-set", () =>
+            {
+                var data = new EventInstanceData { Id = "review.vec2" };
+                data.Set("wheel", new Vector2(0.25f, -0.5f), null);
+                string json = Newtonsoft.Json.JsonConvert.SerializeObject(data.Raw);
+                return json.Contains("0.25") && json.Contains("-0.5");
+            });
+            Check("CORE-lut-64-and-bom", () =>
+            {
+                var sb = new System.Text.StringBuilder(3200000);
+                sb.Append('\uFEFF').Append("TITLE \"Test 64\"\nLUT_3D_SIZE 64\nDOMAIN_MIN 0 0 0\nDOMAIN_MAX 1 1 1\n");
+                for (int b = 0; b < 64; b++)
+                    for (int g = 0; g < 64; g++)
+                        for (int r = 0; r < 64; r++)
+                            sb.Append("0.5 0.5 0.5\n");
+                var entry = LutCache.Parse(System.Text.Encoding.UTF8.GetBytes(sb.ToString()), out string err);
+                bool ok = entry != null && err == null && entry.Size == 64 && entry.Volume != null;
+                if (entry?.Volume != null) UnityEngine.Object.Destroy(entry.Volume);
+                return ok;
+            });
+            Check("CORE-curve-unsorted", () =>
+            {
+                var dst = new byte[CurveBake.Resolution];
+                bool ok = CurveBake.TryEvaluate(new[] { 1f, 1f, 0.5f, 0.75f, 0f, 0f }, dst);
+                return ok && dst[0] == 0 && dst[255] == 255 && dst[128] > 180 && dst[128] < 205;
+            });
+            Check("CORE-raster-isotropic-scale", () =>
+            {
+                var vc = new VectorCompute(64, 64, 1f);
+                vc.Begin(System.Threading.CancellationToken.None);
+                int h1 = int.Parse(vc.Apply("{\"op\":\"raster\",\"blend\":\"set\",\"shapes\":[{\"x\":0,\"y\":0,\"hx\":0.1,\"hy\":0.1,\"scale\":1,\"angle\":0,\"value\":1,\"owner\":0}]}"));
+                int h2 = int.Parse(vc.Apply("{\"op\":\"raster\",\"blend\":\"set\",\"shapes\":[{\"x\":0,\"y\":0,\"hx\":0.1,\"hy\":0.1,\"scale\":2,\"angle\":0,\"value\":1,\"owner\":0}]}"));
+                int e1 = int.Parse(vc.Apply("{\"op\":\"evaluate\",\"program\":[[\"in\",0]],\"inputs\":[" + h1 + "]}"));
+                int e2 = int.Parse(vc.Apply("{\"op\":\"evaluate\",\"program\":[[\"in\",0]],\"inputs\":[" + h2 + "]}"));
+                int s1 = int.Parse(vc.Apply("{\"op\":\"differenceSeeds\",\"a\":" + h1 + ",\"b\":" + h2 + ",\"value\":" + e2 + "}"));
+                int m1 = int.Parse(vc.Apply("{\"op\":\"map\",\"seeds\":" + s1 + ",\"colors\":[[1,1,1]],\"fallback\":0}"));
+                var bytes = vc.Result(m1);
+                // Center row y=32: pixels where scale=2 differs from scale=1 must span horizontally past scale=1's X extent.
+                int diffOnCenterRow = 0;
+                for (int x = 0; x < 64; x++) if (bytes[(32 * 64 + x) * 4] > 0) diffOnCenterRow++;
+                return diffOnCenterRow >= 6;
+            });
+            Check("CORE-json-depth-limit", () =>
+            {
+                string deep = new string('{', 40).Replace("{", "{\"a\":") + "1" + new string('}', 40);
+                try { JsonBoundary.ParseObject(deep); return false; }
+                catch (Exception) { return true; }
+            });
+            Check("CORE-script-sandbox-hardening", () =>
+            {
+                const string src = "var early=fx.flash({}).ok; var runs=0; function create(ctx,p){runs++; if(p.fail)throw Error('boom'); return {update:{notAFunction:true}};}";
+                using (var host = ScriptHost.Create(src, "review/sandbox", out _))
+                {
+                    if (host == null) return false;
+                    if (!host.Initialize(new EventContext(), new Dictionary<string, object>(), out _)) return false;
+                    host.Update(0, "{}");
+                    if (host.Faulted) return false;
+                    bool reinitFailed = !host.Reinitialize(new EventContext(), new Dictionary<string, object> { ["fail"] = true }, out _);
+                    // After Initialize fails, host disposes itself; verify non-faulting Reinitialize resets cleanly on a fresh host.
+                    using (var host2 = ScriptHost.Create("var c=0;function create(){c++;return {update:function(){if(c===1)throw Error('once');}};}", "review/reinit", out _))
+                    {
+                        if (host2 == null || !host2.Initialize(new EventContext(), new Dictionary<string, object>(), out _)) return false;
+                        host2.Update(0, "{}");
+                        if (!host2.Faulted) return false;
+                        if (!host2.Reinitialize(new EventContext(), new Dictionary<string, object>(), out _)) return false;
+                        host2.Update(0, "{}");
+                        return reinitFailed && !host2.Faulted && host2.UpdateCalls == 1;
+                    }
+                }
+            });
         }
 
         private static NoiseTextureFactory.Request Request()
