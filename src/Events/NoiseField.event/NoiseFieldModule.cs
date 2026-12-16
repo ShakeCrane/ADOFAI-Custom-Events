@@ -13,14 +13,27 @@ using UnityEngine;
 namespace PEV.Events.NoiseField
 {
     /// <summary>
-    /// Self-contained NoiseField + NoiseFieldState native .event module.
-    /// Drives NoiseFieldCoverage.compute + PEVNoise shaders directly via PEV.Contracts.
-    /// Every duplicated decoration is indexed independently by its EventUid. Zero code in PEV.Core.
+    /// Full 100%-parity self-contained NoiseField + NoiseFieldState native .event module.
+    /// Executes all 7 NoiseFieldCoverage.compute kernels (including 5-pass DilateRing, BuildTouch,
+    /// and WarpColors), selects among all 10 PEVNoise_* shader variants per depth layer, binds all
+    /// exact Phira-Pro shader uniforms/textures, and tracks every duplicated decoration independently by EventUid.
+    /// Zero code in PEV.Core.
     /// </summary>
     public sealed class NoiseFieldModule : IPevEventModule
     {
+        private static readonly float[] RingGlowWeights =
+        {
+            0.458567970132f,
+            0.282861223139f,
+            0.156589227109f,
+            0.07305908496f,
+            0.024947807942f
+        };
+
+        private static readonly Color DefaultFieldColor = new Color(1f, 0.32941177f, 0.32941177f, 1f); // #ff5454
+
         [StructLayout(LayoutKind.Sequential)]
-        private struct AreaData
+        private struct AreaGpu
         {
             public float cx, cy;
             public float hx, hy;
@@ -31,23 +44,48 @@ namespace PEV.Events.NoiseField
         }
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct TouchData
+        private struct TouchGpu
         {
             public float cx, cy;
             public float scale;
-            public float opacity;
+            public float opacity; // 1 + opacity
+        }
+
+        private struct AreaMeta
+        {
+            public AreaGpu Gpu;
+            public Color Color;
+            public float TouchOpacity;
+            public float TouchSize;
+            public bool IsActive;
+            public bool IsInverted;
+            public bool IsReady;
         }
 
         private enum FieldPhase { Disabled = 0, Ready = 1, Active = 2 }
 
+        private sealed class ContactSlot
+        {
+            public int PlanetId;
+            public bool Held;
+            public bool Seen;
+            public float StartTime;
+            public float StartScale;
+            public float EndScale;
+            public float Scale;
+            public float X, Y;
+            public float Size;
+            public float Opacity;
+        }
+
         private IPackageContext _pkg;
         private ICoreServices _core;
         private ComputeShader _compute;
-        private Shader _captureShader;
-        private Shader _nocaptureShader;
-        private Texture2D _blockNoiseTex;
-        private Texture2D _pointNoiseTex;
-        private Texture2D _touchHoverTex;
+        private readonly Dictionary<string, Shader> _shaders = new Dictionary<string, Shader>(StringComparer.OrdinalIgnoreCase);
+        private Texture2D _displaceTex;
+        private Texture2D _sparkTex;
+        private Texture2D _noiseTex;
+        private Texture2D _touchTex;
 
         public void Initialize(IPackageContext package, ICoreServices core)
         {
@@ -61,28 +99,225 @@ namespace PEV.Events.NoiseField
                 foreach (var s in bundle.LoadAllAssets<Shader>())
                 {
                     if (s == null) continue;
-                    if (_captureShader == null && s.name.IndexOf("000_capture", StringComparison.OrdinalIgnoreCase) >= 0)
-                        _captureShader = s;
-                    if (_nocaptureShader == null && s.name.IndexOf("000_nocapture", StringComparison.OrdinalIgnoreCase) >= 0)
-                        _nocaptureShader = s;
+                    RegisterShaderVariant(s);
                 }
-                if (_captureShader == null)
-                    foreach (var s in bundle.LoadAllAssets<Shader>()) { _captureShader = s; break; }
             }
 
-            var texOpts = new TextureLoadOptions { WrapMode = TextureWrapMode.Repeat, FilterMode = FilterMode.Bilinear, Linear = true, FlipY = true };
-            _blockNoiseTex = _pkg.Assets.LoadTexture("assets/BlockNoise1.png", texOpts);
-            _pointNoiseTex = _pkg.Assets.LoadTexture("assets/PointNoise.png", texOpts);
-            _touchHoverTex = _pkg.Assets.LoadTexture("assets/TouchHover.png", new TextureLoadOptions { WrapMode = TextureWrapMode.Clamp, FilterMode = FilterMode.Bilinear, Linear = true });
+            _displaceTex = _pkg.Assets.LoadTexture("assets/BlockNoise1.png", new TextureLoadOptions
+            { WrapMode = TextureWrapMode.Mirror, FilterMode = FilterMode.Point, FlipY = true, Linear = true });
+            _sparkTex = _pkg.Assets.LoadTexture("assets/PointNoise.png", new TextureLoadOptions
+            { WrapMode = TextureWrapMode.Repeat, FilterMode = FilterMode.Point, FlipY = true, Linear = true });
+            _noiseTex = _pkg.Assets.LoadTexture("assets/FD_Noise_00000.png", new TextureLoadOptions
+            { WrapMode = TextureWrapMode.Mirror, FilterMode = FilterMode.Point, FlipY = true, Linear = true });
+            _touchTex = _pkg.Assets.LoadTexture("assets/TouchHover.png", new TextureLoadOptions
+            { WrapMode = TextureWrapMode.Clamp, FilterMode = FilterMode.Bilinear, FlipY = true, Linear = true });
 
-            if (_compute == null || (_captureShader == null && _nocaptureShader == null))
-                _pkg.Log.Warn("NoiseField compute/shaders missing from assets/noise-field.bundle");
+            if (_compute == null || _shaders.Count == 0)
+                _pkg.Log.Warn("NoiseField compute or shaders missing from assets/noise-field.bundle");
+        }
+
+        private void RegisterShaderVariant(Shader s)
+        {
+            string n = s.name ?? "";
+            if (n.IndexOf("100_disabled", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["disabled"] = s;
+            else if (n.IndexOf("101_disabled", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["disabledColored"] = s;
+            else if (n.IndexOf("000_capture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["activeCapture"] = s;
+            else if (n.IndexOf("010_capture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["hoverCapture"] = s;
+            else if (n.IndexOf("000_nocapture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["activeNoCapture"] = s;
+            else if (n.IndexOf("010_nocapture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["hoverNoCapture"] = s;
+            else if (n.IndexOf("001_capture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["activeCaptureColored"] = s;
+            else if (n.IndexOf("011_capture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["hoverCaptureColored"] = s;
+            else if (n.IndexOf("001_nocapture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["activeNoCaptureColored"] = s;
+            else if (n.IndexOf("011_nocapture", StringComparison.OrdinalIgnoreCase) >= 0) _shaders["hoverNoCaptureColored"] = s;
+        }
+
+        internal Shader PickPrimaryShader(bool capture, bool hover, bool colored)
+        {
+            string key = (hover ? "hover" : "active") + (capture ? "Capture" : "NoCapture") + (colored ? "Colored" : "");
+            if (_shaders.TryGetValue(key, out var s) && s != null) return s;
+            if (_shaders.TryGetValue("activeCapture", out s) && s != null) return s;
+            if (_shaders.TryGetValue("activeNoCapture", out s) && s != null) return s;
+            foreach (var v in _shaders.Values) if (v != null) return v;
+            return null;
+        }
+
+        internal Shader PickSecondaryShader(bool colored)
+        {
+            string key = colored ? "disabledColored" : "disabled";
+            if (_shaders.TryGetValue(key, out var s) && s != null) return s;
+            if (_shaders.TryGetValue("disabled", out s) && s != null) return s;
+            return null;
         }
 
         public IEventRuntime CreateRuntime(IRuntimeSession session) => new NoiseFieldDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new NoiseFieldDriver(this, editorPreview: true);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
-        public void Dispose() { _compute = null; _captureShader = null; _nocaptureShader = null; }
+        public void Dispose() { _compute = null; _shaders.Clear(); }
+
+        private sealed class DepthLayerState : IDisposable
+        {
+            internal readonly int SortingLayerId;
+            internal readonly int SortingOrder;
+            internal readonly List<AreaMeta> Areas = new List<AreaMeta>();
+            internal readonly List<AreaGpu> GpuAreas = new List<AreaGpu>();
+            internal readonly List<TouchGpu> GpuTouches = new List<TouchGpu>();
+            internal readonly List<ContactSlot> ContactSlots = new List<ContactSlot>();
+            internal readonly Vector4[] TouchPosArray = new Vector4[10];
+            internal float LastContactTime = -1f;
+
+            internal ComputeBuffer AreaBuffer;
+            internal ComputeBuffer TouchBuffer;
+            internal RenderTexture SourcesRt, AuxSourcesRt, ComposeRt, AuxComposeRt, EffectRt, PingRt, PongRt, MainOutRt, AuxOutRt;
+            internal Texture2D RawActiveColorsTex, DisabledColorsTex;
+            internal RenderTexture WarpedActiveColorsRt;
+            internal Color32[] ActiveColorPixels, DisabledColorPixels;
+
+            internal GameObject SecondaryQuad, PrimaryQuad;
+            internal MeshRenderer SecondaryRenderer, PrimaryRenderer;
+            internal readonly Dictionary<Shader, Material> SecondaryMats = new Dictionary<Shader, Material>();
+            internal readonly Dictionary<Shader, Material> PrimaryMats = new Dictionary<Shader, Material>();
+
+            internal float CoastWidth = 0.5f;
+            internal float OutlineWidth = 0.045f;
+            internal float AnimSpeed = 1f;
+            internal bool HasActiveOrReady;
+            internal bool HasDisabled;
+            internal bool Colored;
+
+            internal DepthLayerState(int sortingLayerId, int sortingOrder)
+            {
+                SortingLayerId = sortingLayerId;
+                SortingOrder = sortingOrder;
+            }
+
+            internal void ResetFrameInput()
+            {
+                Areas.Clear();
+                GpuAreas.Clear();
+                GpuTouches.Clear();
+                HasActiveOrReady = false;
+                HasDisabled = false;
+                Colored = false;
+            }
+
+            internal void EnsureTextures(int w, int h, bool needColors)
+            {
+                SourcesRt = QuadVisualHelpers.EnsureRenderTexture(SourcesRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
+                AuxSourcesRt = QuadVisualHelpers.EnsureRenderTexture(AuxSourcesRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
+                ComposeRt = QuadVisualHelpers.EnsureRenderTexture(ComposeRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
+                AuxComposeRt = QuadVisualHelpers.EnsureRenderTexture(AuxComposeRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
+                EffectRt = QuadVisualHelpers.EnsureRenderTexture(EffectRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
+                PingRt = QuadVisualHelpers.EnsureRenderTexture(PingRt, w, h, RenderTextureFormat.RInt, true, FilterMode.Point);
+                PongRt = QuadVisualHelpers.EnsureRenderTexture(PongRt, w, h, RenderTextureFormat.RInt, true, FilterMode.Point);
+                MainOutRt = QuadVisualHelpers.EnsureRenderTexture(MainOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                AuxOutRt = QuadVisualHelpers.EnsureRenderTexture(AuxOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+
+                if (needColors)
+                {
+                    WarpedActiveColorsRt = QuadVisualHelpers.EnsureRenderTexture(WarpedActiveColorsRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Point);
+                    if (RawActiveColorsTex == null || RawActiveColorsTex.width != w || RawActiveColorsTex.height != h)
+                    {
+                        if (RawActiveColorsTex != null) UnityEngine.Object.Destroy(RawActiveColorsTex);
+                        if (DisabledColorsTex != null) UnityEngine.Object.Destroy(DisabledColorsTex);
+                        RawActiveColorsTex = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+                        DisabledColorsTex = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Point };
+                        ActiveColorPixels = new Color32[w * h];
+                        DisabledColorPixels = new Color32[w * h];
+                    }
+                }
+            }
+
+            internal Material GetMaterial(Dictionary<Shader, Material> cache, Shader shader)
+            {
+                if (shader == null) return null;
+                if (!cache.TryGetValue(shader, out var mat) || mat == null)
+                {
+                    mat = new Material(shader);
+                    ApplyStaticConstants(mat);
+                    cache[shader] = mat;
+                }
+                return mat;
+            }
+
+            internal void Hide()
+            {
+                QuadVisualHelpers.SyncFullscreenQuad(SecondaryQuad, SecondaryRenderer, null, 0, 0, false);
+                QuadVisualHelpers.SyncFullscreenQuad(PrimaryQuad, PrimaryRenderer, null, 0, 0, false);
+            }
+
+            public void Dispose()
+            {
+                Hide();
+                AreaBuffer?.Release(); AreaBuffer = null;
+                TouchBuffer?.Release(); TouchBuffer = null;
+                ReleaseRt(ref SourcesRt); ReleaseRt(ref AuxSourcesRt);
+                ReleaseRt(ref ComposeRt); ReleaseRt(ref AuxComposeRt);
+                ReleaseRt(ref EffectRt); ReleaseRt(ref PingRt); ReleaseRt(ref PongRt);
+                ReleaseRt(ref MainOutRt); ReleaseRt(ref AuxOutRt);
+                ReleaseRt(ref WarpedActiveColorsRt);
+                if (RawActiveColorsTex != null) { UnityEngine.Object.Destroy(RawActiveColorsTex); RawActiveColorsTex = null; }
+                if (DisabledColorsTex != null) { UnityEngine.Object.Destroy(DisabledColorsTex); DisabledColorsTex = null; }
+                if (SecondaryQuad != null) { UnityEngine.Object.Destroy(SecondaryQuad); SecondaryQuad = null; }
+                if (PrimaryQuad != null) { UnityEngine.Object.Destroy(PrimaryQuad); PrimaryQuad = null; }
+                foreach (var m in SecondaryMats.Values) if (m != null) UnityEngine.Object.Destroy(m);
+                foreach (var m in PrimaryMats.Values) if (m != null) UnityEngine.Object.Destroy(m);
+                SecondaryMats.Clear();
+                PrimaryMats.Clear();
+            }
+
+            private static void ReleaseRt(ref RenderTexture rt)
+            {
+                if (rt != null) { rt.Release(); UnityEngine.Object.Destroy(rt); rt = null; }
+            }
+        }
+
+        private static void ApplyStaticConstants(Material mat)
+        {
+            mat.SetFloat("_EdgeOpacity", 0.8f);
+            mat.SetFloat("_FillStrength", 0.667f);
+            mat.SetFloat("_FillOpacity", 0.667f);
+            mat.SetFloat("_GlowIntensity", 0.8f);
+            mat.SetFloat("_SparkMapOpacity", 5.69f);
+            mat.SetFloat("_SparkHueShiftAmount", 0.2f);
+            mat.SetFloat("_SparkDisplaceIntensity", 2.39f);
+            mat.SetFloat("_DisplaceBlendIntensity", 0.411f);
+            mat.SetFloat("_DisplaceSpeed", 1.5f);
+            mat.SetFloat("_DisplaceStrength", 0.15f);
+            mat.SetFloat("_TouchPosRadius", 0.5f);
+            mat.SetFloat("_TouchPosSDFSmoothness", 0.47f);
+            mat.SetFloat("_TouchPosSDFFalloff", 0.41f);
+            mat.SetFloat("_BackgroundPixelScale", 6f);
+            mat.SetFloat("uDisabledFillOpacity", 0.4f);
+            mat.SetFloat("uDisabledSparkOpacity", 3.5f);
+            mat.SetFloat("uDisabledSparkIntensity", 2.29f);
+            mat.SetFloat("uDisabledSpeed", 0.3f);
+            mat.SetFloat("_ShineSpeed", 37.9f);
+            mat.SetFloat("_ShineBrightness", 0.12f);
+            mat.SetFloat("_TouchDisplaceSpeed", 2.9f);
+            mat.SetFloat("_TouchDisplaceStrength", 0.08f);
+            mat.SetFloat("_NoiseEvoSpeed", 0.03f);
+            mat.SetFloat("_NoiseDirChangeSpeed", 60f);
+            mat.SetFloat("_NoiseDisplaceStrength", 1f);
+            mat.SetFloat("_NoiseRadius", 0.48f);
+            mat.SetFloat("_NoiseSmoothness", 1f);
+            mat.SetFloat("_SDFCellSize", 0.11f);
+            mat.SetFloat("_SDFSmoothness", 0.63f);
+            mat.SetFloat("_SDFFalloff", 0.34f);
+            mat.SetFloat("_SDFMoveSpeed", 9.3f);
+            mat.SetFloat("_TouchBackgroundPixelScale", 8f);
+            mat.SetFloat("uReadyExtra", 0f);
+            mat.SetVector("_EdgeColor", new Vector4(1f, 0.33018857f, 0.33018857f, 1f));
+            mat.SetVector("_FillColor", new Vector4(0.7132075f, 0.23549296f, 0.23549296f, 1f));
+            mat.SetVector("_GlowColor", new Vector4(1f, 0.17924517f, 0.17924517f, 1f));
+            mat.SetVector("_DisplaceDirection", new Vector4(1f, 1f, 0f, 0f));
+            mat.SetVector("uDisabledFillColor", new Vector4(0.497f, 0.13766898f, 0.13766898f, 1f));
+            mat.SetVector("_ShineColor", new Vector4(1f, 1f, 1f, 1f));
+            mat.SetVector("_TouchDisplaceDirection", new Vector4(1f, 1f, 0f, 0f));
+            mat.SetVector("_NoiseTint", new Vector4(1f, 0f, 0f, 1f));
+            mat.SetVector("_TouchGlowColor", new Vector4(1f, 0f, 0f, 1f));
+            mat.SetVector("_SparkTint", new Vector4(1f, 0.28490567f, 0.28490567f, 0f));
+            mat.SetVector("uDisabledSparkTint", new Vector4(0.31132078f, 0.077830195f, 0.077830195f, 0f));
+        }
 
         private sealed class NoiseFieldDriver : IEventRuntime, IEditorPreviewSession
         {
@@ -91,45 +326,13 @@ namespace PEV.Events.NoiseField
             private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
             private readonly Dictionary<string, (FieldPhase Phase, double ActivateAt)> _tagStates =
                 new Dictionary<string, (FieldPhase, double)>(StringComparer.Ordinal);
-            private readonly List<AreaData> _areas = new List<AreaData>();
-            private readonly List<TouchData> _touches = new List<TouchData>();
-
-            private ComputeBuffer _areaBuffer;
-            private ComputeBuffer _touchBuffer;
-            private RenderTexture _sourcesRt, _auxSourcesRt, _composeRt, _auxComposeRt, _effectRt, _ringA, _ringB, _effectNormRt, _auxNormRt;
-            private Material _mat;
-            private Shader _activeShader;
-            private GameObject _quad;
-            private MeshRenderer _renderer;
+            private readonly Dictionary<long, DepthLayerState> _layers = new Dictionary<long, DepthLayerState>();
             private double _time;
 
             internal NoiseFieldDriver(NoiseFieldModule mod, bool editorPreview)
             {
                 _mod = mod;
                 _editorPreview = editorPreview;
-                EnsureMaterial();
-            }
-
-            private void EnsureMaterial()
-            {
-                bool capture = _mod._pkg.Settings.GetBool("captureScene", fallback: true);
-                Shader want = capture ? (_mod._captureShader ?? _mod._nocaptureShader) : (_mod._nocaptureShader ?? _mod._captureShader);
-                if (want == null || want == _activeShader) return;
-
-                _activeShader = want;
-                if (_mat != null) UnityEngine.Object.Destroy(_mat);
-                _mat = new Material(want);
-
-                if (_quad == null)
-                {
-                    _quad = QuadVisualHelpers.CreateQuad("PEV.NoiseField.Layer", _mat, out _renderer);
-                    UnityEngine.Object.DontDestroyOnLoad(_quad);
-                    _quad.SetActive(false);
-                }
-                else if (_renderer != null)
-                {
-                    _renderer.sharedMaterial = _mat;
-                }
             }
 
             public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances) { }
@@ -138,6 +341,7 @@ namespace PEV.Events.NoiseField
             {
                 _instances = instances ?? Array.Empty<IParamSnapshot>();
                 _tagStates.Clear();
+                foreach (var layer in _layers.Values) { layer.ContactSlots.Clear(); layer.LastContactTime = -1f; }
             }
 
             public void OnTrigger(IParamSnapshot instance, TriggerContext ctx)
@@ -158,36 +362,38 @@ namespace PEV.Events.NoiseField
             }
 
             public void OnFrameUpdate(FrameContext ctx) => _time = ctx.SongPositionSeconds;
-            public void OnLateUpdate(FrameContext ctx) => RenderFrame();
+            public void OnLateUpdate(FrameContext ctx) => RenderAllLayers();
             public void OnPauseChanged(bool paused) { }
             public void OnRewind(RewindContext ctx)
             {
                 _tagStates.Clear();
-                Hide();
+                foreach (var l in _layers.Values) { l.ContactSlots.Clear(); l.LastContactTime = -1f; l.Hide(); }
             }
 
             public void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances) => _instances = instances ?? Array.Empty<IParamSnapshot>();
             public void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection) { }
             public void OnTransactionApplied(EditorTransactionKind kind) { }
             public void OnEditorUpdate(float dt) => _time += dt;
-            public void OnEditorLateUpdate(float dt) => RenderFrame();
+            public void OnEditorLateUpdate(float dt) => RenderAllLayers();
 
             private FieldPhase ResolvePhase(string tag)
             {
                 if (_editorPreview) return FieldPhase.Active;
-                if (string.IsNullOrEmpty(tag)) return FieldPhase.Active;
-                foreach (string part in tag.Split(' '))
+                if (!string.IsNullOrEmpty(tag))
                 {
-                    string t = part.Trim();
-                    if (t.Length == 0) continue;
-                    if (_tagStates.TryGetValue(t, out var st))
+                    foreach (string part in tag.Split(' '))
                     {
-                        if (st.Phase == FieldPhase.Ready && _time >= st.ActivateAt)
+                        string t = part.Trim();
+                        if (t.Length == 0) continue;
+                        if (_tagStates.TryGetValue(t, out var st))
                         {
-                            _tagStates[t] = (FieldPhase.Active, st.ActivateAt);
-                            return FieldPhase.Active;
+                            if (st.Phase == FieldPhase.Ready && _time >= st.ActivateAt)
+                            {
+                                _tagStates[t] = (FieldPhase.Active, st.ActivateAt);
+                                return FieldPhase.Active;
+                            }
+                            return st.Phase;
                         }
-                        return st.Phase;
                     }
                 }
                 if (_tagStates.TryGetValue("", out var globalSt))
@@ -202,24 +408,20 @@ namespace PEV.Events.NoiseField
                 return FieldPhase.Active;
             }
 
-            private void RenderFrame()
+            private void RenderAllLayers()
             {
-                EnsureMaterial();
                 Camera cam = _mod._core.DecorationVisuals.MainCamera;
-                if (cam == null || _mod._compute == null || _mat == null || _instances == null || _instances.Count == 0)
+                if (cam == null || _mod._compute == null || _instances == null || _instances.Count == 0)
                 {
-                    Hide();
+                    foreach (var l in _layers.Values) l.Hide();
                     return;
                 }
 
-                float aspect = Mathf.Max(0.1f, cam.aspect);
-                _areas.Clear();
-                int sortingLayer = 0;
-                int sortingOrder = 0;
-                bool hasSort = false;
-                float coastWorld = 0.5f;
-                float outlineWorld = 0.045f;
-                Color primaryColor = new Color(1f, 0.33f, 0.33f, 1f);
+                foreach (var l in _layers.Values) l.ResetFrameInput();
+
+                float screenAspect = Mathf.Max(0.1f, cam.aspect);
+                float aspect = Mathf.Min(screenAspect, 1.7777778f);
+                float worldHeight = cam.orthographic ? Mathf.Max(0.1f, cam.orthographicSize * 2f) : 10f;
 
                 for (int i = 0; i < _instances.Count; i++)
                 {
@@ -228,156 +430,463 @@ namespace PEV.Events.NoiseField
                     if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible) continue;
                     if (!_mod._core.DecorationVisuals.TryProjectViewportRect(inst.Uid, cam, out var rect)) continue;
 
-                    if (!hasSort)
+                    long key = ((long)vis.SortingLayerId << 32) | (uint)vis.SortingOrder;
+                    if (!_layers.TryGetValue(key, out var layer))
+                        _layers[key] = layer = new DepthLayerState(vis.SortingLayerId, vis.SortingOrder);
+
+                    if (layer.Areas.Count == 0)
                     {
-                        sortingLayer = vis.SortingLayerId;
-                        sortingOrder = vis.SortingOrder;
-                        coastWorld = inst.GetFloat("coastWidth", 0.5f);
-                        outlineWorld = inst.GetFloat("outlineWidth", 0.045f);
-                        primaryColor = vis.Tint;
-                        hasSort = true;
+                        layer.CoastWidth = Mathf.Clamp(inst.GetFloat("coastWidth", 0.5f), 0f, 4f);
+                        layer.OutlineWidth = Mathf.Clamp(inst.GetFloat("outlineWidth", 0.045f), 0.005f, 0.5f);
+                        layer.AnimSpeed = Mathf.Clamp(inst.GetFloat("animationSpeed", 1f), 0f, 3f);
                     }
 
                     var phase = ResolvePhase(inst.Tag);
-                    uint flags = 0u;
-                    if (phase == FieldPhase.Active) flags |= 1u;
-                    if (inst.GetBool("invert", false)) flags |= 2u;
-                    if (phase == FieldPhase.Ready) flags |= 4u;
+                    bool active = phase == FieldPhase.Active;
+                    bool ready = phase == FieldPhase.Ready;
+                    bool inverted = inst.GetBool("invert", false);
+                    uint flags = (active ? 1u : 0u) | (inverted ? 2u : 0u) | (ready ? 4u : 0u);
 
-                    _areas.Add(new AreaData
+                    if (active || ready) layer.HasActiveOrReady = true;
+                    else layer.HasDisabled = true;
+
+                    Color tint = vis.Tint;
+                    if (Mathf.Abs(tint.r - DefaultFieldColor.r) > 0.03f ||
+                        Mathf.Abs(tint.g - DefaultFieldColor.g) > 0.03f ||
+                        Mathf.Abs(tint.b - DefaultFieldColor.b) > 0.03f)
                     {
-                        cx = rect.center.x * 2f - 1f,
-                        cy = (rect.center.y * 2f - 1f) / aspect,
-                        hx = rect.width,
-                        hy = rect.height / aspect,
+                        layer.Colored = true;
+                    }
+
+                    // Compute exact oriented box in normalized aspect space
+                    Vector3 cWorld = vis.Transform.position;
+                    Vector3 cVp = cam.WorldToViewportPoint(cWorld);
+                    float cx = cVp.x * 2f - 1f;
+                    float cy = (cVp.y * 2f - 1f) / aspect;
+                    float halfWorldX = 0.5f * Mathf.Abs(vis.Transform.lossyScale.x);
+                    float halfWorldY = 0.5f * Mathf.Abs(vis.Transform.lossyScale.y);
+                    float worldWidth = worldHeight * screenAspect;
+                    float hx = (halfWorldX / Math.Max(0.1f, worldWidth)) * 2f;
+                    float hy = (halfWorldY / Math.Max(0.1f, worldHeight)) * 2f / aspect;
+
+                    var gpu = new AreaGpu
+                    {
+                        cx = cx,
+                        cy = cy,
+                        hx = hx,
+                        hy = hy,
                         angleRadians = vis.Transform.eulerAngles.z * Mathf.Deg2Rad,
                         yScale = 1f,
                         opacity = vis.Opacity,
                         flags = flags
-                    });
-                }
-
-                if (_areas.Count == 0) { Hide(); return; }
-
-                int w = Mathf.Clamp(cam.pixelWidth / 4, 128, 960);
-                int h = Mathf.Clamp(cam.pixelHeight / 4, 72, 540);
-                EnsureTextures(w, h);
-
-                if (_areaBuffer == null || _areaBuffer.count < _areas.Count)
-                {
-                    _areaBuffer?.Release();
-                    _areaBuffer = new ComputeBuffer(Mathf.Max(16, _areas.Count), 32);
-                }
-                _areaBuffer.SetData(_areas);
-
-                var planets = _mod._core.Game.Planets.GetPlanets();
-                _touches.Clear();
-                for (int i = 0; i < planets.Count; i++)
-                {
-                    var p = planets[i];
-                    _touches.Add(new TouchData
+                    };
+                    layer.GpuAreas.Add(gpu);
+                    layer.Areas.Add(new AreaMeta
                     {
-                        cx = p.ViewportPosition.x * 2f - 1f,
-                        cy = (p.ViewportPosition.y * 2f - 1f) / aspect,
-                        scale = 0.08f,
-                        opacity = 1.8f
+                        Gpu = gpu,
+                        Color = tint,
+                        TouchOpacity = Mathf.Clamp01(inst.GetFloat("touchOpacity", 1f)),
+                        TouchSize = Mathf.Clamp(inst.GetFloat("touchSize", 1f), 0f, 3f),
+                        IsActive = active,
+                        IsInverted = inverted,
+                        IsReady = ready
                     });
                 }
-                if (_touchBuffer == null || _touchBuffer.count < Math.Max(1, _touches.Count))
+
+                var planets = _editorPreview ? Array.Empty<PlanetSnapshot>() : _mod._core.Game.Planets.GetPlanets();
+                bool captureScene = _mod._pkg.Settings.GetBool("captureScene", true);
+
+                foreach (var layer in _layers.Values)
                 {
-                    _touchBuffer?.Release();
-                    _touchBuffer = new ComputeBuffer(Math.Max(4, _touches.Count), 16);
+                    if (layer.Areas.Count == 0) { layer.Hide(); continue; }
+                    RenderLayer(layer, cam, aspect, screenAspect, worldHeight, planets, captureScene);
                 }
-                if (_touches.Count > 0) _touchBuffer.SetData(_touches);
+            }
+
+            private void RenderLayer(
+                DepthLayerState layer,
+                Camera cam,
+                float aspect,
+                float screenAspect,
+                float worldHeight,
+                IReadOnlyList<PlanetSnapshot> planets,
+                bool captureScene)
+            {
+                int baseH = Mathf.Clamp(cam.pixelHeight / 8, 32, 270);
+                int baseW = Mathf.Clamp(Mathf.RoundToInt(baseH * aspect), 32, 480);
+                int w = baseW * 2;
+                int h = baseH * 2;
+                layer.EnsureTextures(w, h, layer.Colored);
+
+                float scaledTime = (float)(_time * layer.AnimSpeed);
+                float touchScale = 10f / worldHeight;
+                bool hoverVisible = UpdateContacts(layer, scaledTime, aspect, screenAspect, touchScale, planets, out int contactCount);
+
+                if (layer.AreaBuffer == null || layer.AreaBuffer.count < layer.GpuAreas.Count)
+                {
+                    layer.AreaBuffer?.Release();
+                    layer.AreaBuffer = new ComputeBuffer(Mathf.Max(16, layer.GpuAreas.Count), 32);
+                }
+                layer.AreaBuffer.SetData(layer.GpuAreas);
 
                 int gx = (w + 7) / 8;
                 int gy = (h + 7) / 8;
                 var cs = _mod._compute;
+                var displace = _mod._displaceTex ?? Texture2D.grayTexture;
+                var touchTex = _mod._touchTex ?? Texture2D.whiteTexture;
+
+                float coastScale = layer.CoastWidth / (0.070703125f * worldHeight);
                 cs.SetInts("_Dimensions", w, h);
-                cs.SetInt("_AreaCount", _areas.Count);
+                cs.SetInts("_NoiseDimensions", displace.width, displace.height);
+                cs.SetInts("_TouchTextureDimensions", touchTex.width, touchTex.height);
+                cs.SetInt("_AreaCount", layer.GpuAreas.Count);
                 cs.SetFloat("_Aspect", aspect);
-                cs.SetFloat("_ScreenAspect", aspect);
-                cs.SetFloat("_TimeSeconds", (float)_time);
+                cs.SetFloat("_ScreenAspect", screenAspect);
+                cs.SetFloat("_TimeSeconds", scaledTime);
+                cs.SetFloat("_CoastScaleX", 1f + Mathf.Min(16f, coastScale / aspect));
+                cs.SetFloat("_CoastScaleY", 1f + Mathf.Min(16f, coastScale));
+                cs.SetFloat("_RingStep", Mathf.Min(16f, layer.OutlineWidth * baseH * 2f / worldHeight));
 
-                float worldH = cam.orthographic ? cam.orthographicSize * 2f : 10f;
-                float pxPerWorld = h / Mathf.Max(0.1f, worldH);
-                cs.SetFloat("_CoastScaleX", Mathf.Clamp(coastWorld * pxPerWorld / w, 0.002f, 0.2f));
-                cs.SetFloat("_CoastScaleY", Mathf.Clamp(coastWorld * pxPerWorld / h, 0.002f, 0.2f));
-                cs.SetFloat("_RingStep", Mathf.Clamp(outlineWorld * pxPerWorld, 1f, 8f));
-                cs.SetFloat("_GlowWeight", 0.65f);
-
+                // 1. BuildSources
                 int kBuild = cs.FindKernel("BuildSources");
-                cs.SetBuffer(kBuild, "_Areas", _areaBuffer);
-                cs.SetTexture(kBuild, "_Sources", _sourcesRt);
-                cs.SetTexture(kBuild, "_AuxSources", _auxSourcesRt);
+                cs.SetBuffer(kBuild, "_Areas", layer.AreaBuffer);
+                cs.SetTexture(kBuild, "_Sources", layer.SourcesRt);
+                cs.SetTexture(kBuild, "_AuxSources", layer.AuxSourcesRt);
                 cs.Dispatch(kBuild, gx, gy, 1);
 
+                // 2. ComposeSources
                 int kCompose = cs.FindKernel("ComposeSources");
-                cs.SetTexture(kCompose, "_Sources", _sourcesRt);
-                cs.SetTexture(kCompose, "_AuxSources", _auxSourcesRt);
-                cs.SetTexture(kCompose, "_Compose", _composeRt);
-                cs.SetTexture(kCompose, "_AuxCompose", _auxComposeRt);
+                cs.SetTexture(kCompose, "_Sources", layer.SourcesRt);
+                cs.SetTexture(kCompose, "_AuxSources", layer.AuxSourcesRt);
+                cs.SetTexture(kCompose, "_Compose", layer.ComposeRt);
+                cs.SetTexture(kCompose, "_AuxCompose", layer.AuxComposeRt);
                 cs.Dispatch(kCompose, gx, gy, 1);
 
-                var noiseTex = _mod._blockNoiseTex ?? Texture2D.grayTexture;
-                cs.SetInts("_NoiseDimensions", noiseTex.width, noiseTex.height);
+                // 3. BuildTouch (planet contact ripples)
+                if (layer.GpuTouches.Count > 0)
+                {
+                    if (layer.TouchBuffer == null || layer.TouchBuffer.count < layer.GpuTouches.Count)
+                    {
+                        layer.TouchBuffer?.Release();
+                        layer.TouchBuffer = new ComputeBuffer(10, 16);
+                    }
+                    layer.TouchBuffer.SetData(layer.GpuTouches);
+                    cs.SetInt("_TouchCount", layer.GpuTouches.Count);
+                    int kTouch = cs.FindKernel("BuildTouch");
+                    cs.SetBuffer(kTouch, "_Touches", layer.TouchBuffer);
+                    cs.SetTexture(kTouch, "_TouchTexture", touchTex);
+                    cs.SetTexture(kTouch, "_AuxCompose", layer.AuxComposeRt);
+                    cs.Dispatch(kTouch, gx, gy, 1);
+                }
+
+                // 4. WarpActive
                 int kWarp = cs.FindKernel("WarpActive");
-                cs.SetTexture(kWarp, "_Compose", _composeRt);
-                cs.SetTexture(kWarp, "_AuxCompose", _auxComposeRt);
-                cs.SetTexture(kWarp, "_NoiseTexture", noiseTex);
-                cs.SetTexture(kWarp, "_Effect", _effectRt);
-                cs.SetTexture(kWarp, "_RingOutput", _ringA);
+                cs.SetTexture(kWarp, "_NoiseTexture", displace);
+                cs.SetTexture(kWarp, "_Compose", layer.ComposeRt);
+                cs.SetTexture(kWarp, "_Effect", layer.EffectRt);
+                cs.SetTexture(kWarp, "_RingOutput", layer.PingRt);
                 cs.Dispatch(kWarp, gx, gy, 1);
 
+                // 5. 5-Pass DilateRing (exact 1.0 Gaussian glow weights)
+                int kDilate = cs.FindKernel("DilateRing");
+                for (int pass = 0; pass < RingGlowWeights.Length; pass++)
+                {
+                    cs.SetFloat("_GlowWeight", RingGlowWeights[pass]);
+                    cs.SetInt("_RingPass", pass);
+                    cs.SetTexture(kDilate, "_Effect", layer.EffectRt);
+                    cs.SetTexture(kDilate, "_RingInput", (pass & 1) == 0 ? layer.PingRt : layer.PongRt);
+                    cs.SetTexture(kDilate, "_RingOutput", (pass & 1) == 0 ? layer.PongRt : layer.PingRt);
+                    cs.Dispatch(kDilate, gx, gy, 1);
+                }
+
+                // 6. ExportMasks
                 int kExport = cs.FindKernel("ExportMasks");
-                cs.SetTexture(kExport, "_Effect", _effectRt);
-                cs.SetTexture(kExport, "_AuxCompose", _auxComposeRt);
-                cs.SetTexture(kExport, "_EffectNormalized", _effectNormRt);
-                cs.SetTexture(kExport, "_AuxNormalized", _auxNormRt);
+                cs.SetTexture(kExport, "_Effect", layer.EffectRt);
+                cs.SetTexture(kExport, "_AuxCompose", layer.AuxComposeRt);
+                cs.SetTexture(kExport, "_EffectNormalized", layer.MainOutRt);
+                cs.SetTexture(kExport, "_AuxNormalized", layer.AuxOutRt);
                 cs.Dispatch(kExport, gx, gy, 1);
 
-                _mat.SetTexture("_MaskTex", _effectNormRt);
-                _mat.SetTexture("_EffectTex", _effectNormRt);
-                _mat.SetTexture("_AuxMaskTex", _auxNormRt);
-                if (_mod._blockNoiseTex != null) _mat.SetTexture("_NoiseTex", _mod._blockNoiseTex);
-                if (_mod._pointNoiseTex != null) _mat.SetTexture("_PointNoiseTex", _mod._pointNoiseTex);
-                _mat.SetColor("_Color", primaryColor);
-                _mat.SetVector("_PEVTime", new Vector4((float)_time * 0.05f, (float)_time, (float)_time * 2f, (float)_time * 3f));
+                // 7. WarpColors (when any decoration uses a custom tint)
+                if (layer.Colored)
+                {
+                    RasterizeColors(layer, w, h, aspect);
+                    int kColors = cs.FindKernel("WarpColors");
+                    cs.SetTexture(kColors, "_NoiseTexture", displace);
+                    cs.SetTexture(kColors, "_RawActiveColors", layer.RawActiveColorsTex);
+                    cs.SetTexture(kColors, "_WarpedActiveColors", layer.WarpedActiveColorsRt);
+                    cs.Dispatch(kColors, gx, gy, 1);
+                }
 
-                QuadVisualHelpers.SyncFullscreenQuad(_quad, _renderer, cam, sortingLayer, sortingOrder, visible: true);
+                Vector4 uTime = new Vector4(scaledTime * 0.05f, scaledTime, scaledTime * 2f, scaledTime * 3f);
+                Vector4 screenVec = new Vector4(cam.pixelWidth, cam.pixelHeight, 1f + 1f / Mathf.Max(1, cam.pixelWidth), 1f + 1f / Mathf.Max(1, cam.pixelHeight));
+                Vector4 texelSize = new Vector4(1f / w, 1f / h, w, h);
+                Vector4 viewVec = new Vector4(aspect, screenAspect, 0f, 0f);
+                float touchShine = 0.63f + 0.37f * Mathf.Sin(scaledTime * 43f) * 2f;
+
+                // Secondary (Disabled) quad
+                if (layer.HasDisabled)
+                {
+                    Shader secShader = _mod.PickSecondaryShader(layer.Colored);
+                    Material secMat = layer.GetMaterial(layer.SecondaryMats, secShader);
+                    if (secMat != null)
+                    {
+                        BindSharedUniforms(secMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount);
+                        if (layer.Colored && layer.DisabledColorsTex != null) secMat.SetTexture("uDisabledColors", layer.DisabledColorsTex);
+                        if (layer.SecondaryQuad == null)
+                        {
+                            layer.SecondaryQuad = QuadVisualHelpers.CreateQuad($"PEV.NF.Sec.{layer.SortingOrder}", secMat, out layer.SecondaryRenderer);
+                            UnityEngine.Object.DontDestroyOnLoad(layer.SecondaryQuad);
+                        }
+                        else layer.SecondaryRenderer.sharedMaterial = secMat;
+                        QuadVisualHelpers.SyncFullscreenQuad(layer.SecondaryQuad, layer.SecondaryRenderer, cam, layer.SortingLayerId, layer.SortingOrder, true);
+                    }
+                }
+                else
+                {
+                    QuadVisualHelpers.SyncFullscreenQuad(layer.SecondaryQuad, layer.SecondaryRenderer, null, 0, 0, false);
+                }
+
+                // Primary (Active / Ready / Hover) quad
+                if (layer.HasActiveOrReady || hoverVisible)
+                {
+                    Shader priShader = _mod.PickPrimaryShader(captureScene, hoverVisible, layer.Colored);
+                    Material priMat = layer.GetMaterial(layer.PrimaryMats, priShader);
+                    if (priMat != null)
+                    {
+                        BindSharedUniforms(priMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount);
+                        if (layer.Colored)
+                        {
+                            if (layer.WarpedActiveColorsRt != null) priMat.SetTexture("uActiveColors", layer.WarpedActiveColorsRt);
+                            if (layer.DisabledColorsTex != null) priMat.SetTexture("uDisabledColors", layer.DisabledColorsTex);
+                        }
+                        if (layer.PrimaryQuad == null)
+                        {
+                            layer.PrimaryQuad = QuadVisualHelpers.CreateQuad($"PEV.NF.Pri.{layer.SortingOrder}", priMat, out layer.PrimaryRenderer);
+                            UnityEngine.Object.DontDestroyOnLoad(layer.PrimaryQuad);
+                        }
+                        else layer.PrimaryRenderer.sharedMaterial = priMat;
+                        QuadVisualHelpers.SyncFullscreenQuad(layer.PrimaryQuad, layer.PrimaryRenderer, cam, layer.SortingLayerId, layer.SortingOrder + 1, true);
+                    }
+                }
+                else
+                {
+                    QuadVisualHelpers.SyncFullscreenQuad(layer.PrimaryQuad, layer.PrimaryRenderer, null, 0, 0, false);
+                }
             }
 
-            private void EnsureTextures(int w, int h)
+            private void BindSharedUniforms(
+                Material mat,
+                DepthLayerState layer,
+                Vector4 viewVec,
+                Vector4 uTime,
+                Vector4 screenVec,
+                Vector4 texelSize,
+                Color bg,
+                float touchShine,
+                int contactCount)
             {
-                _sourcesRt = QuadVisualHelpers.EnsureRenderTexture(_sourcesRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
-                _auxSourcesRt = QuadVisualHelpers.EnsureRenderTexture(_auxSourcesRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
-                _composeRt = QuadVisualHelpers.EnsureRenderTexture(_composeRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
-                _auxComposeRt = QuadVisualHelpers.EnsureRenderTexture(_auxComposeRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
-                _effectRt = QuadVisualHelpers.EnsureRenderTexture(_effectRt, w, h, RenderTextureFormat.ARGBInt, true, FilterMode.Point);
-                _ringA = QuadVisualHelpers.EnsureRenderTexture(_ringA, w, h, RenderTextureFormat.RInt, true, FilterMode.Point);
-                _ringB = QuadVisualHelpers.EnsureRenderTexture(_ringB, w, h, RenderTextureFormat.RInt, true, FilterMode.Point);
-                _effectNormRt = QuadVisualHelpers.EnsureRenderTexture(_effectNormRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
-                _auxNormRt = QuadVisualHelpers.EnsureRenderTexture(_auxNormRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                mat.SetVector("uView", viewVec);
+                mat.SetVector("uUnityTime", uTime);
+                mat.SetVector("_PEVScreenParams", screenVec);
+                mat.SetVector("_EffectRT_TexelSize", texelSize);
+                mat.SetTexture("uMasks", layer.MainOutRt);
+                mat.SetTexture("uAuxMasks", layer.AuxOutRt);
+                if (_mod._displaceTex != null) mat.SetTexture("uDisplaceTex", _mod._displaceTex);
+                if (_mod._sparkTex != null) mat.SetTexture("uSparkTex", _mod._sparkTex);
+                if (_mod._noiseTex != null) mat.SetTexture("uNoiseTex", _mod._noiseTex);
+                mat.SetColor("_PEVBackground", bg);
+                mat.SetFloat("_TouchPosShine", touchShine);
+                mat.SetInt("_TouchPosCount", contactCount);
+                if (contactCount > 0) mat.SetVectorArray("_TouchPos", layer.TouchPosArray);
             }
 
-            private void Hide() => QuadVisualHelpers.SyncFullscreenQuad(_quad, _renderer, null, 0, 0, visible: false);
+            private bool UpdateContacts(
+                DepthLayerState layer,
+                float time,
+                float aspect,
+                float screenAspect,
+                float touchScale,
+                IReadOnlyList<PlanetSnapshot> planets,
+                out int contactCount)
+            {
+                const int capacity = 10;
+                if (layer.LastContactTime >= 0f && time < layer.LastContactTime)
+                    layer.ContactSlots.Clear();
+                layer.LastContactTime = time;
+
+                for (int i = 0; i < layer.ContactSlots.Count; i++)
+                {
+                    var s = layer.ContactSlots[i];
+                    float t = Mathf.Clamp01((time - s.StartTime) / 0.1f);
+                    s.Scale = s.StartScale + (s.EndScale - s.StartScale) * t;
+                    s.Seen = false;
+                }
+
+                contactCount = 0;
+                for (int p = 0; p < planets.Count && contactCount < capacity; p++)
+                {
+                    var pl = planets[p];
+                    float px = pl.ViewportPosition.x * 2f - 1f;
+                    float py = (pl.ViewportPosition.y * 2f - 1f) / aspect;
+
+                    int normalIdx = -1, invertedIdx = -1, subtract = 0;
+                    for (int a = 0; a < layer.Areas.Count; a++)
+                    {
+                        var area = layer.Areas[a];
+                        if (!area.IsActive || area.Gpu.hx <= 0f || area.Gpu.hy <= 0f) continue;
+                        float dx = px - area.Gpu.cx;
+                        float dy = py - area.Gpu.cy;
+                        float c = Mathf.Cos(-area.Gpu.angleRadians);
+                        float sn = Mathf.Sin(-area.Gpu.angleRadians);
+                        bool inside = Mathf.Abs(dx * c - dy * sn) <= area.Gpu.hx && Mathf.Abs(dx * sn + dy * c) <= area.Gpu.hy;
+                        if (!inside) continue;
+                        if (area.IsInverted) { subtract++; if (invertedIdx < 0) invertedIdx = a; }
+                        else if (normalIdx < 0) normalIdx = a;
+                    }
+
+                    bool hasNormal = normalIdx >= 0;
+                    if (hasNormal == ((subtract & 1) != 0)) continue;
+
+                    var styleArea = layer.Areas[hasNormal ? normalIdx : invertedIdx];
+                    if (styleArea.TouchSize <= 0f || styleArea.TouchOpacity <= 0f)
+                    {
+                        for (int s = 0; s < layer.ContactSlots.Count; s++)
+                        {
+                            if (layer.ContactSlots[s].PlanetId == pl.Index)
+                            {
+                                layer.ContactSlots[s].Held = false;
+                                layer.ContactSlots[s].Scale = 0f;
+                                layer.ContactSlots[s].StartScale = 0f;
+                                layer.ContactSlots[s].EndScale = 0f;
+                            }
+                        }
+                        continue;
+                    }
+
+                    layer.TouchPosArray[contactCount++] = new Vector4(
+                        pl.ViewportPosition.x * screenAspect,
+                        pl.ViewportPosition.y,
+                        styleArea.TouchSize * touchScale,
+                        1f + styleArea.TouchOpacity);
+
+                    int slotIdx = -1;
+                    for (int s = 0; s < layer.ContactSlots.Count; s++)
+                        if (layer.ContactSlots[s].Held && layer.ContactSlots[s].PlanetId == pl.Index) { slotIdx = s; break; }
+                    bool existed = slotIdx >= 0;
+                    if (!existed)
+                        for (int s = 0; s < layer.ContactSlots.Count; s++)
+                            if (!layer.ContactSlots[s].Held) { slotIdx = s; break; }
+                    if (slotIdx < 0 && layer.ContactSlots.Count < capacity)
+                    {
+                        slotIdx = layer.ContactSlots.Count;
+                        layer.ContactSlots.Add(new ContactSlot());
+                    }
+                    if (slotIdx < 0) continue;
+
+                    var slot = layer.ContactSlots[slotIdx];
+                    if (!existed)
+                    {
+                        slot.Held = true;
+                        slot.PlanetId = pl.Index;
+                        slot.StartTime = time;
+                        slot.StartScale = slot.Scale = 0f;
+                        slot.EndScale = 1f;
+                    }
+                    slot.X = pl.ViewportPosition.x;
+                    slot.Y = pl.ViewportPosition.y;
+                    slot.Size = styleArea.TouchSize;
+                    slot.Opacity = styleArea.TouchOpacity;
+                    slot.Seen = true;
+                }
+
+                bool anyVisible = false;
+                for (int i = 0; i < layer.ContactSlots.Count; i++)
+                {
+                    var s = layer.ContactSlots[i];
+                    if (s.Held && !s.Seen)
+                    {
+                        s.Held = false;
+                        s.StartTime = time;
+                        s.StartScale = s.Scale;
+                        s.EndScale = 0f;
+                    }
+                    if (s.Held || s.Scale > 0f) anyVisible = true;
+                    if (s.Scale > 0f)
+                    {
+                        layer.GpuTouches.Add(new TouchGpu
+                        {
+                            cx = s.X,
+                            cy = s.Y,
+                            scale = s.Scale * s.Size * touchScale,
+                            opacity = 1f + s.Opacity
+                        });
+                    }
+                }
+                return anyVisible;
+            }
+
+            private static void RasterizeColors(DepthLayerState layer, int w, int h, float aspect)
+            {
+                var defCol = new Color32(
+                    (byte)Mathf.RoundToInt(DefaultFieldColor.r * 255f),
+                    (byte)Mathf.RoundToInt(DefaultFieldColor.g * 255f),
+                    (byte)Mathf.RoundToInt(DefaultFieldColor.b * 255f),
+                    255);
+                for (int i = 0; i < layer.ActiveColorPixels.Length; i++)
+                {
+                    layer.ActiveColorPixels[i] = defCol;
+                    layer.DisabledColorPixels[i] = defCol;
+                }
+
+                float invAspect = 1f / Mathf.Max(0.01f, aspect);
+                for (int a = 0; a < layer.Areas.Count; a++)
+                {
+                    var area = layer.Areas[a];
+                    if (area.Gpu.hx <= 0f || area.Gpu.hy <= 0f) continue;
+                    var col32 = new Color32(
+                        (byte)Mathf.RoundToInt(Mathf.Clamp01(area.Color.r) * 255f),
+                        (byte)Mathf.RoundToInt(Mathf.Clamp01(area.Color.g) * 255f),
+                        (byte)Mathf.RoundToInt(Mathf.Clamp01(area.Color.b) * 255f),
+                        255);
+                    float c = Mathf.Cos(area.Gpu.angleRadians);
+                    float s = Mathf.Sin(area.Gpu.angleRadians);
+                    float extX = Mathf.Abs(c) * area.Gpu.hx + Mathf.Abs(s) * area.Gpu.hy;
+                    float extY = Mathf.Abs(s) * area.Gpu.hx + Mathf.Abs(c) * area.Gpu.hy;
+
+                    int minX = Mathf.Clamp(Mathf.FloorToInt(((area.Gpu.cx - extX) * 0.5f + 0.5f) * w), 0, w - 1);
+                    int maxX = Mathf.Clamp(Mathf.CeilToInt(((area.Gpu.cx + extX) * 0.5f + 0.5f) * w), 0, w - 1);
+                    int minY = Mathf.Clamp(Mathf.FloorToInt((((area.Gpu.cy - extY) * aspect) * 0.5f + 0.5f) * h), 0, h - 1);
+                    int maxY = Mathf.Clamp(Mathf.CeilToInt((((area.Gpu.cy + extY) * aspect) * 0.5f + 0.5f) * h), 0, h - 1);
+                    var target = area.IsActive ? layer.ActiveColorPixels : layer.DisabledColorPixels;
+
+                    for (int y = minY; y <= maxY; y++)
+                    {
+                        float py = (((y + 0.5f) / h) * 2f - 1f) * invAspect;
+                        float dy = py - area.Gpu.cy;
+                        int row = y * w;
+                        for (int x = minX; x <= maxX; x++)
+                        {
+                            float px = ((x + 0.5f) / w) * 2f - 1f;
+                            float dx = px - area.Gpu.cx;
+                            float lx = c * dx + s * dy;
+                            float ly = -s * dx + c * dy;
+                            if (Mathf.Abs(lx) <= area.Gpu.hx && Mathf.Abs(ly) <= area.Gpu.hy)
+                                target[row + x] = col32;
+                        }
+                    }
+                }
+
+                layer.RawActiveColorsTex.SetPixels32(layer.ActiveColorPixels);
+                layer.RawActiveColorsTex.Apply(false, false);
+                layer.DisabledColorsTex.SetPixels32(layer.DisabledColorPixels);
+                layer.DisabledColorsTex.Apply(false, false);
+            }
 
             public void Dispose()
             {
-                Hide();
-                _areaBuffer?.Release(); _areaBuffer = null;
-                _touchBuffer?.Release(); _touchBuffer = null;
-                ReleaseRt(ref _sourcesRt); ReleaseRt(ref _auxSourcesRt);
-                ReleaseRt(ref _composeRt); ReleaseRt(ref _auxComposeRt);
-                ReleaseRt(ref _effectRt); ReleaseRt(ref _ringA); ReleaseRt(ref _ringB);
-                ReleaseRt(ref _effectNormRt); ReleaseRt(ref _auxNormRt);
-                if (_quad != null) { UnityEngine.Object.Destroy(_quad); _quad = null; }
-                if (_mat != null) { UnityEngine.Object.Destroy(_mat); _mat = null; }
-            }
-
-            private static void ReleaseRt(ref RenderTexture rt)
-            {
-                if (rt != null) { rt.Release(); UnityEngine.Object.Destroy(rt); rt = null; }
+                foreach (var l in _layers.Values) l.Dispose();
+                _layers.Clear();
             }
         }
     }

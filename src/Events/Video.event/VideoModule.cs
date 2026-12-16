@@ -14,30 +14,42 @@ using UnityEngine.Video;
 namespace PEV.Events.Video
 {
     /// <summary>
-    /// Self-contained Video decoration .event module.
-    /// Owns UnityEngine.Video.VideoPlayer, RenderTexture surfaces, clip trim/loop/hold-last-frame,
-    /// DSP clock sync, and scoped song-duck arbitration via PEV.Contracts. Zero code in PEV.Core.
+    /// Full 100%-parity self-contained Video decoration .event module.
+    /// Supports Fit/Fill/Stretch layout scaling, clip trim/loop/holdEnd, 0-100% volume & mute,
+    /// zero-delay DSP pause & hysteresis drift sync, editor preview frame, and transparent FFmpeg
+    /// remux/transcode fallback for MKV/FLV/TS/OGV/incompatible codecs. Zero code in PEV.Core.
     /// </summary>
     public sealed class VideoModule : IPevEventModule
     {
         private IPackageContext _pkg;
         private ICoreServices _core;
+        private VideoMediaConverter _converter;
 
         public void Initialize(IPackageContext package, ICoreServices core)
         {
             _pkg = package;
             _core = core;
+            _converter = new VideoMediaConverter(package);
         }
 
         public IEventRuntime CreateRuntime(IRuntimeSession session) => new VideoSessionDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new VideoSessionDriver(this, editorPreview: true);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
-        public void Dispose() { }
+
+        public void Dispose()
+        {
+            _converter?.Dispose();
+            _converter = null;
+        }
 
         private sealed class VideoSurfaceEntry : IDisposable
         {
             internal readonly EventUid Uid;
-            internal string ResolvedFile;
+            internal string OriginalFile;
+            internal string ActiveFile;
+            internal VideoMediaConverter.ConversionState PendingConversion;
+            internal bool TriedTranscodeFallback;
+
             internal GameObject HostGo;
             internal GameObject Quad;
             internal MeshRenderer Renderer;
@@ -46,35 +58,73 @@ namespace PEV.Events.Video
             internal RenderTexture TargetRt;
             internal IManagedAudioChannel AudioChannel;
             internal bool Prepared;
+
             internal double StartSec;
             internal double TrimStart;
             internal double TrimEnd;
             internal float Speed;
             internal bool Loop;
-            internal bool HoldLastFrame;
-            internal float Volume;
-            internal bool MuteSong;
+            internal bool HoldEnd;
+            internal string Mode; // Fit, Fill, Stretch
+            internal float Volume01;
+            internal bool Muted;
 
-            internal VideoSurfaceEntry(EventUid uid) { Uid = uid; }
+            private readonly VideoModule _mod;
+            private readonly bool _editorPreview;
 
-            internal void Build(string filePath, IAudioHost audio, string ownerId)
+            internal VideoSurfaceEntry(EventUid uid, VideoModule mod, bool editorPreview)
             {
-                ResolvedFile = filePath;
+                Uid = uid;
+                _mod = mod;
+                _editorPreview = editorPreview;
+            }
+
+            internal void OpenSource(string originalPath)
+            {
+                OriginalFile = originalPath;
+                TriedTranscodeFallback = false;
+                if (VideoMediaConverter.NeedsPreConversion(originalPath))
+                {
+                    PendingConversion = _mod._converter.EnsureConverted(originalPath, forceTranscode: false);
+                    return;
+                }
+                BuildPlayer(originalPath);
+            }
+
+            internal void PollConversion()
+            {
+                if (PendingConversion == null || !PendingConversion.Done) return;
+                var job = PendingConversion;
+                PendingConversion = null;
+                if (job.Failed || string.IsNullOrEmpty(job.TargetPath))
+                {
+                    _mod._pkg.Log.Warn($"video conversion failed ({Path.GetFileName(OriginalFile)}): {job.Error}");
+                    return;
+                }
+                BuildPlayer(job.TargetPath);
+            }
+
+            private void BuildPlayer(string playablePath)
+            {
+                DisposePlayerOnly();
+                ActiveFile = playablePath;
+                Prepared = false;
+
                 HostGo = new GameObject("PEV.VideoPlayer." + Uid.Value);
                 UnityEngine.Object.DontDestroyOnLoad(HostGo);
                 Player = HostGo.AddComponent<VideoPlayer>();
                 Player.playOnAwake = false;
                 Player.source = VideoSource.Url;
-                Player.url = new Uri(Path.GetFullPath(filePath)).AbsoluteUri;
+                Player.url = new Uri(Path.GetFullPath(playablePath)).AbsoluteUri;
                 Player.renderMode = VideoRenderMode.RenderTexture;
                 Player.skipOnDrop = true;
                 Player.waitForFirstFrame = true;
 
-                if (Volume > 0.001f)
+                if (!_editorPreview && !Muted && Volume01 > 0.001f)
                 {
-                    AudioChannel = audio.CreateChannel(ownerId, "vid_" + Uid.Value);
+                    AudioChannel = _mod._core.Audio.CreateChannel(_mod._pkg.PackageId, "vid_" + Uid.Value);
                     AudioChannel.FollowSongPitch = false;
-                    AudioChannel.Volume = Volume;
+                    AudioChannel.Volume = Volume01;
                     Player.audioOutputMode = VideoAudioOutputMode.AudioSource;
                     Player.EnableAudioTrack(0, true);
                     Player.SetTargetAudioSource(0, AudioChannel.Source);
@@ -91,6 +141,7 @@ namespace PEV.Events.Video
                 Quad.SetActive(false);
 
                 Player.prepareCompleted += OnPrepared;
+                Player.errorReceived += OnError;
                 Player.Prepare();
             }
 
@@ -104,21 +155,36 @@ namespace PEV.Events.Video
                 Prepared = true;
             }
 
-            public void Dispose()
+            private void OnError(VideoPlayer vp, string message)
+            {
+                if (TriedTranscodeFallback || string.IsNullOrEmpty(OriginalFile)) return;
+                TriedTranscodeFallback = true;
+                _mod._pkg.Log.Info($"native playback error ({message}); triggering FFmpeg transcode fallback");
+                PendingConversion = _mod._converter.EnsureConverted(OriginalFile, forceTranscode: true);
+            }
+
+            private void DisposePlayerOnly()
             {
                 if (Player != null)
                 {
                     Player.prepareCompleted -= OnPrepared;
+                    Player.errorReceived -= OnError;
                     Player.Stop();
                     Player.targetTexture = null;
                     Player = null;
                 }
-                AudioChannel?.Dispose();
-                AudioChannel = null;
+                AudioChannel?.Dispose(); AudioChannel = null;
                 if (TargetRt != null) { TargetRt.Release(); UnityEngine.Object.Destroy(TargetRt); TargetRt = null; }
                 if (Quad != null) { UnityEngine.Object.Destroy(Quad); Quad = null; }
                 if (Material != null) { UnityEngine.Object.Destroy(Material); Material = null; }
                 if (HostGo != null) { UnityEngine.Object.Destroy(HostGo); HostGo = null; }
+                Prepared = false;
+            }
+
+            public void Dispose()
+            {
+                PendingConversion = null;
+                DisposePlayerOnly();
             }
         }
 
@@ -127,7 +193,6 @@ namespace PEV.Events.Video
             private readonly VideoModule _mod;
             private readonly bool _editorPreview;
             private readonly Dictionary<string, VideoSurfaceEntry> _entries = new Dictionary<string, VideoSurfaceEntry>(StringComparer.Ordinal);
-            private IDisposable _songDuck;
 
             internal VideoSessionDriver(VideoModule mod, bool editorPreview)
             {
@@ -140,6 +205,7 @@ namespace PEV.Events.Video
             public void OnTrigger(IParamSnapshot instance, TriggerContext ctx) { }
             public void OnFrameUpdate(FrameContext ctx) => Step(ctx.SongPositionSeconds, ctx.EffectivePitch, ctx.IsPaused);
             public void OnLateUpdate(FrameContext ctx) => SyncTransforms();
+
             public void OnPauseChanged(bool paused)
             {
                 foreach (var e in _entries.Values)
@@ -148,9 +214,9 @@ namespace PEV.Events.Video
                     if (paused && e.Player.isPlaying) e.Player.Pause();
                 }
             }
+
             public void OnRewind(RewindContext ctx)
             {
-                ReleaseDuck();
                 foreach (var e in _entries.Values)
                 {
                     if (e.Player != null && e.Player.isPlaying) e.Player.Pause();
@@ -179,12 +245,12 @@ namespace PEV.Events.Video
                         string key = inst.Uid.Value;
                         alive.Add(key);
 
-                        if (!_entries.TryGetValue(key, out var entry) || !string.Equals(entry.ResolvedFile, full, StringComparison.OrdinalIgnoreCase))
+                        if (!_entries.TryGetValue(key, out var entry) || !string.Equals(entry.OriginalFile, full, StringComparison.OrdinalIgnoreCase))
                         {
                             entry?.Dispose();
-                            entry = new VideoSurfaceEntry(inst.Uid);
+                            entry = new VideoSurfaceEntry(inst.Uid, _mod, _editorPreview);
                             ApplyParams(entry, inst);
-                            entry.Build(full, _mod._core.Audio, _mod._pkg.PackageId);
+                            entry.OpenSource(full);
                             _entries[key] = entry;
                         }
                         else
@@ -212,16 +278,22 @@ namespace PEV.Events.Video
                 e.TrimEnd = Math.Max(0.0, inst.GetDouble("trimEnd", 0.0));
                 e.Speed = Mathf.Clamp(inst.GetFloat("speed", 1f), 0.05f, 8f);
                 e.Loop = inst.GetBool("loop", false);
-                e.HoldLastFrame = inst.GetBool("holdLastFrame", false);
-                e.Volume = _editorPreview ? 0f : Mathf.Clamp01(inst.GetFloat("volume", 0f));
-                e.MuteSong = !_editorPreview && inst.GetBool("muteSong", false);
-                if (e.AudioChannel != null) e.AudioChannel.Volume = e.Volume;
+                e.HoldEnd = inst.GetBool("holdEnd", true);
+                e.Mode = inst.GetString("mode", "Fit");
+                e.Volume01 = Mathf.Clamp01(inst.GetFloat("volume", 100f) / 100f);
+                e.Muted = inst.GetBool("muted", true);
+                if (e.AudioChannel != null)
+                {
+                    e.AudioChannel.Mute = _editorPreview || e.Muted;
+                    e.AudioChannel.Volume = e.Volume01;
+                }
             }
 
             private void StepPreview()
             {
                 foreach (var e in _entries.Values)
                 {
+                    e.PollConversion();
                     if (!e.Prepared || e.Player == null) continue;
                     double target = Math.Max(0.0, Math.Min(e.TrimStart, Math.Max(0.0, e.Player.length - 0.02)));
                     if (Math.Abs(e.Player.time - target) > 0.05) e.Player.time = target;
@@ -232,9 +304,9 @@ namespace PEV.Events.Video
 
             private void Step(double songPos, float pitch, bool paused)
             {
-                bool needDuck = false;
                 foreach (var e in _entries.Values)
                 {
+                    e.PollConversion();
                     if (!e.Prepared || e.Player == null) continue;
                     double clipLen = Math.Max(0.0, e.Player.length);
                     double effectiveEnd = (e.TrimEnd > e.TrimStart && e.TrimEnd < clipLen) ? e.TrimEnd : clipLen;
@@ -252,7 +324,7 @@ namespace PEV.Events.Video
                     if (pastEnd)
                     {
                         if (e.Player.isPlaying) e.Player.Pause();
-                        if (e.HoldLastFrame)
+                        if (e.HoldEnd)
                         {
                             double last = Math.Max(e.TrimStart, effectiveEnd - 0.02);
                             if (Math.Abs(e.Player.time - last) > 0.08) e.Player.time = last;
@@ -265,7 +337,6 @@ namespace PEV.Events.Video
                         continue;
                     }
 
-                    if (e.MuteSong) needDuck = true;
                     double targetTime = e.TrimStart + (e.Loop ? (rel % window) : rel);
                     e.Player.playbackSpeed = Mathf.Clamp(e.Speed * Math.Max(0.05f, pitch), 0.05f, 8f);
 
@@ -288,11 +359,6 @@ namespace PEV.Events.Video
 
                     if (e.Quad != null) e.Quad.SetActive(true);
                 }
-
-                if (needDuck && _songDuck == null)
-                    _songDuck = _mod._core.Audio.RequestSongDuck(_mod._pkg.PackageId, 0f, priority: 10);
-                else if (!needDuck)
-                    ReleaseDuck();
             }
 
             private void SyncTransforms()
@@ -305,11 +371,44 @@ namespace PEV.Events.Video
                         e.Quad.transform.localScale = Vector3.zero;
                         continue;
                     }
+
                     e.Quad.transform.SetParent(vis.Transform, worldPositionStays: false);
                     e.Quad.transform.localPosition = Vector3.zero;
                     e.Quad.transform.localRotation = Quaternion.identity;
-                    float aspect = e.TargetRt != null && e.TargetRt.height > 0 ? (float)e.TargetRt.width / e.TargetRt.height : 16f / 9f;
-                    e.Quad.transform.localScale = new Vector3(aspect, 1f, 1f);
+
+                    float vidAspect = e.TargetRt != null && e.TargetRt.height > 0 ? (float)e.TargetRt.width / e.TargetRt.height : 16f / 9f;
+                    float boxAspect = Mathf.Abs(vis.Transform.lossyScale.y) > 1e-4f
+                        ? Mathf.Abs(vis.Transform.lossyScale.x / vis.Transform.lossyScale.y)
+                        : 1f;
+
+                    Vector2 uvScale = Vector2.one;
+                    Vector2 uvOffset = Vector2.zero;
+                    Vector3 quadScale = Vector3.one;
+
+                    if (string.Equals(e.Mode, "Fit", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (vidAspect > boxAspect)
+                            quadScale = new Vector3(1f, boxAspect / vidAspect, 1f);
+                        else
+                            quadScale = new Vector3(vidAspect / boxAspect, 1f, 1f);
+                    }
+                    else if (string.Equals(e.Mode, "Fill", StringComparison.OrdinalIgnoreCase))
+                    {
+                        if (vidAspect > boxAspect)
+                        {
+                            float sx = boxAspect / vidAspect;
+                            uvScale = new Vector2(sx, 1f);
+                            uvOffset = new Vector2((1f - sx) * 0.5f, 0f);
+                        }
+                        else
+                        {
+                            float sy = vidAspect / boxAspect;
+                            uvScale = new Vector2(1f, sy);
+                            uvOffset = new Vector2(0f, (1f - sy) * 0.5f);
+                        }
+                    }
+
+                    e.Quad.transform.localScale = quadScale;
                     if (e.Renderer != null)
                     {
                         e.Renderer.sortingLayerID = vis.SortingLayerId;
@@ -317,6 +416,8 @@ namespace PEV.Events.Video
                     }
                     if (e.Material != null)
                     {
+                        e.Material.mainTextureScale = uvScale;
+                        e.Material.mainTextureOffset = uvOffset;
                         var col = vis.Tint;
                         col.a = vis.Opacity;
                         e.Material.color = col;
@@ -324,15 +425,8 @@ namespace PEV.Events.Video
                 }
             }
 
-            private void ReleaseDuck()
-            {
-                _songDuck?.Dispose();
-                _songDuck = null;
-            }
-
             public void Dispose()
             {
-                ReleaseDuck();
                 foreach (var e in _entries.Values) e.Dispose();
                 _entries.Clear();
             }

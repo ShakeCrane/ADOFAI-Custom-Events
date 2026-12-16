@@ -16,38 +16,74 @@
     "entryType": "PEV.Events.ColorGrading.ColorGradingModule"
   },
   "params": [
-    { "name": "enabled", "type": "Bool", "default": true, "group": "Basic", "label": { "en": "Enable Grade", "zh-CN": "启用调色" } },
-    { "name": "strength", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "Basic", "label": { "en": "Strength", "zh-CN": "强度" } },
-    { "name": "exposure", "type": "Float", "default": 0, "min": -5, "max": 5, "group": "Basic", "label": { "en": "Exposure", "zh-CN": "曝光" } },
-    { "name": "brightness", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "label": { "en": "Brightness", "zh-CN": "亮度" } },
-    { "name": "contrast", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "label": { "en": "Contrast", "zh-CN": "对比度" } },
-    { "name": "saturation", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "label": { "en": "Saturation", "zh-CN": "饱和度" } },
-    { "name": "vibrance", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "label": { "en": "Vibrance", "zh-CN": "自然饱和度" } },
-    { "name": "temperature", "type": "Float", "default": 0, "min": -100, "max": 100, "group": "Tone", "label": { "en": "Temperature", "zh-CN": "色温" } },
-    { "name": "tint", "type": "Float", "default": 0, "min": -100, "max": 100, "group": "Tone", "label": { "en": "Tint", "zh-CN": "色调" } },
-    { "name": "highlights", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "label": { "en": "Highlights", "zh-CN": "高光" } },
-    { "name": "shadows", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "label": { "en": "Shadows", "zh-CN": "阴影" } },
-    { "name": "whites", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "label": { "en": "Whites", "zh-CN": "白色色阶" } },
-    { "name": "blacks", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "label": { "en": "Blacks", "zh-CN": "黑色色阶" } },
-    { "name": "gamma", "type": "Float", "default": 1, "min": 0.1, "max": 5, "group": "Tone", "label": { "en": "Gamma", "zh-CN": "伽马" } },
-    { "name": "curveMaster", "type": "String", "default": "0,0;1,1", "group": "Curves", "label": { "en": "Master Curve", "zh-CN": "主曲线" } },
-    { "name": "curveRed", "type": "String", "default": "0,0;1,1", "group": "Curves", "label": { "en": "Red Curve", "zh-CN": "红曲线" } },
-    { "name": "curveGreen", "type": "String", "default": "0,0;1,1", "group": "Curves", "label": { "en": "Green Curve", "zh-CN": "绿曲线" } },
-    { "name": "curveBlue", "type": "String", "default": "0,0;1,1", "group": "Curves", "label": { "en": "Blue Curve", "zh-CN": "蓝曲线" } },
+    { "name": "enabled", "type": "Bool", "default": true, "group": "Basic", "order": 0, "label": { "en": "Enable Grade", "zh-CN": "启用调色" } },
+    { "name": "strength", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "Basic", "order": 1, "label": { "en": "Strength", "zh-CN": "强度" } },
     {
-      "name": "lutPreset",
-      "type": "Choice",
-      "default": "None",
-      "group": "LUT",
+      "name": "mode", "type": "Choice", "default": "Replace", "group": "Basic", "order": 2,
+      "options": [
+        { "value": "Replace", "label": { "en": "Replace Previous", "zh-CN": "替换前一个" } },
+        { "value": "Stack", "label": { "en": "Stack on Previous", "zh-CN": "叠加在前一个上" } }
+      ],
+      "label": { "en": "Combine", "zh-CN": "组合方式" }
+    },
+    { "name": "duration", "type": "Float", "default": 0, "min": 0, "max": 64, "unit": "beats", "group": "Basic", "order": 3, "label": { "en": "Fade In", "zh-CN": "渐变时长" } },
+    {
+      "name": "ease", "type": "Choice", "default": "OutCubic", "group": "Basic", "order": 4,
+      "options": ["Linear", "InSine", "OutSine", "InOutSine", "InQuad", "OutQuad", "InOutQuad", "InCubic", "OutCubic", "InOutCubic", "OutExpo"],
+      "label": { "en": "Ease", "zh-CN": "缓动" }
+    },
+    { "name": "exposure", "type": "Float", "default": 0, "min": -5, "max": 5, "unit": "stops", "group": "Basic", "order": 10, "label": { "en": "Exposure", "zh-CN": "曝光" } },
+    { "name": "brightness", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 11, "label": { "en": "Brightness", "zh-CN": "亮度" } },
+    { "name": "contrast", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 12, "label": { "en": "Contrast", "zh-CN": "对比度" } },
+    { "name": "saturation", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 13, "label": { "en": "Saturation", "zh-CN": "饱和度" } },
+    { "name": "vibrance", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 14, "label": { "en": "Vibrance", "zh-CN": "自然饱和度" } },
+    { "name": "temperature", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 15, "label": { "en": "Temperature", "zh-CN": "色温" } },
+    { "name": "tint", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Basic", "order": 16, "label": { "en": "Tint", "zh-CN": "色调" } },
+
+    { "name": "highlights", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "order": 0, "label": { "en": "Highlights", "zh-CN": "高光" } },
+    { "name": "shadows", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "order": 1, "label": { "en": "Shadows", "zh-CN": "阴影" } },
+    { "name": "whites", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "order": 2, "label": { "en": "Whites", "zh-CN": "白色阶" } },
+    { "name": "blacks", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Tone", "order": 3, "label": { "en": "Blacks", "zh-CN": "黑色阶" } },
+    { "name": "gamma", "type": "Float", "default": 1, "min": 0.2, "max": 5, "group": "Tone", "order": 4, "label": { "en": "Gamma", "zh-CN": "伽马" } },
+
+    { "name": "gainR", "type": "Float", "default": 1, "min": 0, "max": 4, "group": "Channels", "order": 0, "label": { "en": "Red Gain", "zh-CN": "红增益" } },
+    { "name": "gainG", "type": "Float", "default": 1, "min": 0, "max": 4, "group": "Channels", "order": 1, "label": { "en": "Green Gain", "zh-CN": "绿增益" } },
+    { "name": "gainB", "type": "Float", "default": 1, "min": 0, "max": 4, "group": "Channels", "order": 2, "label": { "en": "Blue Gain", "zh-CN": "蓝增益" } },
+    { "name": "offsetR", "type": "Float", "default": 0, "min": -0.5, "max": 0.5, "group": "Channels", "order": 3, "label": { "en": "Red Offset", "zh-CN": "红偏移" } },
+    { "name": "offsetG", "type": "Float", "default": 0, "min": -0.5, "max": 0.5, "group": "Channels", "order": 4, "label": { "en": "Green Offset", "zh-CN": "绿偏移" } },
+    { "name": "offsetB", "type": "Float", "default": 0, "min": -0.5, "max": 0.5, "group": "Channels", "order": 5, "label": { "en": "Blue Offset", "zh-CN": "蓝偏移" } },
+
+    { "name": "liftXY", "type": "Vector2", "default": [0, 0], "group": "Wheels", "order": 0, "label": { "en": "Lift Colour", "zh-CN": "提升色相" } },
+    { "name": "liftL", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Wheels", "order": 1, "label": { "en": "Lift Luma", "zh-CN": "提升亮度" } },
+    { "name": "gammaXY", "type": "Vector2", "default": [0, 0], "group": "Wheels", "order": 2, "label": { "en": "Gamma Colour", "zh-CN": "中间调色相" } },
+    { "name": "gammaL", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Wheels", "order": 3, "label": { "en": "Gamma Luma", "zh-CN": "中间调亮度" } },
+    { "name": "gainXY", "type": "Vector2", "default": [0, 0], "group": "Wheels", "order": 4, "label": { "en": "Gain Colour", "zh-CN": "增益色相" } },
+    { "name": "gainL", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Wheels", "order": 5, "label": { "en": "Gain Luma", "zh-CN": "增益亮度" } },
+    { "name": "offsetXY", "type": "Vector2", "default": [0, 0], "group": "Wheels", "order": 6, "label": { "en": "Offset Colour", "zh-CN": "偏移色相" } },
+    { "name": "offsetL", "type": "Float", "default": 0, "min": -1, "max": 1, "group": "Wheels", "order": 7, "label": { "en": "Offset Luma", "zh-CN": "偏移亮度" } },
+
+    { "name": "curveMaster", "type": "String", "default": "0,0;1,1", "group": "Curves", "order": 0, "hideIf": ["showRaw", "false"], "label": { "en": "Master Curve", "zh-CN": "主曲线" } },
+    { "name": "curveRed", "type": "String", "default": "0,0;1,1", "group": "Curves", "order": 1, "hideIf": ["showRaw", "false"], "label": { "en": "Red Curve", "zh-CN": "红曲线" } },
+    { "name": "curveGreen", "type": "String", "default": "0,0;1,1", "group": "Curves", "order": 2, "hideIf": ["showRaw", "false"], "label": { "en": "Green Curve", "zh-CN": "绿曲线" } },
+    { "name": "curveBlue", "type": "String", "default": "0,0;1,1", "group": "Curves", "order": 3, "hideIf": ["showRaw", "false"], "label": { "en": "Blue Curve", "zh-CN": "蓝曲线" } },
+    { "name": "hueVsHue", "type": "String", "default": "0,0.5;1,0.5", "group": "Curves", "order": 4, "hideIf": ["showRaw", "false"], "label": { "en": "Hue vs Hue", "zh-CN": "色相对色相" } },
+    { "name": "hueVsSat", "type": "String", "default": "0,0.5;1,0.5", "group": "Curves", "order": 5, "hideIf": ["showRaw", "false"], "label": { "en": "Hue vs Saturation", "zh-CN": "色相对饱和度" } },
+    { "name": "hueVsLuma", "type": "String", "default": "0,0.5;1,0.5", "group": "Curves", "order": 6, "hideIf": ["showRaw", "false"], "label": { "en": "Hue vs Luma", "zh-CN": "色相对亮度" } },
+
+    { "name": "hslBands", "type": "String", "default": "0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0", "group": "HSL", "order": 0, "hideIf": ["showRaw", "false"], "label": { "en": "HSL Ranges", "zh-CN": "HSL 分区间" } },
+    { "name": "showRaw", "type": "Bool", "default": false, "group": "HSL", "order": 1, "label": { "en": "Show Raw Data Fields", "zh-CN": "显示原始数据字段" } },
+
+    {
+      "name": "lutPreset", "type": "Choice", "default": "None", "group": "LUT", "order": 0,
       "options": [
         { "value": "None", "label": { "en": "None", "zh-CN": "无" } },
-        { "value": "warm-film", "label": { "en": "Warm Film", "zh-CN": "暖色胶片" } },
-        { "value": "teal-orange", "label": { "en": "Teal & Orange", "zh-CN": "青橙电影" } },
-        { "value": "bleach-bypass", "label": { "en": "Bleach Bypass", "zh-CN": "漂白留银" } }
+        { "value": "BundledTealOrange", "label": { "en": "Teal & Orange", "zh-CN": "青橙" } },
+        { "value": "BundledBleachBypass", "label": { "en": "Bleach Bypass", "zh-CN": "漂白" } },
+        { "value": "BundledWarmFilm", "label": { "en": "Warm Film", "zh-CN": "暖胶片" } }
       ],
-      "label": { "en": "LUT Preset", "zh-CN": "内置 LUT" }
+      "label": { "en": "Built-in LUT", "zh-CN": "内置 LUT" }
     },
-    { "name": "lutFile", "type": "File", "default": "", "group": "LUT", "label": { "en": "Custom .cube File", "zh-CN": "自定义 LUT 文件" } },
-    { "name": "lutStrength", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "LUT", "label": { "en": "LUT Strength", "zh-CN": "LUT 强度" } }
+    { "name": "lutFile", "type": "String", "default": "", "group": "LUT", "order": 1, "label": { "en": "LUT File (.cube)", "zh-CN": "LUT 文件（.cube）" } },
+    { "name": "lutStrength", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "LUT", "order": 2, "label": { "en": "LUT Strength", "zh-CN": "LUT 强度" } }
   ]
 }
