@@ -1,0 +1,103 @@
+# ADOFAI Custom Events（`PEV.Core 2.0`）
+
+<p align="center">
+  <a href="./README.md">English</a> |
+  <strong>简体中文</strong> |
+  <a href="./README.ja.md">日本語</a> |
+  <a href="./README.ko.md">한국어</a>
+</p>
+
+**Programmable Events Core（`PEV.Core`）** 是面向《冰与火之舞（A Dance of Fire and Ice）》的**零具体功能纯净微内核模组**。它只负责将单文件自包含的 `.event` 事件包无缝嵌入原版关卡编辑器与游玩运行时，内核本身不包含任何具体特效或玩法逻辑。
+
+---
+
+## 核心理念
+
+- **内核彻底零具体功能**：`PEV.Core` 不认识什么是噪域、视频、FFmpeg、全屏调色、LUT、曲线或黑洞；所有具体功能 100% 封装在各自的 `.event` 包内部。
+- **原生优先寄生**：自定义可视化对象直接寄生为原版 `AddDecoration`（天然继承拖动、缩放、旋转、深度、`MoveDecorations`、多选、批量复制与 `Ctrl+Z` / `Ctrl+Y` 撤销重做）；自定义控制事件以原版安全格式寄生于轨道事件。
+- **面板洁净与空默认标签**：内部载体字段（`decorationImage`、`maskingTarget`）强制隐藏，绝不污染 `LevelEvent.data` 或用户标签；默认 `tag` 永远留空。
+- **严格单包自包含**：仅从当前谱面目录加载 `.event`，禁止包间依赖，确保分享谱面永不缺包。
+- **双档 `.event` 架构**：
+  - **轻量档（`JSON + JS`）**：零编译、仅几 KB，在受限 Jint 沙箱内静默运行，零信任弹窗。
+  - **原生档（内嵌受管 C# `.dll`）**：通过冻结契约 `PEV.Contracts` 接入完整引擎能力。首次遇到未知 SHA-256 指纹时弹出一次「事件名 + SHA-256」确认窗口；同意后永久记住该指纹、以后不再询问，拒绝则安全保持只读占位且不执行代码。
+
+---
+
+## 七大正交物理接触面（`PEV.Contracts`）
+
+`PEV.Contracts.dll` 是独立冻结的纯接口程序集（零 Harmony、零 Jint、零 `Assembly-CSharp` 依赖），完整覆盖事件与宿主交互的七个正交界面：
+
+1. **持久化与身份面**（`PEV.Contracts.Storage`）：原版安全 `EditorComment(@PEV2)` 与 `AddDecoration(pev2:)` 载体、全局唯一 UID 与不可变深拷贝快照。
+2. **包、资产与信任网关面**（`PEV.Contracts.Packages`）：谱面目录隔离扫描、包内虚拟文件系统、Mono 按 `(packageId, sha256)` 缓存程序集、SHA-256 信任确认与异常熔断。
+3. **编辑器、自定义控件插槽与 Undo/Redo 事务面**（`PEV.Contracts.Editor`）：原生面板裁剪与字段注入、`IInspectorWidget` 自定义控件插槽、原生 `Ctrl+Z` / `Ctrl+Y` 原子事务。
+4. **时间轴与确定性状态机面**（`PEV.Contracts.Lifecycle`）：编译期、开局、到格触发、帧更新/后更新、暂停恢复、确定性倒带与销毁回收。
+5. **游戏领域桥接面**（`PEV.Contracts.Game`）：轨道几何、BPM 与节拍时钟、星球、游玩统计、装饰查询、输入、实时信号订阅与编译期原生事件注入。
+6. **视听与叠加输出面**（`PEV.Contracts.Output`）：装饰视觉句柄、通用相机后处理 Pass、`scrConductor` 同步音频/DSP 与 FFT 频谱、通用叠加画布。
+7. **执行与多事件冲突仲裁面**（`PEV.Contracts.Arbitration`）：可合成相机增量通道、有序异常隔离后处理链、原曲压低/静音作用域合并、优先级控制覆写栈与轻量档 JS 沙箱（`pev.*`）。
+
+---
+
+## 官方 `.event` 事件包
+
+全部 7 个完整版 2.0 事件包位于 [`template-events/`](./template-events) 及 [Releases 页面](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest)：
+
+| 事件包 | 档位 | 说明 |
+|---|---|---|
+| `CameraWarp.event` | 轻量档（JS） | 原生缓动前景闪光 + 可合成相机震动 |
+| `ScreenShake.event` | 轻量档（JS） | 支持目标格解析与跨变速 BPM 计时的衰减震动 |
+| `Pulse.event` | 轻量档（JS） | 首尾平滑淡入淡出的呼吸脉冲叠加效果 |
+| `BlackHole.event` | 原生档（C#） | 按原生深度分层的引力透镜装饰（GPU 计算 + CPU 兜底） |
+| `ColorGrading.event` | 原生档（C#） | 专业全屏调色：四向色轮、主/RGB/色相曲线、8 段 HSL、`.cube` LUT、实时示波器与时间轴交叉淡化 |
+| `Video.event` | 原生档（C#） | 装饰视频播放：完整/填满裁切/拉伸缩放、裁剪循环、保持末帧、DSP 同步与 FFmpeg 自动转码缓存 |
+| `NoiseField.event` | 原生档（C#） | 多深度 GPU 噪域（`pev.noise-field` + 伴生 `pev.noise-field-state`）：海岸线、发光外扩、自定义着色与星球触点涟漪 |
+
+---
+
+## 安装与使用
+
+1. 为《冰与火之舞》安装 [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21)。
+2. 前往 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest) 下载 `PEV.Core-2.0.0.zip`，拖入 UMM 的 **Mods** 标签页安装。
+3. 将谱面所需的 `.event` 文件放到 `level.adofai` 同级目录下，用编辑器打开谱面即可。
+4. 轻量档 `.event` 直接静默加载；首次遇到新的原生档 `.event` 时，核对事件名与 SHA-256 指纹并同意一次即可永久放行。
+
+---
+
+## 仓库目录结构
+
+```text
+src/
+├── PEV.Contracts/        # 独立冻结的七大接触面契约（PEV.Contracts.dll）
+├── PEV.Core/             # 零具体功能的纯净微内核（PEV.Core.dll）
+├── PEV.EventSDK/         # 内核外可选开源辅助库（供 .event 作者按需编入）
+├── Events/               # 全部 7 个官方自包含 .event 源码
+└── UnityShaders/         # HLSL / Compute / Unity 着色器源码
+template-events/          # 开箱即用的已打包 2.0 .event 事件包
+tools/                    # 打包器、发布构建器、纯净度测试与 Shader Bundle 构建工具
+docs/                     # 架构基线报告、2.0 开发指南与第三方许可声明
+```
+
+---
+
+## 从源码构建与测试
+
+环境要求：.NET SDK（`net48`）、Python 3.10+、本地已安装 UMM 的 ADOFAI r150。
+
+```powershell
+# 1. 还原 Jint / Acornima 依赖
+python tools/restore_dependencies.py
+
+# 2. 构建 PEV.Core 2.0 正式发布包及全部 7 个 .event 包
+python tools/build_release.py --version 2.0.0 --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
+
+# 3. 运行纯净度门禁（核心/契约零业务词）与事件包校验测试
+python tools/test_v2_suite.py
+```
+
+---
+
+## 文档与许可
+
+- [PEV.Core 2.0 微内核基线与实机验收报告](./docs/CORE-BASELINE.md)
+- [PEV 2.0 `.event` 开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)
+- [第三方组件许可](./docs/third-party/README.md)
+- 开源协议：[LICENSE](./LICENSE)
