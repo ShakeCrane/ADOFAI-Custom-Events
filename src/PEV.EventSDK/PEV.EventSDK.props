@@ -1,0 +1,12 @@
+<Project>
+  <!-- Modular source-compile helpers: each .event compiles only the helpers it opts into,
+       keeping every runtime/*.dll tiny, self-contained, and collision-free on Mono (.NET 4.8). -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Visual\QuadVisualHelpers.cs" Link="EventSDK\QuadVisualHelpers.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(UseEventSdkColor)' == 'true'">
+    <Compile Include="$(MSBuildThisFileDirectory)Color\CurveBaker.cs" Link="EventSDK\CurveBaker.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)Color\CubeLutParser.cs" Link="EventSDK\CubeLutParser.cs" />
+    <Compile Include="$(MSBuildThisFileDirectory)UI\ImGuiColorControls.cs" Link="EventSDK\ImGuiColorControls.cs" />
+  </ItemGroup>
+</Project>
