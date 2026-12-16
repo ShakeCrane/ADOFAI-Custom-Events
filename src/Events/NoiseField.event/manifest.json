@@ -26,7 +26,10 @@
       "icon": "icon.png",
       "name": {
         "en": "Add Noise Field",
-        "zh-CN": "添加噪域"
+        "zh-CN": "添加噪域",
+        "zh-TW": "新增噪域",
+        "ja": "ノイズ領域を追加",
+        "ko": "노이즈 영역 추가"
       },
       "decoration": {
         "defaultColor": "ff5454",
@@ -36,8 +39,11 @@
       },
       "params": [
         { "name": "invert", "type": "Bool", "default": false, "group": "Geometry", "order": 0, "label": { "en": "Invert Region", "zh-CN": "反转区域" } },
-        { "name": "coastWidth", "type": "Float", "default": 0.5, "min": 0, "max": 4, "group": "Style", "order": 1, "label": { "en": "Coastline Width", "zh-CN": "海岸线宽度" } },
-        { "name": "outlineWidth", "type": "Float", "default": 0.045, "min": 0.005, "max": 0.5, "group": "Style", "order": 2, "label": { "en": "Outline Width", "zh-CN": "边缘线宽度" } }
+        { "name": "coastWidth", "type": "Float", "default": 0.5, "min": 0, "max": 4, "group": "DepthStyle", "order": 1, "label": { "en": "Coastline Width (World)", "zh-CN": "海岸线宽度（世界单位）" } },
+        { "name": "outlineWidth", "type": "Float", "default": 0.045, "min": 0.005, "max": 0.5, "group": "DepthStyle", "order": 2, "label": { "en": "Outline Width (World)", "zh-CN": "边缘宽度（世界单位）" } },
+        { "name": "touchOpacity", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "DepthStyle", "order": 3, "label": { "en": "Contact Opacity", "zh-CN": "触点透明度" } },
+        { "name": "touchSize", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 4, "label": { "en": "Contact Size", "zh-CN": "触点大小" } },
+        { "name": "animationSpeed", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 5, "label": { "en": "Animation Speed", "zh-CN": "动画速度" } }
       ]
     },
     {
@@ -47,7 +53,10 @@
       "icon": "included/state-icon.png",
       "name": {
         "en": "Change Noise Field State",
-        "zh-CN": "更改噪域状态"
+        "zh-CN": "更改噪域状态",
+        "zh-TW": "更改噪域狀態",
+        "ja": "ノイズ領域の状態を変更",
+        "ko": "노이즈 영역 상태 변경"
       },
       "params": [
         { "name": "tag", "type": "String", "default": "", "order": 0, "label": { "en": "Target Tag", "zh-CN": "目标标签" } },

@@ -8,7 +8,10 @@
   "icon": "icon.png",
   "name": {
     "en": "Video",
-    "zh-CN": "视频"
+    "zh-CN": "视频",
+    "zh-TW": "影片",
+    "ja": "動画",
+    "ko": "비디오"
   },
   "decoration": {
     "defaultColor": "ffffff",
@@ -23,13 +26,22 @@
   },
   "params": [
     { "name": "file", "type": "File", "fileKind": "Video", "default": "", "group": "Video", "order": 0, "label": { "en": "Video File", "zh-CN": "视频文件" } },
-    { "name": "start", "type": "Float", "default": 0, "min": -3600, "max": 3600, "unit": "beats", "group": "Timing", "order": 0, "label": { "en": "Start (from tile)", "zh-CN": "起始（相对本格）" } },
+    { "name": "start", "type": "Float", "default": 0, "min": -3600, "max": 3600, "unit": "beats", "group": "Timing", "order": 0, "label": { "en": "Start (from this tile)", "zh-CN": "起始（相对本格）" } },
     { "name": "trimStart", "type": "Float", "default": 0, "min": 0, "max": 36000, "unit": "s", "group": "Timing", "order": 1, "label": { "en": "Clip In", "zh-CN": "裁剪起点" } },
     { "name": "trimEnd", "type": "Float", "default": 0, "min": 0, "max": 36000, "unit": "s", "group": "Timing", "order": 2, "label": { "en": "Clip Out (0 = end)", "zh-CN": "裁剪终点（0=片尾）" } },
     { "name": "speed", "type": "Float", "default": 1, "min": 0.05, "max": 8, "group": "Timing", "order": 3, "label": { "en": "Playback Speed", "zh-CN": "播放速度" } },
     { "name": "loop", "type": "Bool", "default": false, "group": "Timing", "order": 4, "label": { "en": "Loop Clip Range", "zh-CN": "循环裁剪区间" } },
-    { "name": "holdLastFrame", "type": "Bool", "default": false, "group": "Timing", "order": 5, "label": { "en": "Hold Last Frame", "zh-CN": "结束保持末帧" } },
-    { "name": "volume", "type": "Float", "default": 0, "min": 0, "max": 1, "group": "Audio", "order": 0, "label": { "en": "Video Volume", "zh-CN": "视频音量" } },
-    { "name": "muteSong", "type": "Bool", "default": false, "group": "Audio", "order": 1, "label": { "en": "Mute Chart Song", "zh-CN": "静音谱面原曲" } }
+    { "name": "holdEnd", "type": "Bool", "default": true, "group": "Timing", "order": 5, "label": { "en": "Hold Last Frame", "zh-CN": "结束时保持末帧" } },
+    {
+      "name": "mode", "type": "Choice", "default": "Fit", "group": "Layout", "order": 0,
+      "options": [
+        { "value": "Fit", "label": { "en": "Fit Inside", "zh-CN": "完整显示" } },
+        { "value": "Fill", "label": { "en": "Fill and Crop", "zh-CN": "填满并裁切" } },
+        { "value": "Stretch", "label": { "en": "Stretch", "zh-CN": "拉伸" } }
+      ],
+      "label": { "en": "Scaling", "zh-CN": "缩放方式" }
+    },
+    { "name": "volume", "type": "Float", "default": 100, "min": 0, "max": 100, "unit": "%", "group": "Audio", "order": 0, "label": { "en": "Volume", "zh-CN": "音量" } },
+    { "name": "muted", "type": "Bool", "default": true, "group": "Audio", "order": 1, "label": { "en": "Mute", "zh-CN": "静音" } }
   ]
 }
