@@ -1,0 +1,59 @@
+using System;
+using System.Collections.Generic;
+using PEV.Contracts.Storage;
+using UnityEngine;
+
+namespace PEV.Contracts.Editor
+{
+    public enum EditorTransactionKind
+    {
+        Commit = 0,
+        Undo = 1,
+        Redo = 2
+    }
+
+    public enum DiagnosticLevel
+    {
+        Info = 0,
+        Warning = 1,
+        Error = 2
+    }
+
+    /// <summary>Host interface for editor selection, native Undo/Redo transactions, and preview invalidation.</summary>
+    public interface IEditorHost
+    {
+        bool IsInEditor { get; }
+        bool IsPlayingInEditor { get; }
+        int CurrentFloor { get; }
+        IReadOnlyList<IParamSnapshot> AllInstances { get; }
+        IReadOnlyList<IParamSnapshot> SelectedInstances { get; }
+
+        /// <summary>Opens a native ADOFAI SaveState transaction scope so edits participate in Ctrl+Z / Ctrl+Y.</summary>
+        IDisposable BeginTransaction(string label = null);
+
+        /// <summary>Marks editor previews dirty so active preview sessions re-sync on the next update.</summary>
+        void NotifyPreviewDirty(EventUid? uid = null);
+
+        /// <summary>Reports a user-facing diagnostic note in the editor report panel.</summary>
+        void ReportDiagnostic(DiagnosticLevel level, string message);
+    }
+
+    /// <summary>Optional package-owned custom inspector/overlay UI mounted into the editor host slot.</summary>
+    public interface IInspectorWidget : IDisposable
+    {
+        void OnSelectionChanged(IReadOnlyList<IParamMutation> selection);
+        void OnTransactionApplied(EditorTransactionKind kind);
+        void OnDrawOverlayGui(Rect safeArea);
+        void MountUnityUi(RectTransform hostContainer);
+    }
+
+    /// <summary>Optional package-owned editor preview controller driven while editing (outside play mode).</summary>
+    public interface IEditorPreviewSession : IDisposable
+    {
+        void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances);
+        void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection);
+        void OnTransactionApplied(EditorTransactionKind kind);
+        void OnEditorUpdate(float deltaTime);
+        void OnEditorLateUpdate(float deltaTime);
+    }
+}
