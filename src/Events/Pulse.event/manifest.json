@@ -1,0 +1,58 @@
+{
+  "schema": 2,
+  "packageId": "pev.pulse",
+  "id": "pev.pulse",
+  "version": "2.0.0",
+  "kind": "action",
+  "category": "VisualFx",
+  "icon": "icon.png",
+  "name": {
+    "en": "Pulse",
+    "zh-CN": "脉冲"
+  },
+  "runtime": {
+    "tier": "script",
+    "script": "script/main.js"
+  },
+  "params": [
+    {
+      "name": "duration",
+      "type": "Float",
+      "default": 4,
+      "min": 0.25,
+      "max": 32,
+      "unit": "s",
+      "label": { "en": "Duration", "zh-CN": "持续时间" }
+    },
+    {
+      "name": "cycles",
+      "type": "Float",
+      "default": 2,
+      "min": 0.25,
+      "max": 32,
+      "label": { "en": "Pulse Cycles", "zh-CN": "呼吸次数" }
+    },
+    {
+      "name": "size",
+      "type": "Float",
+      "default": 0.8,
+      "min": 0.01,
+      "max": 3,
+      "label": { "en": "Size", "zh-CN": "大小" }
+    },
+    {
+      "name": "drift",
+      "type": "Float",
+      "default": 0.25,
+      "min": 0,
+      "max": 1,
+      "label": { "en": "Drift Radius", "zh-CN": "漂移半径" }
+    },
+    {
+      "name": "color",
+      "type": "Color",
+      "default": "66ddff",
+      "label": { "en": "Color", "zh-CN": "颜色" }
+    }
+  ]
+}
