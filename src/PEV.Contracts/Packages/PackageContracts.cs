@@ -54,7 +54,7 @@ namespace PEV.Contracts.Packages
         IModSettings Settings { get; }
         IPackageLogger Log { get; }
 
-        /// <summary>Resolves a safe chart-relative file path (e.g. a user-picked video or LUT next to level.adofai).</summary>
+        /// <summary>Resolves a safe chart-relative asset path next to level.adofai.</summary>
         string ResolveChartFile(string relativePath);
     }
 }

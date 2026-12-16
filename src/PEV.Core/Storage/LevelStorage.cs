@@ -4,51 +4,41 @@ using System.Linq;
 using System.Runtime.CompilerServices;
 using ADOFAI;
 using HarmonyLib;
+using PEV.Contracts.Storage;
+using PEV.Core;
 using PEV.Model;
 using PEV.Registry;
-using PEV.Scripting;
 using PEV.Util;
-using UnityEngine;
 using PropertyInfo = ADOFAI.PropertyInfo;
 
 namespace PEV.Storage
 {
+    public sealed class RestoreSummary
+    {
+        public int Restored;
+        public int Placeholders;
+        public readonly List<string> Problems = new List<string>();
+        public override string ToString() => $"restored={Restored}, placeholders={Placeholders}, problems={Problems.Count}";
+    }
+
+    public sealed class BakeSummary
+    {
+        public int Written;
+        public int RemovedStale;
+        public override string ToString() => $"written={Written}, removedStale={RemovedStale}";
+    }
+
     /// <summary>
-    /// Bridges between the on-disk representation and virtual events in memory.
-    ///
-    /// Two carriers exist:
-    ///
-    ///   EditorComment with an @PEV1 body  — the original form. Invisible to the game, so
-    ///                                       the event can never be selected or moved.
-    ///   AddDecoration row with our marker  — what a decoration-backed manifest uses. The
-    ///                                       row is a real decoration: scrDecorationManager
-    ///                                       indexes it, so dragging, tags and
-    ///                                       MoveDecorations all work with no code of ours.
-    ///
-    /// Storage invariants:
-    ///   1. only ours are touched
-    ///   2. unparseable payloads are left byte-for-byte intact
-    ///   3. nothing is deleted silently
-    ///   4. a failed encode leaves the originals in place
-    ///   5. version mismatches never rebind to the wrong definition
+    /// Surface 1: Persistence & Identity.
+    /// Bridges vanilla-safe EditorComment(@PEV2) & AddDecoration(pev2:) carriers to live LevelEvents
+    /// using ConditionalWeakTable (zero synthetic keys in LevelEvent.data!) and immutable cloned
+    /// snapshots across LevelEvent.Copy() for atomic Undo/Redo.
     /// </summary>
     public static class LevelStorage
     {
-        /// <summary>uid -> data. Keyed by identity for live event lookup and collision checks.</summary>
         private static readonly Dictionary<string, EventInstanceData> ByUid =
             new Dictionary<string, EventInstanceData>(StringComparer.Ordinal);
 
-        /// <summary>
-        /// Weak reference maps from LevelEvent -> EventInstanceData (and detached markers).
-        ///
-        /// Identity is NEVER stored inside LevelEvent.data (for example under a synthetic key):
-        /// ADOFAI's InspectorPanel.ShowPanel iterates selectedDecoration.GetData().Keys when
-        /// two or more decorations are multi-selected and indexes info.propertiesInfo[key], so
-        /// any foreign key in LevelEvent.data crashes multi-selection and batch duplication.
-        /// Instead, Harmony postfixes on LevelEvent.Copy() and CopyShallow() propagate ByRef
-        /// across undo/redo snapshots and copies, while decoration rows also carry their payload
-        /// inside the native maskingTarget field.
-        /// </summary>
         private static ConditionalWeakTable<LevelEvent, EventInstanceData> ByRef =
             new ConditionalWeakTable<LevelEvent, EventInstanceData>();
         private static ConditionalWeakTable<LevelEvent, object> Detached =
@@ -57,145 +47,6 @@ namespace PEV.Storage
 
         public static int AttachedCount => ByUid.Count;
 
-        public static bool TryGetData(LevelEvent ev, out EventInstanceData data)
-        {
-            data = null;
-            if (ev == null || Detached.TryGetValue(ev, out _)) return false;
-            return ByRef.TryGetValue(ev, out data);
-        }
-
-        /// <summary>Binds an editor event to its persisted data (place, copy, restore).</summary>
-        public static void Attach(LevelEvent ev, EventInstanceData data)
-        {
-            if (ev == null || data == null) return;
-
-            if (string.IsNullOrEmpty(data.Uid)) data.Uid = PEV.Util.StableId.NewUid();
-            if (ByUid.TryGetValue(data.Uid, out var existing) && !ReferenceEquals(existing, data))
-                data.Uid = StableId.NewUid();
-
-            ByUid[data.Uid] = data;
-            ByRef.Remove(ev);
-            ByRef.Add(ev, data);
-            Detached.Remove(ev);
-        }
-
-        /// <summary>Unbinds without touching the file. Bake only writes still-attached events.</summary>
-        public static void Detach(LevelEvent ev)
-        {
-            if (ev == null) return;
-            // Undo snapshots retain their own reference in ByRef. Keep data in ByUid until the
-            // level is cleared; Bake walks the current event list, so deleted events are excluded.
-            ByRef.Remove(ev);
-            Detached.Remove(ev);
-            Detached.Add(ev, DetachedMarker);
-        }
-
-        internal static void PropagateCopy(LevelEvent source, LevelEvent copy)
-        {
-            if (source == null || copy == null) return;
-            if (!TryGetData(source, out var data)) return;
-            ByRef.Remove(copy);
-            ByRef.Add(copy, data);
-            Detached.Remove(copy);
-        }
-
-        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.Copy))]
-        internal static class LevelEventCopyPatch
-        {
-            private static void Postfix(LevelEvent __instance, LevelEvent __result) =>
-                PropagateCopy(__instance, __result);
-        }
-
-        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.CopyShallow))]
-        internal static class LevelEventCopyShallowPatch
-        {
-            private static void Postfix(LevelEvent __instance, LevelEvent __result) =>
-                PropagateCopy(__instance, __result);
-        }
-
-        /// <summary>
-        /// Enforces the fundamental 1-to-1 identity invariant across a level: every custom
-        /// decoration row and every custom virtual event owns its own distinct EventInstanceData
-        /// and unique Uid. Recovers unattached decoration rows from their maskingTarget payload
-        /// (e.g. clipboard paste across chart reload or third-party mod clone) and splits any
-        /// shared or colliding Uid immediately so two rows can never overwrite each other in
-        /// preview, runtime, parameter edits, or save.
-        /// </summary>
-        public static int EnsureUniqueIdentities(LevelData level)
-        {
-            if (level == null) return 0;
-
-            int fixedCount = 0;
-            var seenData = new HashSet<EventInstanceData>();
-            var seenUids = new HashSet<string>(StringComparer.Ordinal);
-
-            List<LevelEvent> decorations = null;
-            try { decorations = level.decorations; } catch { }
-            if (decorations != null)
-            {
-                var dummy = new DecodeSummary();
-                foreach (var row in decorations)
-                {
-                    if (row == null) continue;
-                    if (!TryGetData(row, out var data))
-                    {
-                        string image = null;
-                        try { image = row.GetString("decorationImage"); } catch { }
-                        if (!DecorationCarrier.IsOurs(image)) continue;
-
-                        string payload = null;
-                        try { payload = row.GetString("maskingTarget"); } catch { }
-                        if (!DecorationCarrier.TryUnpack(payload, out var unpacked)) continue;
-                        if (!EventRegistry.TryGetById(unpacked.Id, out var manifest) || !manifest.DecorationBacked) continue;
-                        if (Major(unpacked.Version) > Major(manifest.Version)) continue;
-
-                        unpacked.Materialize(manifest.Params);
-                        Adopt(row, unpacked, dummy);
-                        data = unpacked;
-                        fixedCount++;
-                    }
-
-                    if (data.IsPlaceholder) continue;
-                    if (string.IsNullOrEmpty(data.Uid) || !seenData.Add(data) || !seenUids.Add(data.Uid))
-                    {
-                        var clone = data.Clone(StableId.NewUid());
-                        Attach(row, clone);
-                        seenData.Add(clone);
-                        seenUids.Add(clone.Uid);
-                        try
-                        {
-                            row["maskingTarget"] = DecorationCarrier.Pack(clone);
-                            if (row.disabled != null) row.disabled["maskingTarget"] = false;
-                        }
-                        catch { }
-                        fixedCount++;
-                    }
-                }
-            }
-
-            List<LevelEvent> events = null;
-            try { events = level.levelEvents; } catch { }
-            if (events != null)
-            {
-                foreach (var row in events)
-                {
-                    if (row == null) continue;
-                    if (!TryGetData(row, out var data) || data.IsPlaceholder) continue;
-
-                    if (string.IsNullOrEmpty(data.Uid) || !seenData.Add(data) || !seenUids.Add(data.Uid))
-                    {
-                        var clone = data.Clone(StableId.NewUid());
-                        Attach(row, clone);
-                        seenData.Add(clone);
-                        seenUids.Add(clone.Uid);
-                        fixedCount++;
-                    }
-                }
-            }
-
-            return fixedCount;
-        }
-
         public static void Clear()
         {
             ByUid.Clear();
@@ -203,576 +54,373 @@ namespace PEV.Storage
             Detached = new ConditionalWeakTable<LevelEvent, object>();
         }
 
-        /// <summary>
-        /// Replaces @PEV1 comments with virtual events.
-        ///
-        /// Payloads that cannot be resolved (missing package, newer major version, broken
-        /// body) still become virtual events, but placeholders: visible on the track so the
-        /// author does not think their events vanished, never executed, and written back
-        /// byte-for-byte on save.
-        /// </summary>
-        public static DecodeSummary Restore(LevelData level)
+        public static bool TryGetData(LevelEvent ev, out EventInstanceData data)
         {
-            var summary = new DecodeSummary();
+            data = null;
+            if (ev == null || Detached.TryGetValue(ev, out _)) return false;
+            return ByRef.TryGetValue(ev, out data);
+        }
 
-            // Decorations first. A decoration-backed event IS the decoration row, so it is
-            // adopted in place rather than replaced by a new virtual event: replacing it
-            // would leave the row in level.decorations with nothing attached to it, and the
-            // engine would keep rendering a decoration that our bake would then duplicate.
-            RestoreDecorations(level, summary);
+        public static void Attach(LevelEvent ev, EventInstanceData data)
+        {
+            if (ev == null || data == null) return;
+            if (string.IsNullOrEmpty(data.Uid)) data.Uid = StableId.NewUid();
+            ByUid[data.Uid] = data;
+            ByRef.Remove(ev);
+            ByRef.Add(ev, data);
+            Detached.Remove(ev);
+        }
 
-            // Snapshot: adding to levelEvents while enumerating it throws.
-            var snapshot = level.levelEvents.ToList();
-            var consumed = new List<LevelEvent>();
+        public static void Detach(LevelEvent ev)
+        {
+            if (ev == null) return;
+            ByRef.Remove(ev);
+            Detached.Remove(ev);
+            Detached.Add(ev, DetachedMarker);
+        }
 
-            foreach (var ev in snapshot)
+        /// <summary>
+        /// Clones EventInstanceData when ADOFAI copies a LevelEvent (e.g. during SaveState Undo snapshots
+        /// or clipboard copy) so live edits never mutate Undo history. Duplicate UIDs within the same live
+        /// level are split by EnsureUniqueIdentities.
+        /// </summary>
+        internal static void PropagateCopy(LevelEvent source, LevelEvent copy)
+        {
+            if (source == null || copy == null) return;
+            if (!TryGetData(source, out var data)) return;
+            var clone = data.Clone();
+            ByRef.Remove(copy);
+            ByRef.Add(copy, clone);
+            Detached.Remove(copy);
+        }
+
+        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.Copy))]
+        internal static class LevelEventCopyPatch
+        {
+            private static void Postfix(LevelEvent __instance, LevelEvent __result) => PropagateCopy(__instance, __result);
+        }
+
+        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.CopyShallow))]
+        internal static class LevelEventCopyShallowPatch
+        {
+            private static void Postfix(LevelEvent __instance, LevelEvent __result) => PropagateCopy(__instance, __result);
+        }
+
+        /// <summary>Rebinds every live event/decoration in a level to a distinct EventInstanceData and unique Uid.</summary>
+        public static void EnsureUniqueIdentities(LevelData level)
+        {
+            if (level == null) return;
+            var seenUids = new HashSet<string>(StringComparer.Ordinal);
+            var seenData = new HashSet<EventInstanceData>();
+
+            void ProcessList(List<LevelEvent> list, bool isDecoration)
             {
-                if (ev.eventType != LevelEventType.EditorComment) continue;
-                string comment = ev.GetString("comment") ?? "";
-                if (!EventInstanceData.LooksLikeOurs(comment)) continue;
-
-                summary.Found++;
-
-                var data = EventInstanceData.Parse(comment, out string error);
-                if (data == null)
+                if (list == null) return;
+                foreach (var ev in list)
                 {
-                    summary.Malformed++;
-                    summary.Problems.Add($"floor {ev.floor}: {error}");
-                    if (AddPlaceholder(level, ev, comment, null, error, summary)) consumed.Add(ev);
-                    continue;
-                }
-
-                if (!EventRegistry.TryGetById(data.Id, out var manifest))
-                {
-                    summary.MissingDefinition++;
-                    string reason = $"package '{data.Id}' is not installed";
-                    summary.Problems.Add($"floor {ev.floor}: no definition for '{data.Id}'");
-                    if (AddPlaceholder(level, ev, comment, data, reason, summary)) consumed.Add(ev);
-                    continue;
-                }
-
-                int majorLocal = Major(manifest.Version);
-                int majorStored = Major(data.Version);
-                if (majorStored > majorLocal)
-                {
-                    summary.DefinitionMismatch++;
-                    string reason = $"written by v{data.Version}, local is v{manifest.Version}";
-                    summary.Problems.Add($"floor {ev.floor}: '{data.Id}' {reason}");
-                    if (AddPlaceholder(level, ev, comment, data, reason, summary)) consumed.Add(ev);
-                    continue;
-                }
-
-                LevelEventType type = (LevelEventType)StableId.FromEventId(data.Id);
-                if (!EventRegistry.TryGetInfo(type, out var info) ||
-                    !EventRegistry.TryGetByType(type, out var registered) || registered.Id != data.Id)
-                {
-                    summary.MissingDefinition++;
-                    string reason = $"'{data.Id}' registered but has no metadata";
-                    summary.Problems.Add($"floor {ev.floor}: {reason}");
-                    if (AddPlaceholder(level, ev, comment, data, reason, summary)) consumed.Add(ev);
-                    continue;
-                }
-
-                data.Materialize(manifest.Params);
-
-                // A decoration-backed package moved from comments to decoration rows. Charts
-                // written before that change still hold comments, and leaving them alone would
-                // keep those events unselectable — the exact problem the move was made to fix.
-                if (manifest.DecorationBacked)
-                {
-                    if (MigrateToDecoration(level, ev, data, manifest, summary))
+                    if (ev == null) continue;
+                    EventInstanceData data = null;
+                    if (!TryGetData(ev, out data))
                     {
-                        consumed.Add(ev);
-                        summary.Restored++;
-                        summary.Migrated++;
+                        if (isDecoration && DecorationCarrier.IsOurs(ev.GetString("decorationImage")) &&
+                            DecorationCarrier.TryUnpack(ev.GetString("maskingTarget"), out var recovered))
+                        {
+                            data = recovered;
+                            if (EventRegistry.TryGetById(data.Id, out var m))
+                                data.Materialize(m.Params);
+                        }
+                        else continue;
+                    }
+
+                    bool needsNewUid = string.IsNullOrEmpty(data.Uid) || !seenUids.Add(data.Uid);
+                    bool needsClone = !seenData.Add(data);
+                    if (needsNewUid || needsClone)
+                    {
+                        string uid = needsNewUid ? StableId.NewUid() : data.Uid;
+                        seenUids.Add(uid);
+                        data = data.Clone(uid);
+                        seenData.Add(data);
+                        Attach(ev, data);
                     }
                     else
                     {
-                        summary.Problems.Add($"floor {ev.floor}: '{data.Id}' could not be migrated to a decoration");
+                        ByUid[data.Uid] = data;
                     }
+
+                    if (isDecoration)
+                    {
+                        try
+                        {
+                            ev["maskingTarget"] = DecorationCarrier.Pack(data);
+                            if (ev.disabled != null) ev.disabled["maskingTarget"] = false;
+                        }
+                        catch { }
+                    }
+                }
+            }
+
+            ProcessList(level.decorations, isDecoration: true);
+            ProcessList(level.levelEvents, isDecoration: false);
+        }
+
+        /// <summary>Restores both @PEV2 EditorComments and pev2: AddDecoration rows after LevelData.Decode.</summary>
+        public static RestoreSummary Restore(LevelData level)
+        {
+            var summary = new RestoreSummary();
+            if (level == null) return summary;
+
+            RestoreActions(level, summary);
+            RestoreDecorations(level, summary);
+            EnsureUniqueIdentities(level);
+            return summary;
+        }
+
+        private static void RestoreActions(LevelData level, RestoreSummary summary)
+        {
+            if (level.levelEvents == null) return;
+            for (int i = 0; i < level.levelEvents.Count; i++)
+            {
+                var ev = level.levelEvents[i];
+                if (ev == null || ev.eventType != LevelEventType.EditorComment) continue;
+                string comment = ev.GetString("comment");
+                if (!EventInstanceData.IsPevComment(comment)) continue;
+
+                var data = EventInstanceData.ParseComment(comment, out string err);
+                if (data == null || data.UnparsedPayload != null)
+                {
+                    summary.Placeholders++;
+                    summary.Problems.Add($"floor {ev.floor}: unparseable PEV2 comment ({err})");
+                    var ph = BuildPlaceholderEvent(ev.floor, ev.active, data ?? new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true });
+                    level.levelEvents[i] = ph;
                     continue;
                 }
 
-                var instance = new LevelEvent(ev.floor, type, info)
+                if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder && !manifest.DecorationBacked)
                 {
-                    active = ev.active,
-                    visible = ev.visible,
-                    locked = ev.locked
-                };
-                foreach (var kv in data.Effective)
-                {
-                    if (!data.IsDeclared(kv.Key) || kv.Value == null) continue;
-                    try
-                    {
-                        // The editor's containers expect the concrete type its Encode
-                        // path casts to; a raw JSON value would throw at save time.
-                        info.propertiesInfo.TryGetValue(kv.Key, out var propInfo);
-                        instance[kv.Key] = ParamCoercion.Coerce(propInfo, kv.Value);
-                    }
-                    catch (Exception e)
-                    {
-                        summary.Problems.Add($"floor {ev.floor}: param '{kv.Key}' rejected ({e.Message})");
-                    }
+                    data.Materialize(manifest.Params);
+                    var virtualType = (LevelEventType)StableId.FromEventId(manifest.Id);
+                    var restored = new LevelEvent(ev.floor, virtualType) { active = ev.active };
+                    SeedActionProperties(restored, manifest, data);
+                    Attach(restored, data);
+                    level.levelEvents[i] = restored;
+                    summary.Restored++;
                 }
-
-                level.levelEvents.Add(instance);
-                Attach(instance, data);
-                consumed.Add(ev);
-                summary.Restored++;
-            }
-
-            foreach (var ev in consumed) level.levelEvents.Remove(ev);
-            return summary;
-        }
-
-        /// <summary>
-        /// Turns a legacy comment into a decoration row, keeping its parameters.
-        ///
-        /// The comment itself is dropped afterwards: its payload now lives on the row, and
-        /// keeping both would render the event twice — once as an invisible comment and once
-        /// as a real decoration.
-        ///
-        /// Geometry the old comment carried (size, position, rotation, tag, depth) is
-        /// transferred onto the row as decoration properties. A comment had none of these
-        /// natively, so this is where a chart authored before the move keeps its placement.
-        /// </summary>
-        private static bool MigrateToDecoration(LevelData level, LevelEvent source,
-            EventInstanceData data, EventManifest manifest, DecodeSummary summary)
-        {
-            try
-            {
-                var rows = level.decorations;
-                if (rows == null) return false;
-
-                LevelEventType nativeType = LevelEventType.AddDecoration;
-                if (!DecorationParams.TryGetNativeInfo(out var info)) return false;
-
-                var row = new LevelEvent(source.floor, nativeType, info)
+                else
                 {
-                    active = source.active,
-                    visible = source.visible,
-                    locked = source.locked
-                };
-
-                row["decorationImage"] = DecorationCarrier.MarkerFor(manifest);
-                info.propertiesInfo.TryGetValue("relativeTo", out var relativeToInfo);
-                row["relativeTo"] = ParamCoercion.Coerce(relativeToInfo, source.floor >= 0 ? "Tile" : "Camera");
-                row["depth"] = 0;
-                row["tag"] = manifest.DecorationDefaultTag ?? DecorationCarrier.DefaultTag;
-                row["visible"] = true;
-                row["opacity"] = 100f;
-                if (!string.IsNullOrEmpty(manifest.DecorationDefaultColor))
-                    row["color"] = manifest.DecorationDefaultColor;
-                // Each package declares which legacy values map to native properties.
-                foreach (var binding in manifest.DecorationMigration)
-                {
-                    Copy(data, row, binding.Source, v =>
-                    {
-                        switch (binding.Conversion)
-                        {
-                            case "tilesToScale":
-                                Vector2 tiles = ToVector2(v);
-                                row[binding.Target] = new Vector2(
-                                    tiles.x / DecorationBridge.BaseSizeTiles.x * 100f,
-                                    tiles.y / DecorationBridge.BaseSizeTiles.y * 100f);
-                                break;
-                            case "vector2": row[binding.Target] = ToVector2(v); break;
-                            case "float": row[binding.Target] = Convert.ToSingle(v); break;
-                            case "int": row[binding.Target] = Convert.ToInt32(v); break;
-                            case "percent": row[binding.Target] = Mathf.Clamp(Convert.ToSingle(v), 0f, 100f); break;
-                            case "string": row[binding.Target] = v.ToString(); break;
-                        }
-                    });
-                }
-
-                Adopt(row, data, summary);
-                if (string.IsNullOrWhiteSpace(row.GetString("tag")))
-                    row["tag"] = manifest.DecorationDefaultTag ?? DecorationCarrier.DefaultTag;
-                rows.Add(row);
-                return true;
-            }
-            catch
-            {
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Applies one raw value through <paramref name="apply"/>, if the payload has it.
-        /// Separated out because every legacy key needs the same "present, usable, non-null"
-        /// dance and repeating it inline made the migration unreadable.
-        /// </summary>
-        private static void Copy(EventInstanceData data, LevelEvent row, string name,
-            Action<object> apply)
-        {
-            if (!data.Effective.TryGetValue(name, out var raw) || raw == null) return;
-            try { apply(raw); } catch { }
-        }
-
-        /// <summary>Vector2 from any of the shapes our payloads can hold (list, JArray, Vector2).</summary>
-        private static Vector2 ToVector2(object value)
-        {
-            if (value is Vector2 v) return v;
-            try
-            {
-                if (value is Newtonsoft.Json.Linq.JArray arr && arr.Count >= 2)
-                    return new Vector2(arr[0].ToObject<float>(), arr[1].ToObject<float>());
-                if (value is System.Collections.IEnumerable seq && !(value is string))
-                {
-                    var parts = new List<float>();
-                    foreach (var item in seq) parts.Add(Convert.ToSingle(item));
-                    if (parts.Count >= 2) return new Vector2(parts[0], parts[1]);
+                    data.IsPlaceholder = true;
+                    var ph = BuildPlaceholderEvent(ev.floor, ev.active, data);
+                    level.levelEvents[i] = ph;
+                    summary.Placeholders++;
+                    if (!EventRegistry.TryGetById(data.Id, out _))
+                        summary.Problems.Add($"floor {ev.floor}: event '{data.Id}' is missing or untrusted (loaded as read-only placeholder)");
                 }
             }
-            catch { }
-            return Vector2.one;
         }
 
-        /// <summary>
-        /// Stands in for a payload we could not resolve. The original comment is kept so
-        /// Bake can write it back unchanged; the fields only describe the problem.
-        /// </summary>
-        private static bool AddPlaceholder(LevelData level, LevelEvent source, string comment,
-            EventInstanceData parsed, string reason, DecodeSummary summary)
+        private static void RestoreDecorations(LevelData level, RestoreSummary summary)
         {
-            try
+            if (level.decorations == null) return;
+            foreach (var row in level.decorations)
             {
-                LevelEventType type = (LevelEventType)StableId.FromEventId(PlaceholderEvent.Id);
-                if (!EventRegistry.TryGetInfo(type, out var info))
-                {
-                    summary.Problems.Add("placeholder metadata unavailable; comment left as-is");
-                    return false;
-                }
-
-                var data = parsed ?? new EventInstanceData();
-                data.IsPlaceholder = true;
-                data.PlaceholderReason = reason;
-                data.OriginalComment = comment;
-
-                string shownId = string.IsNullOrEmpty(data.Id)
-                    ? (comment.Length > 40 ? comment.Substring(0, 40) + "…" : comment)
-                    : data.Id;
-
-                var instance = new LevelEvent(source.floor, type, info)
-                {
-                    active = source.active,
-                    visible = source.visible,
-                    locked = source.locked
-                };
-                instance["missingId"] = shownId;
-                instance["missingVersion"] = data.Version ?? "";
-                instance["missingUid"] = data.Uid ?? "";
-
-                level.levelEvents.Add(instance);
-                Attach(instance, data);
-                summary.Placeholders++;
-                return true;
-            }
-            catch (Exception e)
-            {
-                summary.Problems.Add("placeholder creation failed: " + e.Message);
-                return false;
-            }
-        }
-
-        /// <summary>
-        /// Bakes attached virtual events back into comments. Called during encode so the
-        /// written file never contains a custom eventType.
-        /// </summary>
-        public static EncodeSummary Bake(LevelData level, List<Dictionary<string, object>> actions)
-        {
-            var summary = new EncodeSummary();
-            if (actions == null) return summary;
-
-            EnsureUniqueIdentities(level);
-
-            // TryGetData also recovers events whose object identity changed under us
-            // (undo/redo rebuilds the list), so querying it here is what keeps those
-            // instances visible to the encoder.
-            var virtuals = level.levelEvents
-                .Where(e => TryGetData(e, out _))
-                .ToList();
-
-            if (virtuals.Count == 0) return summary;
-
-            // Strip only what this encode supersedes:
-            //   a) custom types the vanilla encoder emitted (should not happen, cheap guard)
-            //   b) payload comments whose uid matches an instance we are about to rewrite
-            // Everything else — malformed payloads, comments with no installed definition,
-            // comments written for a newer major version — must survive untouched.
-            var liveUids = new HashSet<string>();
-            foreach (var e in virtuals)
-                if (TryGetData(e, out var d) && !string.IsNullOrEmpty(d.Uid)) liveUids.Add(d.Uid);
-
-            // Build replacements before removing any original output. A failed serialization
-            // must leave the vanilla encoder's result intact.
-            var replacements = new List<Dictionary<string, object>>();
-            foreach (var ev in virtuals)
-            {
-                if (!TryGetData(ev, out var data)) continue;
-                EventRegistry.TryGetInfo(ev.eventType, out var info);
-                SyncParameters(ev, data, info);
-                replacements.Add(new Dictionary<string, object>
-                {
-                    { "floor", ev.floor },
-                    { "eventType", "EditorComment" },
-                    { "comment", data.ToComment() },
-                    { "active", ev.active },
-                    { "visible", ev.visible },
-                    { "locked", ev.locked }
-                });
-            }
-
-            summary.RemovedStale = actions.RemoveAll(a =>
-            {
-                if (!a.TryGetValue("eventType", out var t)) return false;
-                string typeName = t as string;
-                if (typeName == null) return false;
-
-                if (EventRegistry.All.Any(m => ((int)StableId.FromEventId(m.Id)).ToString() == typeName))
-                    return true;
-
-                if (typeName != "EditorComment") return false;
-                if (!a.TryGetValue("comment", out var c)) return false;
-                string comment = c as string;
-                if (!EventInstanceData.LooksLikeOurs(comment)) return false;
-
-                var existing = EventInstanceData.Parse(comment, out _);
-                return existing != null && liveUids.Contains(existing.Uid ?? "");
-            });
-
-            actions.AddRange(replacements);
-            summary.Written = replacements.Count;
-
-            return summary;
-        }
-
-        /// <summary>
-        /// Adopts decoration rows that carry our marker.
-        ///
-        /// The row is kept in place and attached, never rebuilt: it is a real decoration, and
-        /// replacing it with a virtual event would leave the engine owning an object that
-        /// nothing writes back to. Adoption is what makes the effect "just a decoration" —
-        /// the engine keeps moving it, and we only read its geometry.
-        ///
-        /// A row whose payload will not resolve is left completely alone. It is still a valid
-        /// decoration that vanilla opens without complaint; reinstalling the package brings
-        /// the effect back with its settings intact, which is a better outcome than deleting
-        /// the author's placement.
-        /// </summary>
-        private static void RestoreDecorations(LevelData level, DecodeSummary summary)
-        {
-            List<LevelEvent> rows;
-            try { rows = level.decorations; }
-            catch { return; }
-            if (rows == null) return;
-
-            foreach (var ev in rows)
-            {
-                if (ev == null) continue;
-
-                string image = null;
-                try { image = ev.GetString("decorationImage"); } catch { }
-                if (!DecorationCarrier.IsOurs(image)) continue;
-
-                summary.Found++;
-
-                string payload = null;
-                try { payload = ev.GetString("maskingTarget"); } catch { }
-
+                if (row == null || row.eventType != LevelEventType.AddDecoration) continue;
+                string img = row.GetString("decorationImage");
+                if (!DecorationCarrier.IsOurs(img)) continue;
+                string payload = row.GetString("maskingTarget");
                 if (!DecorationCarrier.TryUnpack(payload, out var data))
                 {
-                    summary.Malformed++;
-                    summary.Problems.Add($"decoration {Describe(ev)}: payload unreadable");
+                    summary.Problems.Add($"decoration carrier '{img}' has invalid payload");
                     continue;
                 }
 
-                if (!EventRegistry.TryGetById(data.Id, out var manifest))
+                if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder && manifest.DecorationBacked)
                 {
-                    summary.MissingDefinition++;
-                    summary.Problems.Add($"decoration {Describe(ev)}: package '{data.Id}' is not installed");
-                    continue;
+                    data.Materialize(manifest.Params);
+                    SeedDecorationProperties(row, manifest, data);
+                    Attach(row, data);
+                    summary.Restored++;
                 }
-                if (!manifest.DecorationBacked)
+                else
                 {
-                    summary.DefinitionMismatch++;
-                    summary.Problems.Add($"decoration {Describe(ev)}: '{data.Id}' requires an event row");
-                    continue;
+                    data.IsPlaceholder = true;
+                    Attach(row, data);
+                    summary.Placeholders++;
                 }
-
-                int majorLocal = Major(manifest.Version);
-                int majorStored = Major(data.Version);
-                if (majorStored > majorLocal)
-                {
-                    summary.DefinitionMismatch++;
-                    summary.Problems.Add(
-                        $"decoration {Describe(ev)}: '{data.Id}' written by v{data.Version}, local is v{manifest.Version}");
-                    continue;
-                }
-
-                data.Materialize(manifest.Params);
-                Adopt(ev, data, summary);
-                summary.Restored++;
             }
         }
 
-        /// <summary>
-        /// Binds payload values onto the decoration row.
-        ///
-        /// The values must land in the event's data dictionary, because that is what the
-        /// panel reads and what the script sees. They also have to be re-enabled: Decode
-        /// marks every property absent from the file as disabled, and ours are absent by
-        /// design — they live in the payload. Without this every row would open greyed out
-        /// and read as if it were locked.
-        /// </summary>
-        private static void Adopt(LevelEvent ev, EventInstanceData data, DecodeSummary summary)
+        private static LevelEvent BuildPlaceholderEvent(int floor, bool active, EventInstanceData data)
         {
-            // Parameter injection normally runs before any level is decoded, but decode can
-            // beat the editor's first LoadEditorProperties on a cold start. Publishing here is
-            // idempotent and makes the coercion below independent of that ordering: without a
-            // PropertyInfo the values would land as raw strings and the panel would render
-            // them in whichever control the type guess produced.
-            try { Registry.DecorationParams.Publish(); } catch { }
-            EventRegistry.TryGetById(data.Id, out var manifest);
-
-            foreach (var kv in data.Effective)
+            var phType = (LevelEventType)StableId.FromEventId(PlaceholderEvent.Id);
+            var ph = new LevelEvent(floor, phType) { active = active };
+            try
             {
-                if (!data.IsDeclared(kv.Key) || kv.Value == null) continue;
-                string panelKey = DecorationParams.PanelKey(manifest, kv.Key);
-                PropertyInfo pi = null;
-                try { ev.info?.propertiesInfo.TryGetValue(panelKey, out pi); } catch { }
-
-                object coerced;
-                try { coerced = ParamCoercion.Coerce(pi, kv.Value); }
-                catch (Exception e)
-                {
-                    summary.Problems.Add($"decoration {Describe(ev)}: param '{kv.Key}' rejected ({e.Message})");
-                    continue;
-                }
-
-                try
-                {
-                    ev[panelKey] = coerced;
-                    if (ev.disabled != null) ev.disabled[panelKey] = false;
-                }
-                catch { /* a property the row cannot hold is not worth failing the load */ }
+                ph["originalId"] = data.Id ?? "(corrupted)";
+                ph["originalVersion"] = data.Version ?? "";
+                ph["payloadPreview"] = data.UnparsedPayload ?? data.ToPayload();
+                ph["angleOffset"] = 0f;
             }
-
-            Attach(ev, data);
+            catch { }
+            Attach(ph, data);
+            return ph;
         }
 
-        private static void SyncParameters(LevelEvent ev, EventInstanceData data, LevelEventInfo info)
+        internal static void SeedActionProperties(LevelEvent ev, EventManifest manifest, EventInstanceData data)
         {
-            EventManifest manifest = null;
-            if (ev != null && ev.IsDecoration) EventRegistry.TryGetById(data.Id, out manifest);
-
-            // Legacy payload keys may now name a native property or another package's control.
-            foreach (var prop in data.Effective.Keys.ToList())
+            var info = ev.info;
+            foreach (var spec in manifest.Params)
             {
-                if (!data.IsDeclared(prop)) continue;
-                string panelKey = manifest != null ? DecorationParams.PanelKey(manifest, prop) : prop;
+                if (!data.Effective.TryGetValue(spec.Name, out var val) || val == null) continue;
                 try
                 {
-                    object live = ev.Get<object>(panelKey);
-                    if (live == null) continue;
                     PropertyInfo pi = null;
-                    info?.propertiesInfo.TryGetValue(panelKey, out pi);
-                    data.Raw[prop] = StorageValue.Canonical(pi, live);
-                    data.Effective[prop] = live;
+                    info?.propertiesInfo?.TryGetValue(spec.Name, out pi);
+                    ev[spec.Name] = ParamCoercion.Coerce(pi, val);
+                    if (ev.disabled != null) ev.disabled[spec.Name] = false;
                 }
-                catch { /* keep the previously stored value */ }
+                catch { }
+            }
+            try
+            {
+                if (ev.Get<object>("angleOffset") == null) ev["angleOffset"] = 0f;
+            }
+            catch { }
+        }
+
+        internal static void SeedDecorationProperties(LevelEvent row, EventManifest manifest, EventInstanceData data)
+        {
+            var info = row.info;
+            foreach (var spec in manifest.Params)
+            {
+                if (!data.Effective.TryGetValue(spec.Name, out var val) || val == null) continue;
+                try
+                {
+                    string panelKey = DecorationParams.PanelKey(manifest, spec.Name);
+                    PropertyInfo pi = null;
+                    info?.propertiesInfo?.TryGetValue(panelKey, out pi);
+                    row[panelKey] = ParamCoercion.Coerce(pi, val);
+                    if (row.disabled != null) row.disabled[panelKey] = false;
+                }
+                catch { }
             }
         }
 
-        /// <summary>
-        /// Writes the payload back onto every decoration row we own, before the encoder runs.
-        ///
-        /// This has to happen in a Prefix: LevelData's own encoder serialises the decorations
-        /// list inside EncodeToDictionary, so a postfix would find the string already built.
-        /// </summary>
+        /// <summary>Pulls edited parameter values from AddDecoration panel rows back into maskingTarget.</summary>
         public static void SyncDecorations(LevelData level)
         {
-            if (level == null) return;
+            if (level?.decorations == null) return;
+            EnsureUniqueIdentities(level);
+            foreach (var row in level.decorations)
+            {
+                if (row == null || !TryGetData(row, out var data)) continue;
+                if (!data.IsPlaceholder && EventRegistry.TryGetById(data.Id, out var manifest) && manifest.DecorationBacked)
+                {
+                    ReadBackParams(row, manifest, data, isDecoration: true);
+                    row["decorationImage"] = DecorationCarrier.MarkerFor(manifest);
+                }
+                try
+                {
+                    row["maskingTarget"] = DecorationCarrier.Pack(data);
+                    if (row.disabled != null) row.disabled["maskingTarget"] = false;
+                }
+                catch { }
+            }
+        }
+
+        /// <summary>Pulls edited action parameters back into EventInstanceData and bakes vanilla-safe EditorComments.</summary>
+        public static BakeSummary Bake(LevelData level, List<Dictionary<string, object>> encodedActions)
+        {
+            var summary = new BakeSummary();
+            if (level == null || encodedActions == null) return summary;
 
             EnsureUniqueIdentities(level);
 
-            List<LevelEvent> rows;
-            try { rows = level.decorations; }
-            catch { return; }
-            if (rows == null) return;
-
-            foreach (var ev in rows)
+            // Drop any virtual numeric eventType dicts emitted by LevelData.EncodeToDictionary for our custom actions.
+            int before = encodedActions.Count;
+            encodedActions.RemoveAll(dict =>
             {
-                if (ev == null) continue;
+                if (dict == null || !dict.TryGetValue("eventType", out var raw)) return false;
+                string name = raw?.ToString();
+                if (string.IsNullOrEmpty(name)) return false;
+                if (int.TryParse(name, out int num) && EventRegistry.TryGetByType((LevelEventType)num, out _))
+                    return true;
+                if (string.Equals(name, "EditorComment", StringComparison.Ordinal) &&
+                    dict.TryGetValue("comment", out var c) && EventInstanceData.IsPevComment(c?.ToString()))
+                    return true;
+                return false;
+            });
+            summary.RemovedStale = before - encodedActions.Count;
+
+            if (level.levelEvents == null) return summary;
+            foreach (var ev in level.levelEvents)
+            {
+                if (ev == null || ev.IsDecoration) continue;
                 if (!TryGetData(ev, out var data)) continue;
-                if (data.IsPlaceholder) continue;
 
-                string image = null;
-                try { image = ev.GetString("decorationImage"); } catch { }
-                if (!DecorationCarrier.IsOurs(image)) continue;
+                if (!data.IsPlaceholder && EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.DecorationBacked)
+                    ReadBackParams(ev, manifest, data, isDecoration: false);
 
-                SyncParameters(ev, data, ev.info);
-
-                try
+                var commentDict = new Dictionary<string, object>
                 {
-                    ev["maskingTarget"] = DecorationCarrier.Pack(data);
+                    ["floor"] = ev.floor,
+                    ["eventType"] = "EditorComment",
+                    ["comment"] = data.ToComment()
+                };
+                if (!ev.active) commentDict["active"] = false;
+                encodedActions.Add(commentDict);
+                summary.Written++;
+            }
+            return summary;
+        }
 
-                    // LevelEvent.Encode skips a property marked disabled, and Decode marks
-                    // every property absent from the file as disabled. maskingTarget is hidden
-                    // from the panel and is usually absent at that point, so without this the
-                    // payload is written to the live object and then silently dropped by the
-                    // encoder — the chart would reopen with defaults and no error anywhere.
-                    if (ev.disabled != null) ev.disabled["maskingTarget"] = false;
-                }
-                catch (Exception e)
+        /// <summary>Builds live read-only snapshots of all attached instances belonging to a package.</summary>
+        internal static List<IParamSnapshot> CollectSnapshots(LevelData level, string packageId = null)
+        {
+            var list = new List<IParamSnapshot>();
+            if (level == null) return list;
+
+            void Scan(List<LevelEvent> events, bool isDecoration)
+            {
+                if (events == null) return;
+                foreach (var ev in events)
                 {
-                    PEV.Core.Plugin.Log($"decoration sync failed on floor {ev.floor}: {e.Message}");
+                    if (ev == null || !TryGetData(ev, out var data) || data.IsPlaceholder) continue;
+                    if (!EventRegistry.TryGetById(data.Id, out var manifest) || manifest.IsPlaceholder) continue;
+                    if (packageId != null && !string.Equals(manifest.PackageId, packageId, StringComparison.Ordinal)) continue;
+                    ReadBackParams(ev, manifest, data, isDecoration);
+                    list.Add(new ParamSnapshotImpl(ev, data, manifest));
                 }
             }
+
+            Scan(level.decorations, isDecoration: true);
+            Scan(level.levelEvents, isDecoration: false);
+            return list;
         }
 
-        private static string Describe(LevelEvent ev)
+        internal static bool TryCreateMutation(LevelEvent ev, out IParamMutation mutation, out EventManifest manifest)
         {
-            string tag = null;
-            try { tag = ev.GetString("tag"); } catch { }
-            return string.IsNullOrEmpty(tag)
-                ? $"on floor {ev.floor}"
-                : $"'{tag}' on floor {ev.floor}";
+            mutation = null;
+            manifest = null;
+            if (ev == null || !TryGetData(ev, out var data) || data.IsPlaceholder) return false;
+            if (!EventRegistry.TryGetById(data.Id, out manifest) || manifest.IsPlaceholder) return false;
+            ReadBackParams(ev, manifest, data, ev.IsDecoration);
+            mutation = new ParamMutationImpl(ev, data, manifest);
+            return true;
         }
 
-        private static int Major(string version)
+        private static void ReadBackParams(LevelEvent ev, EventManifest manifest, EventInstanceData data, bool isDecoration)
         {
-            if (string.IsNullOrEmpty(version)) return 0;
-            string head = version.Split('.')[0];
-            return int.TryParse(head, out int n) ? n : 0;
+            var info = ev.info;
+            var dict = ev.GetData();
+            if (dict == null) return;
+            foreach (var spec in manifest.Params)
+            {
+                string key = isDecoration ? DecorationParams.PanelKey(manifest, spec.Name) : spec.Name;
+                if (!dict.TryGetValue(key, out var live)) continue;
+                PropertyInfo pi = null;
+                info?.propertiesInfo?.TryGetValue(key, out pi);
+                data.Raw[spec.Name] = StorageValue.Canonical(pi, live);
+                data.Effective[spec.Name] = EventInstanceData.Unwrap(data.Raw[spec.Name]);
+            }
         }
-    }
-
-    public class DecodeSummary
-    {
-        public int Found;
-        public int Restored;
-        public int Malformed;
-        public int MissingDefinition;
-        public int DefinitionMismatch;
-        public int Placeholders;
-
-        /// <summary>Events that moved from an EditorComment to a decoration row.</summary>
-        public int Migrated;
-
-        public readonly List<string> Problems = new List<string>();
-
-        public override string ToString() =>
-            $"found={Found}, restored={Restored}, malformed={Malformed}, " +
-            $"missing={MissingDefinition}, mismatch={DefinitionMismatch}, " +
-            $"placeholders={Placeholders}, migrated={Migrated}";
-    }
-
-    public class EncodeSummary
-    {
-        public int Written;
-        public int RemovedStale;
-
-        public override string ToString() => $"written={Written}, removedStale={RemovedStale}";
     }
 }

@@ -11,6 +11,7 @@
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
     <NoWarn>CS0436;CS0618</NoWarn>
+    <Version>2.0.0</Version>
     <IncludeDiagnostics Condition="'$(IncludeDiagnostics)' == ''">false</IncludeDiagnostics>
   </PropertyGroup>
 
@@ -28,6 +29,10 @@
     <GameDir Condition="'$(GameDir)' == ''">$(ADOFAI_GAME_DIR)</GameDir>
     <ManagedDir>$(GameDir)\A Dance of Fire and Ice_Data\Managed</ManagedDir>
   </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\PEV.Contracts\PEV.Contracts.csproj" />
+  </ItemGroup>
 
   <ItemGroup>
     <Reference Include="Assembly-CSharp">
@@ -50,6 +55,10 @@
       <HintPath>$(ManagedDir)\UnityEngine.AssetBundleModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.InputLegacyModule">
+      <HintPath>$(ManagedDir)\UnityEngine.InputLegacyModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
       <HintPath>$(ManagedDir)\UnityEngine.TextRenderingModule.dll</HintPath>
       <Private>false</Private>
@@ -58,24 +67,16 @@
       <HintPath>$(ManagedDir)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.VideoModule">
-      <HintPath>$(ManagedDir)\UnityEngine.VideoModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="UnityEngine.AudioModule">
       <HintPath>$(ManagedDir)\UnityEngine.AudioModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="UnityEngine.ParticleSystemModule">
-      <HintPath>$(ManagedDir)\UnityEngine.ParticleSystemModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
-    <Reference Include="UnityEngine.Physics2DModule">
-      <HintPath>$(ManagedDir)\UnityEngine.Physics2DModule.dll</HintPath>
-      <Private>false</Private>
-    </Reference>
     <Reference Include="UnityEngine.UI">
       <HintPath>$(ManagedDir)\UnityEngine.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="UnityEngine.UIModule">
+      <HintPath>$(ManagedDir)\UnityEngine.UIModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="Newtonsoft.Json">
@@ -110,7 +111,7 @@
 
   <Target Name="CheckLocalBuildInputs" BeforeTargets="ResolveReferences">
     <Error Condition="!Exists('$(ManagedDir)\Assembly-CSharp.dll') Or !Exists('$(ManagedDir)\UnityModManager\UnityModManager.dll')"
-           Text="Set ADOFAI_GAME_DIR to your local ADOFAI installation with Unity Mod Manager installed." />
+           Text="Set GameDir or ADOFAI_GAME_DIR to your local ADOFAI installation with Unity Mod Manager installed." />
     <Error Condition="!Exists('$(MSBuildProjectDirectory)\..\..\packages\jint-lib\Jint.dll') Or !Exists('$(MSBuildProjectDirectory)\..\..\packages\jint-lib\Acornima.dll')"
            Text="Restore the local build dependencies with python tools/restore_dependencies.py." />
   </Target>

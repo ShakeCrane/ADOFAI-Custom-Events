@@ -42,7 +42,7 @@ namespace PEV.Editor
                         if (definitions == null)
                             definitions = EventLoader.ScanChartDirectory(directory).Loaded
                                 .ToLookup(manifest => manifest.Id, StringComparer.Ordinal);
-                        string package = state.Entries.FirstOrDefault(item => item.Id == data.Id)?.File;
+                        string package = state.Entries.FirstOrDefault(item => item.PackageId == data.Id)?.File;
                         var candidates = definitions[data.Id].Where(manifest => string.IsNullOrEmpty(package) ||
                             string.Equals(Path.GetFileName(manifest.SourcePath), package, StringComparison.OrdinalIgnoreCase));
                         var matches = candidates.Take(2).ToList();

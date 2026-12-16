@@ -27,6 +27,23 @@ namespace PEV.Editor
             public static void Postfix(string key, ref bool exists, ref string __result)
             {
                 if (exists || string.IsNullOrEmpty(key)) return;
+
+                if (key.StartsWith("pev.note.", StringComparison.Ordinal))
+                {
+                    string lang = null;
+                    try { lang = RDString.language.ToString(); } catch { }
+                    foreach (var m in EventRegistry.All)
+                    {
+                        if (m.LocaleNotes.TryGetValue(key, out var map))
+                        {
+                            __result = PEV.Model.LocalizationHelper.Resolve(map, lang, "");
+                            exists = true;
+                            return;
+                        }
+                    }
+                    return;
+                }
+
                 if (!key.StartsWith(Prefix, StringComparison.Ordinal)) return;
 
                 string token = key.Substring(Prefix.Length);
@@ -67,7 +84,7 @@ namespace PEV.Editor
                 exists = true;
             }
 
-            /// <summary>"noiseSampleRate" -> "Noise Sample Rate"; existing camel words survive.</summary>
+            /// <summary>"sampleRate" -> "Sample Rate"; existing camel words survive.</summary>
             private static string Humanize(string raw)
             {
                 if (string.IsNullOrEmpty(raw)) return null;

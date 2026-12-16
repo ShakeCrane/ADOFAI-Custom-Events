@@ -44,15 +44,13 @@ namespace PEV.Editor
 
         public static int Count => Collected.Count;
 
-        public static void AddFrom(DecodeSummary summary)
+        public static void AddFrom(RestoreSummary summary)
         {
             if (summary == null) return;
-            if (summary.MissingDefinition > 0)
-                Add("MissingEvent", $"{summary.MissingDefinition} event(s) reference a package that is not installed");
-            if (summary.Malformed > 0)
-                Add("Malformed", $"{summary.Malformed} comment(s) could not be parsed and were left untouched");
-            if (summary.DefinitionMismatch > 0)
-                Add("VersionMismatch", $"{summary.DefinitionMismatch} event(s) were written by a newer version of their package");
+            if (summary.Placeholders > 0)
+                Add("Placeholder", $"{summary.Placeholders} event(s) loaded in read-only placeholder mode");
+            foreach (var problem in summary.Problems)
+                Add("Restore", problem);
         }
 
         /// <summary>
