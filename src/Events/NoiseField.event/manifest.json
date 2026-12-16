@@ -1,0 +1,81 @@
+{
+  "schema": 2,
+  "packageId": "pev.noise-field",
+  "version": "2.0.0",
+  "runtime": {
+    "tier": "native",
+    "assembly": "runtime/NoiseField.Module.dll",
+    "entryType": "PEV.Events.NoiseField.NoiseFieldModule"
+  },
+  "settings": [
+    {
+      "name": "captureScene",
+      "type": "Bool",
+      "default": true,
+      "label": {
+        "en": "Realtime scene sampling (disable for better performance)",
+        "zh-CN": "实时场景采样（关闭可提高性能）"
+      }
+    }
+  ],
+  "events": [
+    {
+      "id": "pev.noise-field",
+      "kind": "decoration",
+      "category": "DecorationFx",
+      "icon": "icon.png",
+      "name": {
+        "en": "Add Noise Field",
+        "zh-CN": "添加噪域"
+      },
+      "decoration": {
+        "defaultColor": "ff5454",
+        "defaultTag": "",
+        "listName": { "en": "Noise Field", "zh-CN": "噪域" },
+        "hideNative": ["blendMode", "maskingType", "maskingTarget"]
+      },
+      "params": [
+        { "name": "invert", "type": "Bool", "default": false, "group": "Geometry", "order": 0, "label": { "en": "Invert Region", "zh-CN": "反转区域" } },
+        { "name": "coastWidth", "type": "Float", "default": 0.5, "min": 0, "max": 4, "group": "Style", "order": 1, "label": { "en": "Coastline Width", "zh-CN": "海岸线宽度" } },
+        { "name": "outlineWidth", "type": "Float", "default": 0.045, "min": 0.005, "max": 0.5, "group": "Style", "order": 2, "label": { "en": "Outline Width", "zh-CN": "边缘线宽度" } }
+      ]
+    },
+    {
+      "id": "pev.noise-field-state",
+      "kind": "action",
+      "category": "DecorationFx",
+      "icon": "included/state-icon.png",
+      "name": {
+        "en": "Change Noise Field State",
+        "zh-CN": "更改噪域状态"
+      },
+      "params": [
+        { "name": "tag", "type": "String", "default": "", "order": 0, "label": { "en": "Target Tag", "zh-CN": "目标标签" } },
+        {
+          "name": "action",
+          "type": "Choice",
+          "default": "Active",
+          "order": 1,
+          "options": [
+            { "value": "Disabled", "label": { "en": "Disabled", "zh-CN": "未激活" } },
+            { "value": "Ready", "label": { "en": "Ready", "zh-CN": "预警" } },
+            { "value": "Active", "label": { "en": "Active", "zh-CN": "激活" } },
+            { "value": "WarnThenActive", "label": { "en": "Warn Then Activate", "zh-CN": "预警后激活" } }
+          ],
+          "label": { "en": "State", "zh-CN": "状态" }
+        },
+        {
+          "name": "warningDuration",
+          "type": "Float",
+          "default": 0.5,
+          "min": 0,
+          "max": 30,
+          "unit": "s",
+          "order": 2,
+          "showIf": ["action", "WarnThenActive"],
+          "label": { "en": "Warning Duration", "zh-CN": "预警时长" }
+        }
+      ]
+    }
+  ]
+}
