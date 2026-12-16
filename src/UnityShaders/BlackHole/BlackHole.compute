@@ -36,8 +36,8 @@ void BuildLensData(uint3 dispatchId : SV_DispatchThreadID)
         return;
 
     float2 uv = (float2(dispatchId.xy) + 0.5) / float2(_Dimensions);
-    float2 point = uv * 2.0 - 1.0;
-    point.y /= max(_Aspect, 0.01);
+    float2 samplePos = uv * 2.0 - 1.0;
+    samplePos.y /= max(_Aspect, 0.01);
 
     float bestRadius = 2.0;
     float4 lens = float4(0.5, 0.5, 1.0, 0.0);
@@ -52,7 +52,7 @@ void BuildLensData(uint3 dispatchId : SV_DispatchThreadID)
         if (radius <= 0.00001)
             continue;
 
-        float2 delta = point - float2(hole.centerX, hole.centerY);
+        float2 delta = samplePos - float2(hole.centerX, hole.centerY);
         if (abs(delta.x) > radius || abs(delta.y) > radius)
             continue;
 
