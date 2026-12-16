@@ -1,0 +1,160 @@
+using System;
+using System.Collections.Generic;
+using HarmonyLib;
+using PEV.Contracts.Game;
+using PEV.Core;
+using PEV.Output;
+using PEV.Runtime;
+
+namespace PEV.Bridge
+{
+    /// <summary>Surface 5: Live ADOFAI gameplay signal dispatcher.</summary>
+    internal sealed class GameSignalsHost : IGameSignals
+    {
+        internal static readonly GameSignalsHost Instance = new GameSignalsHost();
+
+        private sealed class Subscription : IDisposable
+        {
+            internal GameSignalKind? Kind;
+            internal Action<GameSignal> Handler;
+            internal bool Disposed;
+
+            public void Dispose()
+            {
+                if (Disposed) return;
+                Disposed = true;
+                Subscriptions.Remove(this);
+            }
+        }
+
+        private static readonly List<Subscription> Subscriptions = new List<Subscription>();
+
+        public IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler)
+        {
+            if (handler == null) throw new ArgumentNullException(nameof(handler));
+            var sub = new Subscription { Kind = kind, Handler = handler };
+            Subscriptions.Add(sub);
+            return sub;
+        }
+
+        public IDisposable SubscribeAll(Action<GameSignal> handler)
+        {
+            if (handler == null) throw new ArgumentNullException(nameof(handler));
+            var sub = new Subscription { Kind = null, Handler = handler };
+            Subscriptions.Add(sub);
+            return sub;
+        }
+
+        internal static void ClearAll() => Subscriptions.Clear();
+
+        internal static void Emit(GameSignalKind kind, int floor, string detail = null, double margin = 0.0)
+        {
+            if (Subscriptions.Count == 0) return;
+            var conductor = scrConductor.instance;
+            double pos = conductor != null ? conductor.songposition_minusv : 0.0;
+            double beat = conductor != null ? conductor.beatNumber : 0.0;
+            if (double.IsNaN(pos) || double.IsInfinity(pos)) pos = 0.0;
+
+            var signal = new GameSignal(kind, floor, pos, beat, detail, margin);
+            var snapshot = Subscriptions.ToArray();
+            for (int i = 0; i < snapshot.Length; i++)
+            {
+                var sub = snapshot[i];
+                if (sub.Disposed) continue;
+                if (sub.Kind.HasValue && sub.Kind.Value != kind) continue;
+                try { sub.Handler(signal); }
+                catch (Exception e) { Plugin.Log($"signal handler ({kind}) faulted: {e.Message}"); }
+            }
+        }
+
+        private static int CurrentFloor(scrPlayer player)
+        {
+            try { return player?.planetarySystem?.chosenPlanet?.currfloor?.seqID ?? 0; }
+            catch { return 0; }
+        }
+
+        [HarmonyPatch(typeof(scrConductor), nameof(scrConductor.PropagateOnBeat))]
+        private static class BeatPatch
+        {
+            private static void Postfix(scrConductor __instance)
+            {
+                int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
+                Emit(GameSignalKind.Beat, floor, __instance.beatNumber.ToString());
+            }
+        }
+
+        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.Hit))]
+        private static class HitPatch
+        {
+            private static void Prefix(scrPlayer __instance, out int __state) => __state = CurrentFloor(__instance);
+            private static void Postfix(scrPlayer __instance, bool __result, int __state)
+            {
+                int floor = CurrentFloor(__instance);
+                Emit(GameSignalKind.Hit, floor, __result ? "advanced" : "stay");
+                if (floor != __state) Emit(GameSignalKind.TileEnter, floor);
+            }
+        }
+
+        [HarmonyPatch(typeof(scrController), nameof(scrController.TogglePauseGame))]
+        private static class PausePatch
+        {
+            private static void Prefix(scrController __instance, out bool __state) => __state = __instance.paused;
+            private static void Postfix(scrController __instance, bool __state)
+            {
+                if (__instance.paused == __state) return;
+                if (__instance.paused) AudioHostImpl.OnPauseAll();
+                RuntimeHost.NotifyPauseChanged(__instance.paused);
+                Emit(__instance.paused ? GameSignalKind.Pause : GameSignalKind.Resume, __instance.currentSeqID);
+            }
+        }
+
+        [HarmonyPatch(typeof(scrController), nameof(scrController.Start_Rewind))]
+        private static class RewindPatch
+        {
+            private static void Postfix(int _currentSeqID)
+            {
+                AudioHostImpl.OnRewindAll();
+                RuntimeHost.NotifyRewind(_currentSeqID, isRestart: true);
+                Emit(GameSignalKind.Rewind, _currentSeqID);
+            }
+        }
+
+        [HarmonyPatch(typeof(scrMistakesManager), nameof(scrMistakesManager.MarkCheckpoint))]
+        private static class CheckpointPatch
+        {
+            private static void Postfix(int checkpointTileOffset) =>
+                Emit(GameSignalKind.Checkpoint, checkpointTileOffset);
+        }
+
+        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.Die))]
+        private static class FailPatch
+        {
+            private static void Prefix(scrPlayer __instance, out bool __state) => __state = __instance.alive;
+            private static void Postfix(scrPlayer __instance, bool __state)
+            {
+                if (__state && !__instance.alive)
+                    Emit(GameSignalKind.Fail, CurrentFloor(__instance));
+            }
+        }
+
+        [HarmonyPatch(typeof(scrController), nameof(scrController.BeatLevel))]
+        private static class ClearPatch
+        {
+            private static void Postfix(scrController __instance) =>
+                Emit(GameSignalKind.Clear, __instance.currentSeqID);
+        }
+
+        [HarmonyPatch(typeof(scrMarginTracker), nameof(scrMarginTracker.AddHit))]
+        private static class MarginPatch
+        {
+            private static void Postfix(HitMargin hit)
+            {
+                if (hit == HitMargin.FailMiss || hit == HitMargin.FailOverload || hit == HitMargin.TooEarly || hit == HitMargin.TooLate)
+                {
+                    int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
+                    Emit(GameSignalKind.Miss, floor, hit.ToString());
+                }
+            }
+        }
+    }
+}

@@ -257,11 +257,11 @@ namespace PEV.Registry
 
         private static Sprite TryLoadIcon(EventManifest m)
         {
-            if (string.IsNullOrEmpty(m.IconPath)) return null;
+            if (string.IsNullOrEmpty(m.Icon)) return null;
             Texture2D tex = null;
             try
             {
-                byte[] bytes = PEV.Loading.EventLoader.ReadResource(m.SourcePath, m.IconPath,
+                byte[] bytes = PEV.Loading.EventLoader.ReadResource(m.SourcePath, m.Icon,
                     PEV.Loading.EventLoader.MaxIconBytes);
                 if (bytes == null || bytes.Length == 0) return null;
                 tex = new Texture2D(2, 2, TextureFormat.RGBA32, false);

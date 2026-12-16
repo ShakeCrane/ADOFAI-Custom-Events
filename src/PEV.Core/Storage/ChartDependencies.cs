@@ -1,5 +1,4 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -10,129 +9,172 @@ using PEV.Registry;
 
 namespace PEV.Storage
 {
-    /// <summary>Chart-owned declarations. The vanilla decoder ignores this root key.</summary>
+    /// <summary>
+    /// Clean v2.0 chart package manifest stored under the root "pev" key in level.adofai.
+    /// Vanilla ADOFAI ignores unknown root keys completely.
+    /// </summary>
     internal static class ChartDependencies
     {
-        internal const string Key = "pevEvents";
+        internal const string RootKey = "pev";
+
         internal sealed class Entry
         {
-            internal string Id, Version, File;
-            internal Dictionary<string, object> Raw;
+            internal string PackageId;
+            internal string Version;
+            internal string File;
+            internal string Sha256;
         }
+
         internal sealed class State
         {
             internal readonly List<Entry> Entries = new List<Entry>();
-            internal object InvalidRaw;
             internal string Error;
         }
-        private static readonly ConditionalWeakTable<LevelData, State> States = new ConditionalWeakTable<LevelData, State>();
 
-        internal static State Read(IDictionary<string, object> root)
-        {
-            var state = new State();
-            if (root == null || !root.TryGetValue(Key, out var raw) || raw == null) return state;
-            try
-            {
-                var token = raw as JToken ?? JToken.FromObject(raw);
-                if (!(token is JArray entries) || entries.Count > 256) throw new ArgumentException("事件依赖声明必须是最多 256 项的数组");
-                var seen = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var value in entries)
-                {
-                    if (!(value is JObject item) || item["id"]?.Type != JTokenType.String)
-                        throw new ArgumentException("事件依赖缺少 ID");
-                    string id = item.Value<string>("id"), file = item.Value<string>("file"), version = item.Value<string>("version");
-                    if (string.IsNullOrWhiteSpace(id) || id.Length > 256 || !seen.Add(id) ||
-                        (item["file"] != null && item["file"].Type != JTokenType.String) ||
-                        (item["version"] != null && item["version"].Type != JTokenType.String) ||
-                        (file != null && !IsFileName(file)))
-                        throw new ArgumentException("事件依赖的 ID 或文件名无效");
-                    state.Entries.Add(new Entry { Id = id, File = file, Version = version, Raw = (Dictionary<string, object>)Plain(item) });
-                }
-            }
-            catch (Exception e)
-            {
-                state.Entries.Clear(); state.InvalidRaw = raw is JToken token ? Plain(token) : raw; state.Error = e.Message;
-            }
-            return state;
-        }
-        internal static bool IsFileName(string file) => !string.IsNullOrWhiteSpace(file) && file.Length <= 255 &&
-            file.EndsWith(".event", StringComparison.OrdinalIgnoreCase) && file.IndexOfAny(new[] { '/', '\\', ':' }) < 0 &&
-            file != "." && file != ".." && file.IndexOfAny(Path.GetInvalidFileNameChars()) < 0;
+        private static readonly ConditionalWeakTable<LevelData, State> ByLevel =
+            new ConditionalWeakTable<LevelData, State>();
+
+        internal static State Get(LevelData level) =>
+            level != null && ByLevel.TryGetValue(level, out var state) ? state : new State();
 
         internal static void Set(LevelData level, State state)
         {
             if (level == null) return;
-            States.Remove(level); States.Add(level, state ?? new State());
+            ByLevel.Remove(level);
+            ByLevel.Add(level, state ?? new State());
         }
-        internal static State Get(LevelData level) => level != null && States.TryGetValue(level, out var state) ? state : null;
-        internal static void Copy(LevelData from, LevelData to)
+
+        internal static void Copy(LevelData source, LevelData copy)
         {
-            var state = Get(from);
-            if (state == null || to == null) return;
-            // Existing declarations are not mutated; Encode makes a fresh copy.
-            Set(to, state);
+            if (source == null || copy == null) return;
+            var s = Get(source);
+            var clone = new State { Error = s.Error };
+            foreach (var e in s.Entries)
+                clone.Entries.Add(new Entry { PackageId = e.PackageId, Version = e.Version, File = e.File, Sha256 = e.Sha256 });
+            Set(copy, clone);
         }
-        internal static void Write(LevelData level, IDictionary<string, object> encoded)
+
+        internal static State Read(Dictionary<string, object> root)
         {
-            if (level == null || encoded == null) return;
-            var state = Get(level) ?? new State();
-            if (state.InvalidRaw != null) { encoded[Key] = state.InvalidRaw; return; }
-            var entries = state.Entries.Select(x => new Dictionary<string, object>(x.Raw, StringComparer.Ordinal)).ToList();
-            var byId = new Dictionary<string, Dictionary<string, object>>(StringComparer.Ordinal);
-            foreach (var entry in entries) byId[(string)entry["id"]] = entry;
-            foreach (var data in UsedEvents(encoded))
+            var state = new State();
+            if (root == null || !root.TryGetValue(RootKey, out var raw) || raw == null) return state;
+            try
             {
-                if (!byId.TryGetValue(data.Id, out var entry))
+                var token = JToken.FromObject(raw) as JObject;
+                if (token == null) { state.Error = "pev root must be an object"; return state; }
+                int schema = token.Value<int?>("schema") ?? 0;
+                if (schema != 2) { state.Error = $"unsupported chart pev schema {schema}"; return state; }
+                if (token["packages"] is JArray arr)
                 {
-                    entry = new Dictionary<string, object>(StringComparer.Ordinal) { ["id"] = data.Id };
-                    entries.Add(entry); byId.Add(data.Id, entry);
-                }
-                if (!entry.ContainsKey("version") && !string.IsNullOrEmpty(data.Version)) entry["version"] = data.Version;
-                if (!entry.ContainsKey("file") && EventRegistry.TryGetById(data.Id, out var manifest) &&
-                    !string.IsNullOrEmpty(manifest.SourcePath))
-                {
-                    string file = Path.GetFileName(manifest.SourcePath);
-                    if (IsFileName(file)) entry["file"] = file;
-                }
-            }
-            foreach (var entry in entries)
-            {
-                if (entry.ContainsKey("file") || !EventRegistry.TryGetById((string)entry["id"], out var manifest) ||
-                    string.IsNullOrEmpty(manifest.SourcePath)) continue;
-                string file = Path.GetFileName(manifest.SourcePath);
-                if (IsFileName(file)) entry["file"] = file;
-            }
-            if (entries.Count > 0) encoded[Key] = entries; else encoded.Remove(Key);
-        }
-        internal static IEnumerable<EventInstanceData> UsedEvents(IDictionary<string, object> encoded)
-        {
-            foreach (string name in new[] { "actions", "decorations" })
-            {
-                if (!encoded.TryGetValue(name, out var rows) || !(rows is IEnumerable sequence) || rows is string) continue;
-                foreach (var raw in sequence)
-                {
-                    string text = ReadString(raw, "comment");
-                    if (ReadString(raw, "eventType") == "EditorComment" && EventInstanceData.LooksLikeOurs(text))
+                    foreach (var item in arr.OfType<JObject>())
                     {
-                        var parsed = EventInstanceData.Parse(text, out _);
-                        if (parsed != null) yield return parsed;
+                        string pid = item.Value<string>("packageId");
+                        if (string.IsNullOrWhiteSpace(pid)) continue;
+                        state.Entries.Add(new Entry
+                        {
+                            PackageId = pid.Trim(),
+                            Version = item.Value<string>("version") ?? "2.0.0",
+                            File = item.Value<string>("file") ?? "",
+                            Sha256 = item.Value<string>("sha256") ?? ""
+                        });
                     }
-                    if (DecorationCarrier.IsOurs(ReadString(raw, "decorationImage")) &&
-                        DecorationCarrier.TryUnpack(ReadString(raw, "maskingTarget"), out var decoration))
-                        yield return decoration;
+                }
+            }
+            catch (Exception e) { state.Error = e.Message; }
+            return state;
+        }
+
+        internal static IEnumerable<EventInstanceData> UsedEvents(Dictionary<string, object> root)
+        {
+            if (root == null) yield break;
+            if (root.TryGetValue("actions", out var rawActions) && rawActions is IEnumerable<object> actions)
+            {
+                foreach (var obj in actions)
+                {
+                    if (!(obj is Dictionary<string, object> dict)) continue;
+                    if (!dict.TryGetValue("eventType", out var et) || !string.Equals(et?.ToString(), "EditorComment", StringComparison.Ordinal))
+                        continue;
+                    if (!dict.TryGetValue("comment", out var cObj)) continue;
+                    string comment = cObj?.ToString();
+                    if (!EventInstanceData.IsPevComment(comment)) continue;
+                    var parsed = EventInstanceData.ParseComment(comment, out _);
+                    if (parsed != null && !string.IsNullOrEmpty(parsed.Id)) yield return parsed;
+                }
+            }
+            if (root.TryGetValue("decorations", out var rawDecos) && rawDecos is IEnumerable<object> decos)
+            {
+                foreach (var obj in decos)
+                {
+                    if (!(obj is Dictionary<string, object> dict)) continue;
+                    if (!dict.TryGetValue("decorationImage", out var img) || !DecorationCarrier.IsOurs(img?.ToString()))
+                        continue;
+                    if (!dict.TryGetValue("maskingTarget", out var mt)) continue;
+                    if (DecorationCarrier.TryUnpack(mt?.ToString(), out var parsed) && !string.IsNullOrEmpty(parsed.Id))
+                        yield return parsed;
                 }
             }
         }
-        private static string ReadString(object row, string name)
+
+        internal static void Write(LevelData level, Dictionary<string, object> root)
         {
-            if (row is JObject json) return json[name]?.Type == JTokenType.String ? json.Value<string>(name) : null;
-            return row is IDictionary<string, object> data && data.TryGetValue(name, out var value) ? value as string : null;
-        }
-        private static object Plain(JToken token)
-        {
-            if (token is JObject obj) return obj.Properties().ToDictionary(p => p.Name, p => Plain(p.Value), StringComparer.Ordinal);
-            if (token is JArray array) return array.Select(Plain).ToList();
-            return token is JValue scalar ? scalar.Value : null;
+            if (level == null || root == null) return;
+            var usedPackages = new Dictionary<string, Entry>(StringComparer.Ordinal);
+
+            void CollectFrom(IEnumerable<LevelEvent> events)
+            {
+                if (events == null) return;
+                foreach (var ev in events)
+                {
+                    if (ev == null || !LevelStorage.TryGetData(ev, out var data) || string.IsNullOrEmpty(data.Id)) continue;
+                    if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder)
+                    {
+                        if (!usedPackages.ContainsKey(manifest.PackageId))
+                        {
+                            usedPackages[manifest.PackageId] = new Entry
+                            {
+                                PackageId = manifest.PackageId,
+                                Version = manifest.Version,
+                                File = string.IsNullOrEmpty(manifest.SourcePath) ? "" : Path.GetFileName(manifest.SourcePath),
+                                Sha256 = manifest.AssemblySha256 ?? ""
+                            };
+                        }
+                    }
+                    else
+                    {
+                        foreach (var prev in Get(level).Entries)
+                            if (!usedPackages.ContainsKey(prev.PackageId))
+                                usedPackages[prev.PackageId] = prev;
+                    }
+                }
+            }
+
+            CollectFrom(level.levelEvents);
+            CollectFrom(level.decorations);
+
+            if (usedPackages.Count == 0)
+            {
+                root.Remove(RootKey);
+                return;
+            }
+
+            var packagesList = new List<object>();
+            foreach (var entry in usedPackages.Values.OrderBy(e => e.PackageId, StringComparer.Ordinal))
+            {
+                var d = new Dictionary<string, object>
+                {
+                    ["packageId"] = entry.PackageId,
+                    ["version"] = entry.Version ?? "2.0.0",
+                    ["file"] = entry.File ?? ""
+                };
+                if (!string.IsNullOrEmpty(entry.Sha256)) d["sha256"] = entry.Sha256;
+                packagesList.Add(d);
+            }
+
+            root[RootKey] = new Dictionary<string, object>
+            {
+                ["schema"] = 2,
+                ["packages"] = packagesList
+            };
         }
     }
 }

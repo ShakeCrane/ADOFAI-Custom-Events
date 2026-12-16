@@ -3,10 +3,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using HarmonyLib;
 using ADOFAI;
+using HarmonyLib;
 using PEV.Loading;
 using PEV.Registry;
+using PEV.Runtime;
 using PEV.Storage;
 using UnityEngine;
 using UnityModManagerNet;
@@ -14,17 +15,21 @@ using UnityModManagerNet;
 namespace PEV.Core
 {
     /// <summary>
-    /// Registers the chart, editor and playback hooks for the current game session.
+    /// PEV.Core 2.0 pure micro-core entry point.
+    /// Registers host patches, loads per-package settings and SHA-256 trust records.
+    /// Contains zero feature-specific behavior.
     /// </summary>
     public static class Plugin
     {
-        private const string HarmonyId = "org.shakecrane.pev.core";
+        private const string HarmonyId = "org.shakecrane.pev.core.v2";
 
         public static UnityModManager.ModEntry Mod;
         public static bool Verbose = true;
         internal static EventGlobalSettings EventSettings = new EventGlobalSettings();
-        private static string _settingsPath;
+        internal static TrustGate Trust = new TrustGate();
 
+        private static string _settingsPath;
+        private static string _trustPath;
         private static string _logPath;
 
         public static bool Load(UnityModManager.ModEntry entry)
@@ -33,34 +38,29 @@ namespace PEV.Core
             _logPath = Path.Combine(entry.Path, "pev-core.log");
             TryResetLog();
 
+            NativeModuleLoader.EnsureResolverInstalled();
+
             EventSettings = new EventGlobalSettings();
             _settingsPath = Path.Combine(entry.Path, "event-settings.json");
             try { EventSettings.Load(_settingsPath); }
             catch (Exception e) { Log("event settings load failed; original file preserved: " + e.Message); }
+
+            Trust = new TrustGate();
+            _trustPath = Path.Combine(entry.Path, "trusted-modules.json");
+            Trust.Load(_trustPath);
+
             entry.OnGUI = OnGUI;
             entry.OnSaveGUI = OnSaveGUI;
 
             new Harmony(HarmonyId).PatchAll(Assembly.GetExecutingAssembly());
-#if PEV_DIAGNOSTICS
-            Diagnostics.P0Harness.Configure(entry.Path);
-            Diagnostics.P1Harness.Configure(entry.Path);
-            Diagnostics.P2Harness.Configure(entry.Path);
-            Diagnostics.P3Harness.Configure(entry.Path);
-            Diagnostics.P4Harness.Configure(entry.Path);
-            Diagnostics.PN1Harness.Configure(entry.Path);
-            Diagnostics.VideoHarness.Configure(entry.Path);
-            Diagnostics.VideoPlayHarness.Configure(entry.Path);
-            Diagnostics.ReviewHarness.Configure(entry.Path);
-            Diagnostics.ChartHarness.Configure(entry.Path);
-            Diagnostics.CGProbe.Configure(entry.Path);
-#endif
-            Log("harmony patched; event packages are loaded from each chart directory");
+            Log("PEV.Core 2.0 micro-core patched (pure host, zero built-in features)");
             return true;
         }
 
         private static void OnGUI(UnityModManager.ModEntry entry)
         {
             DrawEventSettings();
+            DrawTrustedModules();
         }
 
         internal static void DrawEventSettings()
@@ -84,6 +84,24 @@ namespace PEV.Core
             }
         }
 
+        private static void DrawTrustedModules()
+        {
+            var records = Trust.TrustedRecords.ToList();
+            if (records.Count == 0) return;
+
+            GUILayout.Space(8);
+            GUILayout.Label($"已信任的原生事件包指纹（{records.Count}）：");
+            foreach (var rec in records)
+            {
+                GUILayout.BeginHorizontal();
+                string shortHash = rec.Sha256.Length > 16 ? rec.Sha256.Substring(0, 16) + "..." : rec.Sha256;
+                GUILayout.Label($"{rec.EventName} ({rec.FileName})  [{shortHash}]");
+                if (GUILayout.Button("撤销信任", GUILayout.Width(80)))
+                    Trust.Revoke(rec.Sha256);
+                GUILayout.EndHorizontal();
+            }
+        }
+
         private static void OnSaveGUI(UnityModManager.ModEntry entry)
         {
             try { EventSettings.Save(_settingsPath); }
@@ -98,7 +116,7 @@ namespace PEV.Core
                     File.AppendAllText(_logPath, DateTime.Now.ToString("HH:mm:ss.fff") + "  " + message + Environment.NewLine);
             }
             catch { }
-            if (Verbose) UnityEngine.Debug.Log("[PEV] " + message);
+            if (Verbose) UnityEngine.Debug.Log("[PEV2] " + message);
         }
 
         private static void TryResetLog()
@@ -112,35 +130,18 @@ namespace PEV.Core
     {
         public static void Postfix()
         {
-            try
-            {
-                EventRegistry.PublishToGame(Plugin.Log);
-            }
-            catch (Exception e)
-            {
-                Plugin.Log("publish failed: " + e);
-            }
+            try { EventRegistry.PublishToGame(Plugin.Log); }
+            catch (Exception e) { Plugin.Log("publish failed: " + e); }
         }
     }
 
     [HarmonyPatch(typeof(scnEditor), "LoadEditorProperties")]
     public static class IconPatch
     {
-        /// <summary>
-        /// Runs before the editor builds its inspectors.
-        ///
-        /// Two things have to happen here rather than later:
-        ///   - icons, because the palette indexes GCS.levelEventIcons unconditionally and a
-        ///     missing key aborts the whole property load;
-        ///   - decoration parameters, because PropertiesPanel.Init walks propertiesInfo
-        ///     exactly once. A parameter added after that exists in the metadata but never
-        ///     gets a control, so the author would see the rows only after a level reload.
-        /// </summary>
         public static void Prefix()
         {
             try { EventRegistry.EnsureAllIcons(Plugin.Log); }
             catch (Exception e) { Plugin.Log("icon pass failed: " + e); }
-
             try { Registry.DecorationParams.Publish(Plugin.Log); }
             catch (Exception e) { Plugin.Log("decoration param publish failed: " + e); }
         }
@@ -154,6 +155,7 @@ namespace PEV.Core
             try { ChartPackages.Prepare(__instance, dict); }
             catch (Exception e) { Plugin.Log("chart package discovery failed: " + e); }
         }
+
         public static void Postfix(LevelData __instance, LoadResult status)
         {
             if (ChartPackages.Exporting || status != LoadResult.Successful || !ChartPackages.IsCurrent(__instance)) return;
@@ -169,14 +171,10 @@ namespace PEV.Core
                 ChartPackages.AddProblems(__instance);
                 Editor.EditorReport.Schedule();
 
-                // Arm the runtime for whatever just loaded. Rebuilding is cheap and
-                // makes reloads idempotent.
-                if (EventRegistry.All.Count > 0) Scripting.RuntimeHost.Ensure().Rebuild(__instance);
+                if (EventRegistry.All.Count > 0) RuntimeHost.Ensure().Rebuild(__instance);
+                Editor.EditorPreviewHost.MarkDirty(null);
             }
-            catch (Exception e)
-            {
-                Plugin.Log("decode failed: " + e);
-            }
+            catch (Exception e) { Plugin.Log("decode failed: " + e); }
         }
     }
 
@@ -214,18 +212,11 @@ namespace PEV.Core
     [HarmonyPatch(typeof(scnEditor), "Play")]
     public static class EditorPlayPatch
     {
-        /// <summary>
-        /// Re-arm the runtime from the editor's current event list.
-        ///
-        /// Decode happens when the level is loaded, but an author places events after that
-        /// and then presses play. Without rebuilding here, anything placed in the editor
-        /// silently does nothing when tested — the first thing a chart author tries.
-        /// </summary>
         public static void Prefix()
         {
             try
             {
-                Scripting.RuntimeHost.RebuildFromEditor();
+                RuntimeHost.RebuildFromEditor();
                 Plugin.Log("runtime re-armed for editor playback");
             }
             catch (Exception e) { Plugin.Log("play re-arm failed: " + e); }
@@ -235,11 +226,6 @@ namespace PEV.Core
     [HarmonyPatch(typeof(scnEditor), "Start")]
     public static class EditorReadyPatch
     {
-        /// <summary>
-        /// The editor is live by the time this runs, so ShowNotification is available.
-        /// Reporting here (rather than during decode) also means the message is shown once
-        /// per open instead of once per internal decode pass.
-        /// </summary>
         public static void Postfix()
         {
             try
@@ -254,13 +240,6 @@ namespace PEV.Core
     [HarmonyPatch(typeof(LevelData), "EncodeToDictionary")]
     public static class EncodePatch
     {
-        /// <summary>
-        /// Writes every decoration payload back onto its row before the encoder serialises it.
-        ///
-        /// This has to be a prefix: LevelData builds the decorations array inside
-        /// EncodeToDictionary, so by the time the postfix runs the JSON has already been
-        /// assembled from whatever the rows held a moment earlier.
-        /// </summary>
         public static void Prefix(LevelData __instance)
         {
             try { LevelStorage.SyncDecorations(__instance); }
@@ -280,10 +259,7 @@ namespace PEV.Core
                 if (summary.Written > 0 || summary.RemovedStale > 0)
                     Plugin.Log($"encode: {summary}");
             }
-            catch (Exception e)
-            {
-                Plugin.Log("encode failed (original data preserved by vanilla path): " + e);
-            }
+            catch (Exception e) { Plugin.Log("encode failed: " + e); }
         }
     }
 }

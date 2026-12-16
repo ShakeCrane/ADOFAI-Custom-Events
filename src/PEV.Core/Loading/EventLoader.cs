@@ -3,56 +3,31 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using PEV.Model;
 
 namespace PEV.Loading
 {
-    public class LoadReport
+    public sealed class LoadReport
     {
         public readonly List<EventManifest> Loaded = new List<EventManifest>();
         public readonly List<string> Errors = new List<string>();
-        public readonly List<string> Conflicts = new List<string>();
-
-        public string Summary()
-        {
-            return $"loaded={Loaded.Count}, errors={Errors.Count}, conflicts={Conflicts.Count}";
-        }
+        public string Summary() => $"loaded={Loaded.Count}, errors={Errors.Count}";
     }
 
     /// <summary>
-    /// Discovers .event packages and turns each into an EventManifest.
-    /// A package is either a ZIP with a .event extension or an unpacked directory.
+    /// Discovers strictly self-contained v2.0 .event packages in the current chart directory.
+    /// Computes deterministic combined SHA-256 over all runtime/*.dll entries for native packages.
     /// </summary>
     public static class EventLoader
     {
-        public const string ManifestName = "event.json";
+        public const string ManifestName = "manifest.json";
         internal const int MaxManifestBytes = 2 * 1024 * 1024;
         internal const int MaxScriptBytes = 4 * 1024 * 1024;
         internal const int MaxIconBytes = 8 * 1024 * 1024;
+        internal const int MaxAssemblyBytes = 64 * 1024 * 1024;
 
-        public static LoadReport Scan(IEnumerable<string> roots)
-        {
-            var report = new LoadReport();
-            foreach (string root in roots)
-            {
-                if (string.IsNullOrEmpty(root) || !Directory.Exists(root)) continue;
-                try
-                {
-                    foreach (string file in Directory.GetFiles(root, "*.event", SearchOption.AllDirectories))
-                        AddFromPath(file, report);
-                    foreach (string dir in Directory.GetDirectories(root, "*.event", SearchOption.AllDirectories))
-                        AddFromPath(dir, report);
-                }
-                catch (Exception e)
-                {
-                    report.Errors.Add($"scan '{root}' failed: {e.Message}");
-                }
-            }
-            return report;
-        }
-
-        /// <summary>Load packed event assets next to a chart, never from other charts or global directories.</summary>
         public static LoadReport ScanChartDirectory(string root)
         {
             var report = new LoadReport();
@@ -63,7 +38,10 @@ namespace PEV.Loading
                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase))
                 {
                     if ((File.GetAttributes(path) & FileAttributes.ReparsePoint) != 0)
-                    { report.Errors.Add($"{Path.GetFileName(path)}: symbolic links are not chart assets"); continue; }
+                    {
+                        report.Errors.Add($"{Path.GetFileName(path)}: symbolic links are not allowed");
+                        continue;
+                    }
                     AddFromPath(path, report);
                 }
             }
@@ -71,51 +49,75 @@ namespace PEV.Loading
             return report;
         }
 
-        private static void AddFromPath(string path, LoadReport report)
+        internal static void AddFromPath(string path, LoadReport report)
         {
             try
             {
+                var archivePaths = new List<string>();
                 if (File.Exists(path))
                 {
                     using (var archive = ZipFile.OpenRead(path))
                     {
                         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                         foreach (var entry in archive.Entries)
-                            if (entry.Name.Length != 0 && !names.Add(entry.FullName))
-                                throw new InvalidDataException("duplicate archive path: " + entry.FullName);
+                        {
+                            if (entry.Name.Length == 0) continue;
+                            string norm = entry.FullName.Replace('\\', '/');
+                            if (!names.Add(norm))
+                                throw new InvalidDataException("duplicate archive entry: " + norm);
+                            archivePaths.Add(norm);
+                        }
                     }
                 }
-                byte[] main = ReadResource(path, ManifestName, MaxManifestBytes);
-                if (main == null)
+                else if (Directory.Exists(path))
                 {
-                    report.Errors.Add($"{Path.GetFileName(path)}: {ManifestName} missing or larger than 2 MiB");
+                    string rootNorm = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    foreach (string f in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
+                        archivePaths.Add(Path.GetFullPath(f).Substring(rootNorm.Length).Replace('\\', '/'));
+                }
+                else return;
+
+                byte[] manifestBytes = ReadResource(path, ManifestName, MaxManifestBytes);
+                if (manifestBytes == null)
+                {
+                    report.Errors.Add($"{Path.GetFileName(path)}: {ManifestName} missing or exceeds 2 MiB");
                     return;
                 }
-                var manifest = EventManifest.Parse(DecodeManifest(main), path, out string error);
-                if (manifest == null)
+
+                string text = new UTF8Encoding(false, true).GetString(manifestBytes).TrimStart('\uFEFF');
+                var definitions = EventManifest.ParsePackage(text, path, out string error);
+                if (definitions == null || definitions.Count == 0)
                 {
                     report.Errors.Add($"{Path.GetFileName(path)}: {error}");
                     return;
                 }
-                if (ReadResource(path, manifest.Entry, MaxScriptBytes) == null)
-                    throw new InvalidDataException("event entry missing or larger than 4 MiB: " + manifest.Entry);
-                // A compound package is registered atomically: a broken included event must
-                // not silently leave half of a feature installed. All entries and resources
-                // use the same package root, for both ZIPs and directory packages.
-                var definitions = new List<EventManifest> { manifest };
-                var ids = new HashSet<string>(StringComparer.Ordinal) { manifest.Id };
-                foreach (string includedPath in manifest.IncludedEvents)
+
+                var dllEntries = archivePaths
+                    .Where(p => p.StartsWith("runtime/", StringComparison.OrdinalIgnoreCase) &&
+                                p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+                    .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
+                    .ToList();
+
+                string combinedSha = null;
+                var first = definitions[0];
+                if (first.Tier == RuntimeTier.Native || first.Tier == RuntimeTier.Hybrid)
                 {
-                    byte[] bytes = ReadResource(path, includedPath, MaxManifestBytes);
-                    if (bytes == null) throw new InvalidDataException("included event missing or larger than 2 MiB: " + includedPath);
-                    var included = EventManifest.Parse(DecodeManifest(bytes), path, out string includedError);
-                    if (included == null) throw new InvalidDataException("invalid included event " + includedPath + ": " + includedError);
-                    if (included.IncludedEvents.Count != 0) throw new InvalidDataException("nested includedEvents are not supported");
-                    if (!ids.Add(included.Id)) throw new InvalidDataException("duplicate event id inside package: " + included.Id);
-                    if (ReadResource(path, included.Entry, MaxScriptBytes) == null)
-                        throw new InvalidDataException("included event entry missing or larger than 4 MiB: " + included.Entry);
-                    definitions.Add(included);
+                    if (!dllEntries.Any(p => string.Equals(p, first.AssemblyPath.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("declared runtime.assembly missing from package: " + first.AssemblyPath);
+                    combinedSha = ComputeRuntimeSha256(path, dllEntries);
                 }
+
+                foreach (var def in definitions)
+                {
+                    if ((def.Tier == RuntimeTier.Script || def.Tier == RuntimeTier.Hybrid) &&
+                        ReadResource(path, def.ScriptEntry, MaxScriptBytes) == null)
+                        throw new InvalidDataException("script entry missing or exceeds 4 MiB: " + def.ScriptEntry);
+
+                    def.AssemblySha256 = combinedSha;
+                    def.RuntimeAssemblies.Clear();
+                    def.RuntimeAssemblies.AddRange(dllEntries);
+                }
+
                 report.Loaded.AddRange(definitions);
             }
             catch (Exception e)
@@ -124,27 +126,35 @@ namespace PEV.Loading
             }
         }
 
-        private static string DecodeManifest(byte[] bytes) =>
-            new UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF');
+        private static string ComputeRuntimeSha256(string packagePath, List<string> sortedDllEntries)
+        {
+            using (var sha = SHA256.Create())
+            {
+                foreach (string rel in sortedDllEntries)
+                {
+                    byte[] nameBytes = Encoding.UTF8.GetBytes(rel.ToLowerInvariant() + "\0");
+                    sha.TransformBlock(nameBytes, 0, nameBytes.Length, null, 0);
+                    byte[] content = ReadResource(packagePath, rel, MaxAssemblyBytes);
+                    if (content == null)
+                        throw new InvalidDataException("runtime assembly unreadable or exceeds 64 MiB: " + rel);
+                    sha.TransformBlock(content, 0, content.Length, null, 0);
+                }
+                sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
+                var sb = new StringBuilder(sha.Hash.Length * 2);
+                foreach (byte b in sha.Hash) sb.Append(b.ToString("X2"));
+                return sb.ToString();
+            }
+        }
 
-        /// <summary>Reads a side file (script, icon) out of a package.</summary>
         public static bool IsPackageRelativePath(string relative)
         {
             if (string.IsNullOrWhiteSpace(relative)) return false;
             relative = relative.Replace('\\', '/');
-            return !relative.StartsWith("/", StringComparison.Ordinal) && !relative.Contains(":") &&
+            return !relative.StartsWith("/", StringComparison.Ordinal) &&
+                   !relative.Contains(":") &&
                    !relative.Split('/').Any(p => p == "..");
         }
 
-        public static byte[] ReadResource(string packagePath, string relative) =>
-            ReadResource(packagePath, relative, int.MaxValue);
-
-        /// <summary>
-        /// Whether a package contains a file, without reading it.
-        ///
-        /// A size probe through ReadResource cannot answer this: the helper refuses anything
-        /// larger than the budget it is given, so a legitimate 130 kB LUT looked absent.
-        /// </summary>
         public static bool HasResource(string packagePath, string relative)
         {
             if (string.IsNullOrEmpty(packagePath) || !IsPackageRelativePath(relative)) return false;
@@ -155,29 +165,31 @@ namespace PEV.Loading
                     return File.Exists(Path.Combine(packagePath, relative));
                 if (!File.Exists(packagePath)) return false;
                 using (var archive = ZipFile.OpenRead(packagePath))
-                    return archive.Entries.Any(e => e.FullName.Equals(relative, StringComparison.OrdinalIgnoreCase));
+                    return archive.Entries.Any(e => e.FullName.Replace('\\', '/').Equals(relative, StringComparison.OrdinalIgnoreCase));
             }
             catch { return false; }
         }
 
-        /// <summary>Read at most maxBytes, including while decompressing a ZIP entry.</summary>
+        public static byte[] ReadResource(string packagePath, string relative) =>
+            ReadResource(packagePath, relative, int.MaxValue);
+
         public static byte[] ReadResource(string packagePath, string relative, int maxBytes)
         {
-            if (!IsPackageRelativePath(relative) || maxBytes < 0) return null;
-            // Both package forms use the same relative, slash-separated namespace.
+            if (string.IsNullOrEmpty(packagePath) || !IsPackageRelativePath(relative) || maxBytes < 0) return null;
             relative = relative.Replace('\\', '/');
             if (Directory.Exists(packagePath))
             {
                 string p = Path.Combine(packagePath, relative);
                 if (!File.Exists(p) || new FileInfo(p).Length > maxBytes) return null;
-                using (var stream = File.OpenRead(p)) return ReadBounded(stream, maxBytes);
+                using (var s = File.OpenRead(p)) return ReadBounded(s, maxBytes);
             }
+            if (!File.Exists(packagePath)) return null;
             using (var archive = ZipFile.OpenRead(packagePath))
             {
                 var entry = archive.Entries.FirstOrDefault(e =>
-                    e.FullName.Equals(relative, StringComparison.OrdinalIgnoreCase));
+                    e.FullName.Replace('\\', '/').Equals(relative, StringComparison.OrdinalIgnoreCase));
                 if (entry == null || entry.Length > maxBytes) return null;
-                using (var stream = entry.Open()) return ReadBounded(stream, maxBytes);
+                using (var s = entry.Open()) return ReadBounded(s, maxBytes);
             }
         }
 
@@ -190,7 +202,8 @@ namespace PEV.Loading
                 while ((read = stream.Read(buffer, 0, buffer.Length)) != 0)
                 {
                     if (read > maxBytes - total) return null;
-                    output.Write(buffer, 0, read); total += read;
+                    output.Write(buffer, 0, read);
+                    total += read;
                 }
                 return output.ToArray();
             }

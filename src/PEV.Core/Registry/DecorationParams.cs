@@ -11,7 +11,7 @@ namespace PEV.Registry
     /// <summary>
     /// Gives a decoration-backed event a place in the properties panel.
     ///
-    /// A noise field is stored as a real AddDecoration row, so the inspector that opens when
+    /// A decoration-backed event is stored as a real AddDecoration row, so the inspector that opens when
     /// the author selects it is AddDecoration's — the editor looks the type up in
     /// GCS.levelEventsInfo and builds the panel from that metadata, regardless of which event
     /// object is selected. There is no per-row panel.

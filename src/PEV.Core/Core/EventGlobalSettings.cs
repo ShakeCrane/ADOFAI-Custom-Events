@@ -26,16 +26,8 @@ namespace PEV.Core
         internal bool Get(EventManifest manifest, GlobalSettingSpec setting)
         {
             if (manifest == null || setting == null) throw new ArgumentNullException();
-            var value = (_values[manifest.Id] as JObject)?[setting.Name];
+            var value = (_values[manifest.PackageId] as JObject)?[setting.Name];
             return value?.Type == JTokenType.Boolean ? value.Value<bool>() : setting.Default;
-        }
-
-        internal bool GetBoundBool(EventManifest manifest, string binding, bool fallback)
-        {
-            if (manifest == null) return fallback;
-            foreach (var setting in manifest.GlobalSettings)
-                if (setting.Binding == binding) return Get(manifest, setting);
-            return fallback;
         }
 
         internal void Set(EventManifest manifest, GlobalSettingSpec setting, bool value)
@@ -43,11 +35,11 @@ namespace PEV.Core
             if (manifest == null || setting == null || !manifest.GlobalSettings.Contains(setting))
                 throw new ArgumentException("Setting is not declared by this event");
             if (_loadFailed) throw new InvalidOperationException("Settings file could not be read; refusing to overwrite it");
-            if (_values[manifest.Id] != null && !(_values[manifest.Id] is JObject))
+            if (_values[manifest.PackageId] != null && !(_values[manifest.PackageId] is JObject))
                 throw new InvalidOperationException("Stored event settings are invalid; refusing to overwrite them");
             if (Get(manifest, setting) == value) return;
-            var package = _values[manifest.Id] as JObject;
-            if (package == null) _values[manifest.Id] = package = new JObject();
+            var package = _values[manifest.PackageId] as JObject;
+            if (package == null) _values[manifest.PackageId] = package = new JObject();
             package[setting.Name] = value;
             Revision++;
         }

@@ -197,7 +197,7 @@ namespace PEV.Editor
             row["decorationImage"] = DecorationCarrier.MarkerFor(manifest);
             ApplyDecorationDefaults(row, manifest);
 
-            row["tag"] = manifest.DecorationDefaultTag ?? DecorationCarrier.DefaultTag;
+            row["tag"] = DecorationCarrier.DefaultTag;
 
             // Seed the panel with the manifest defaults and enable them. Decode marks absent
             // properties disabled; a freshly created row has no such history, but doing this
