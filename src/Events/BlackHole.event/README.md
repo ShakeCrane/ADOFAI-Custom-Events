@@ -6,7 +6,7 @@ A decoration-backed gravitational lens for A Dance of Fire and Ice.
 
 Place **Black Hole** from the decoration event list. Its position, scale, rotation, depth, opacity, color and Tag remain ordinary ADOFAI decoration properties.
 
-- At 100% native scale the carrier occupies a 4?3-tile base region; the smaller half-dimension defines the outer lens radius (1.5 tiles by default).
+- At 100% native scale the carrier occupies a 4×3-tile base region; the smaller half-dimension defines the outer lens radius (1.5 tiles by default).
 - The native decoration color controls the photon-ring color.
 - The native Tag remains a real Tag, so `MoveDecorations` can move matching black holes.
 - The custom parameters are stored in the existing PEV decoration carrier payload, not in Tag.
