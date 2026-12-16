@@ -53,6 +53,9 @@ namespace PEV.Core
             entry.OnSaveGUI = OnSaveGUI;
 
             new Harmony(HarmonyId).PatchAll(Assembly.GetExecutingAssembly());
+#if PEV_DIAGNOSTICS
+            Diagnostics.V2Harness.Configure(entry.Path);
+#endif
             Log("PEV.Core 2.0 micro-core patched (pure host, zero built-in features)");
             return true;
         }
