@@ -75,12 +75,13 @@ namespace PEV.Bridge
             {
                 if (string.Equals(list[i].OwnerId, owner, StringComparison.Ordinal))
                 {
-                    list[i].Value = value;
-                    list[i].Priority = priority;
-                    list[i].Seq = ++_nextSeq;
+                    var handle = list[i];
+                    handle.Value = value;
+                    handle.Priority = priority;
+                    handle.Seq = ++_nextSeq;
                     SortStack(list);
                     SyncKey(key);
-                    return list[i];
+                    return handle;
                 }
             }
             return SetOverride(owner, key, value, priority);

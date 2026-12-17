@@ -31,6 +31,7 @@ namespace PEV.Bridge
         private static readonly List<Subscription> Subscriptions = new List<Subscription>();
         private static int _combo;
         private static int _maxCombo;
+        private static bool _clearEmitted;
 
         internal static int CurrentCombo => _combo;
         internal static int MaxCombo => _maxCombo;
@@ -70,6 +71,14 @@ namespace PEV.Bridge
             Subscriptions.Clear();
             _combo = 0;
             _maxCombo = 0;
+            _clearEmitted = false;
+        }
+
+        private static void EmitClearOnce(int floor)
+        {
+            if (_clearEmitted) return;
+            _clearEmitted = true;
+            Emit(GameSignalKind.Clear, floor);
         }
 
         internal static void Emit(GameSignalKind kind, int floor, string detail = null, double margin = 0.0)
@@ -151,8 +160,11 @@ namespace PEV.Bridge
             {
                 _combo = 0;
                 _maxCombo = 0;
-                int resolvedFloor = _currentSeqID >= 0 ? _currentSeqID : (__instance != null ? Math.Max(0, __instance.currentSeqID) : 0);
-                var reason = resolvedFloor > 0
+                _clearEmitted = false;
+                // Only classify as CheckpointRewind when an explicit positive checkpoint tile is targeted
+                // (prevents full restart from death on floor N with _currentSeqID=-1 from being misclassified).
+                int resolvedFloor = _currentSeqID >= 0 ? _currentSeqID : 0;
+                var reason = _currentSeqID > 0
                     ? PEV.Contracts.Lifecycle.RewindReason.CheckpointRewind
                     : PEV.Contracts.Lifecycle.RewindReason.Restart;
                 RuntimeHost.NotifyRewind(resolvedFloor, isRestart: true, reason: reason);
@@ -188,7 +200,14 @@ namespace PEV.Bridge
         private static class ClearPatch
         {
             private static void Postfix(scrController __instance) =>
-                Emit(GameSignalKind.Clear, __instance.currentSeqID);
+                EmitClearOnce(__instance != null ? __instance.currentSeqID : 0);
+        }
+
+        [HarmonyPatch(typeof(scrController), "Won_Enter")]
+        private static class WonEnterClearPatch
+        {
+            private static void Postfix(scrController __instance) =>
+                EmitClearOnce(__instance != null ? __instance.currentSeqID : 0);
         }
 
         [HarmonyPatch(typeof(scrMarginTracker), nameof(scrMarginTracker.AddHit))]

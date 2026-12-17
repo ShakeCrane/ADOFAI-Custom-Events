@@ -30,6 +30,32 @@ namespace PEV.Core
             return value?.Type == JTokenType.Boolean ? value.Value<bool>() : setting.Default;
         }
 
+        internal string GetString(string packageId, string name, string fallback = "")
+        {
+            if (string.IsNullOrEmpty(packageId) || string.IsNullOrEmpty(name)) return fallback;
+            var tok = (_values[packageId] as JObject)?[name];
+            if (tok == null || tok.Type == JTokenType.Null) return fallback;
+            return tok.Type == JTokenType.String ? tok.Value<string>() : tok.ToString(Formatting.None);
+        }
+
+        internal float GetFloat(string packageId, string name, float fallback = 0f)
+        {
+            if (string.IsNullOrEmpty(packageId) || string.IsNullOrEmpty(name)) return fallback;
+            var tok = (_values[packageId] as JObject)?[name];
+            if (tok == null) return fallback;
+            if (tok.Type == JTokenType.Float || tok.Type == JTokenType.Integer)
+            {
+                float f = tok.Value<float>();
+                return float.IsNaN(f) || float.IsInfinity(f) ? fallback : f;
+            }
+            if (tok.Type == JTokenType.String &&
+                float.TryParse(tok.Value<string>(), System.Globalization.NumberStyles.Float,
+                    System.Globalization.CultureInfo.InvariantCulture, out float parsed) &&
+                !float.IsNaN(parsed) && !float.IsInfinity(parsed))
+                return parsed;
+            return fallback;
+        }
+
         internal void Set(EventManifest manifest, GlobalSettingSpec setting, bool value)
         {
             if (manifest == null || setting == null || !manifest.GlobalSettings.Contains(setting))

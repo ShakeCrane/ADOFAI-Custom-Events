@@ -310,12 +310,7 @@ namespace PEV.Storage
             _manifest = manifest;
         }
 
-        public bool IsAlive =>
-            _event != null &&
-            _data != null &&
-            !_data.IsPlaceholder &&
-            LevelStorage.TryGetData(_event, out var live) &&
-            ReferenceEquals(live, _data);
+        public bool IsAlive => LevelStorage.IsEventActive(_event, _data);
 
         public EventUid Uid => new EventUid(_data.Uid);
         public string EventId => _data.Id;
@@ -393,10 +388,17 @@ namespace PEV.Storage
             if (!ParamCoercion.TryCoerce(pi, value, out var coerced, out error))
                 return false;
 
+            bool hadPrevHost = false;
+            object prevHostVal = null;
+            bool hadPrevDisabled = false;
+            bool prevDisabledVal = false;
             if (pi != null)
             {
                 try
                 {
+                    var liveDict = _event.GetData();
+                    if (liveDict != null && liveDict.TryGetValue(panelKey, out prevHostVal)) hadPrevHost = true;
+                    if (_event.disabled != null && _event.disabled.TryGetValue(panelKey, out prevDisabledVal)) hadPrevDisabled = true;
                     _event[panelKey] = coerced;
                     if (_event.disabled != null) _event.disabled[panelKey] = false;
                 }
@@ -406,6 +408,10 @@ namespace PEV.Storage
                     return false;
                 }
             }
+
+            bool hadPrevRaw = _data.Raw.TryGetValue(name, out var prevRaw);
+            bool hadPrevEff = _data.Effective.TryGetValue(name, out var prevEff);
+            string prevOrigBody = _data.OriginalBody;
 
             _data.Raw[name] = StorageValue.Canonical(pi, coerced);
             _data.Effective[name] = EventInstanceData.Unwrap(_data.Raw[name]);
@@ -420,6 +426,19 @@ namespace PEV.Storage
                 }
                 catch (Exception e)
                 {
+                    // Roll back host & data mutations on carrier write failure (F18).
+                    if (hadPrevRaw) _data.Raw[name] = prevRaw; else _data.Raw.Remove(name);
+                    if (hadPrevEff) _data.Effective[name] = prevEff; else _data.Effective.Remove(name);
+                    _data.OriginalBody = prevOrigBody;
+                    if (pi != null)
+                    {
+                        try
+                        {
+                            if (hadPrevHost) _event[panelKey] = prevHostVal;
+                            if (hadPrevDisabled && _event.disabled != null) _event.disabled[panelKey] = prevDisabledVal;
+                        }
+                        catch { }
+                    }
                     error = "failed updating decoration carrier: " + e.Message;
                     return false;
                 }

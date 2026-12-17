@@ -245,6 +245,7 @@ namespace PEV.Loading
                 if (rt == null)
                 {
                     UntrackChildOwner(ownerId);
+                    Core.ResourceScopeRegistry.CleanupOwner(ownerId);
                     return null;
                 }
                 return new FaultGuardedRuntime(ownerId, rt, () => UntrackChildOwner(ownerId));
@@ -270,6 +271,7 @@ namespace PEV.Loading
                 if (preview == null)
                 {
                     UntrackChildOwner(ownerId);
+                    Core.ResourceScopeRegistry.CleanupOwner(ownerId);
                     return null;
                 }
                 return new FaultGuardedEditorPreview(ownerId, preview, () => UntrackChildOwner(ownerId));
@@ -286,12 +288,27 @@ namespace PEV.Loading
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor)
         {
             if (_faulted) return null;
+            string ownerId = NextScopedOwner(_packageId, "inspector");
+            TrackChildOwner(ownerId);
             try
             {
-                var widget = _inner.CreateInspectorWidget(editor);
-                return widget == null ? null : new FaultGuardedInspectorWidget(_packageId, widget);
+                var scopedEditor = editor != null ? new Editor.ScopedEditorHost(editor, ownerId) : null;
+                var widget = _inner.CreateInspectorWidget(scopedEditor);
+                if (widget == null)
+                {
+                    UntrackChildOwner(ownerId);
+                    Core.ResourceScopeRegistry.CleanupOwner(ownerId);
+                    return null;
+                }
+                return new FaultGuardedInspectorWidget(ownerId, widget, () => UntrackChildOwner(ownerId));
             }
-            catch (Exception e) { Trip("CreateInspectorWidget", e); return null; }
+            catch (Exception e)
+            {
+                UntrackChildOwner(ownerId);
+                Core.ResourceScopeRegistry.CleanupOwner(ownerId);
+                Trip("CreateInspectorWidget", e);
+                return null;
+            }
         }
 
         public bool CanMigrate(string eventId, string fromVersion, string toVersion)
@@ -508,14 +525,16 @@ namespace PEV.Loading
 
     internal sealed class FaultGuardedInspectorWidget : IInspectorWidget
     {
-        private readonly string _packageId;
+        private readonly string _ownerId;
         private readonly IInspectorWidget _inner;
+        private readonly Action _onRelease;
         private bool _faulted;
 
-        internal FaultGuardedInspectorWidget(string packageId, IInspectorWidget inner)
+        internal FaultGuardedInspectorWidget(string ownerId, IInspectorWidget inner, Action onRelease = null)
         {
-            _packageId = packageId;
+            _ownerId = ownerId;
             _inner = inner;
+            _onRelease = onRelease;
         }
 
         public void OnSelectionChanged(IReadOnlyList<IParamMutation> selection)
@@ -549,13 +568,19 @@ namespace PEV.Loading
         public void Dispose()
         {
             try { _inner.Dispose(); }
-            catch (Exception e) { Plugin.Log($"[{_packageId}] inspector widget Dispose failed: {e.Message}"); }
+            catch (Exception e) { Plugin.Log($"[{_ownerId}] inspector widget Dispose failed: {e.Message}"); }
+            finally
+            {
+                Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+                try { _onRelease?.Invoke(); } catch { }
+            }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Plugin.Log($"[{_packageId}] inspector widget faulted in {stage}; isolated and disabled: {e}");
+            Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+            Plugin.Log($"[{_ownerId}] inspector widget faulted in {stage}; isolated and disabled: {e}");
         }
     }
 }

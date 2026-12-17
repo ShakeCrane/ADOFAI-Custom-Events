@@ -164,8 +164,25 @@ namespace PEV.Core.Tests
             Test("Core_ChartDependencies_PreservesOpaqueRootAndExtraFields", Test_Core_OpaqueRootAndExtraFields);
             Test("Core_DecorationManifest_RejectsReservedCarrierFieldNames", Test_Core_ReservedCarrierFields);
             Test("Core_LevelStorage_Bake_PreservesSameFloorOrderAndRefusesSilentDrop", Test_Core_BakeOrderAndNoSilentDrop);
-            Test("Core_ChangeOfProvider_DoesNotOverwriteIncompatibleLegacyValues", Test_Core_ChangeOfProviderPreservation);
+            Test("Core_ChangeOfProvider_DoesNotOverwriteSameTypeLegacyValues", Test_Core_ChangeOfProviderPreservation);
             Test("Core_EventInstanceData_DepthLimitAndNaNRejection", Test_Core_DepthLimitAndNaN);
+
+            // Round-3 Independent Audit Regression Probes (A1-A14 + F21/F34)
+            Test("A1_ClipboardPaste_CrossChartProviderMismatchStaysPlaceholder", Test_A1_ClipboardProviderMismatch);
+            Test("A2_TrustedUpgrade_DifferentShaWithMatchingMigratorSucceeds", Test_A2_MigrateAfterTrustedDllUpgrade);
+            Test("A3_ZeroEdit_OutOfRangeInt_PreservedLosslessly", Test_A3_OutOfRangeIntPreserved);
+            Test("A4_StaleMutationHandle_RejectedAfterReconcileActiveIndex", Test_A4_StaleHandleAfterReconcile);
+            Test("A5_RejectedMigration_LeavesOriginalV1PayloadUntouched", Test_A5_RejectedMigrationPreservesOriginal);
+            Test("A6_SuccessfulMigration_PreservesUntouchedNestedJsonObject", Test_A6_MigrationPreservesNestedObject);
+            Test("A7_Bake_MissingEncodedRowForLiveVirtualAction_Throws", Test_A7_BakeMissingEncodedRowThrows);
+            Test("A8_JudgmentInterceptor_ThrowAfterWrite_RollsBackOverride", Test_A8_JudgmentThrowRollsBack);
+            Test("A9_NullFactoryReturn_CleansRegisteredResourcesImmediately", Test_A9_NullFactoryCleansResources);
+            Test("A10_InspectorWidgetFactory_ReceivesScopedResourceOwnerId", Test_A10_InspectorWidgetScopedOwner);
+            Test("A11_ChartDependencies_Schema2PerPackageExtraFieldsRoundtrip", Test_A11_PerPackageExtraFieldsRoundtrip);
+            Test("A12_CopyShallowPrefix_MissingProviderProducesPortableComment", Test_A12_MissingProviderCopyPrefix);
+            Test("A13_JudgmentDegPatch_MatchesHostRadianSignAndUnits", Test_A13_AngularTimeDifference);
+            Test("A14_Bake_RejectsBareVirtualNumericEventTypeAfterRegistryClear", Test_A14_BareVirtualNumericRejected);
+            Test("F21_F34_ExtensionRegistry_FrozenCaps_And_ControlHandleIdentity", Test_F21_F34_ExtensionsAndControls);
         }
 
         // ------------------------------------------------------------------
@@ -483,11 +500,12 @@ namespace PEV.Core.Tests
                 using (var z = ZipFile.Open(travZip, ZipArchiveMode.Create))
                 {
                     using (var w = new StreamWriter(z.CreateEntry("manifest.json").Open()))
-                        w.Write("{\"schemaVersion\":2,\"packageId\":\"com.t\",\"version\":\"1.0.0\",\"runtime\":{\"tier\":\"script\",\"entry\":\"../evil.js\"},\"events\":[{\"id\":\"com.t.e\",\"kind\":\"action\",\"name\":{\"en\":\"E\"},\"params\":[]}]}");
+                        w.Write("{\"schema\":2,\"packageId\":\"com.t\",\"version\":\"1.0.0\",\"runtime\":{\"tier\":\"script\",\"script\":\"../evil.js\"},\"events\":[{\"id\":\"com.t.e\",\"kind\":\"action\",\"name\":{\"en\":\"E\"},\"params\":[]}]}");
                 }
                 var rTrav = new LoadReport();
                 EventLoader.AddFromPath(travZip, rTrav);
-                Assert(rTrav.Packages.Count == 0 && rTrav.Errors.Count > 0, "path traversal entry must be rejected");
+                Assert(rTrav.Packages.Count == 0 && rTrav.Errors.Any(e => e.Contains("../evil.js")),
+                    "path traversal entry must be rejected by script resource check: " + string.Join("; ", rTrav.Errors));
 
                 string dirPkg = Path.Combine(tmp, "dirpkg.event");
                 string outsideDir = Path.Combine(tmp, "outside");
@@ -714,6 +732,7 @@ namespace PEV.Core.Tests
 
         private static void Test_Core_ChangeOfProviderPreservation()
         {
+            // Isolate provider identity check: same eventId AND same Int parameter type, differing ONLY in packageId!
             string otherPkg = @"{
               ""schema"": 2,
               ""packageId"": ""com.other.pkg"",
@@ -730,28 +749,306 @@ namespace PEV.Core.Tests
             RegisterEventOffline(defs[0]);
 
             var level = CreateMinimalLevelData();
-            var ev = CreateCommentEvent(1, "@PEV2 {\"s\":2,\"v\":\"1.0.0\",\"pkg\":\"com.original.pkg\",\"id\":\"shared.event\",\"uid\":\"prov_u1\",\"p\":{\"mode\":\"Legacy\"}}");
+            var ev = CreateCommentEvent(1, "@PEV2 {\"s\":2,\"v\":\"2.0.0\",\"pkg\":\"com.original.pkg\",\"id\":\"shared.event\",\"uid\":\"prov_u1\",\"p\":{\"mode\":42}}");
             level.levelEvents.Add(ev);
 
             LevelStorage.Restore(level);
             Assert(LevelStorage.TryGetData(level.levelEvents[0], out var data), "event must attach");
-            Assert(data.IsPlaceholder, "different packageId provider must stay placeholder without overwriting legacy data");
-            Assert(data.ToComment().Contains("\"Legacy\""), "legacy parameter value must remain intact");
+            Assert(data.IsPlaceholder, "different packageId provider must stay placeholder even when param types match");
+            Assert(data.ToComment().Contains("42"), "original parameter value 42 must remain intact");
             Assert(data.ToComment().Contains("\"com.original.pkg\""), "original packageId must remain intact");
         }
 
         private static void Test_Core_DepthLimitAndNaN()
         {
-            string deep = "@PEV2 " + new string('{', 70) + new string('}', 70);
-            var parsed = EventInstanceData.ParseComment(deep, out string err);
-            Assert(!string.IsNullOrEmpty(err) && parsed != null && parsed.IsPlaceholder && parsed.UnparsedPayload == deep,
-                "over-deep comment payload must degrade to lossless placeholder with error");
-            Assert(EventInstanceData.ParseBody(new string('{', 70) + new string('}', 70), out string bodyErr) == null && !string.IsNullOrEmpty(bodyErr),
-                "over-deep ParseBody must return null with error");
+            // Build syntactically VALID deeply nested JSON (70 levels) vs shallow control group (5 levels).
+            string shallowBody = "{\"id\":\"com.t.e\",\"v\":\"2.0.0\",\"uid\":\"u1\",\"p\":{\"x\":{\"a\":{\"b\":1}}}}";
+            Assert(EventInstanceData.ParseBody(shallowBody, out string shallowErr) != null && shallowErr == null,
+                "valid shallow JSON control group must parse cleanly");
+
+            string deepInner = "1";
+            for (int i = 0; i < 70; i++) deepInner = "{\"a\":" + deepInner + "}";
+            string deepBody = "{\"id\":\"com.t.e\",\"v\":\"2.0.0\",\"uid\":\"u1\",\"p\":" + deepInner + "}";
+            string deepComment = "@PEV2 " + deepBody;
+
+            var parsed = EventInstanceData.ParseComment(deepComment, out string err);
+            Assert(!string.IsNullOrEmpty(err) && parsed != null && parsed.IsPlaceholder && parsed.UnparsedPayload == deepComment,
+                "valid over-deep JSON comment must degrade to lossless placeholder with depth error");
+            Assert(EventInstanceData.ParseBody(deepBody, out string bodyErr) == null && !string.IsNullOrEmpty(bodyErr),
+                "valid over-deep JSON ParseBody must return null with depth error");
 
             var pi = MakeProp("x", PropertyType.Float, 1.5f);
             bool ok = ParamCoercion.TryCoerce(pi, double.NaN, out _, out string coerceErr);
             Assert(!ok && !string.IsNullOrEmpty(coerceErr), "NaN float must be rejected cleanly by ParamCoercion");
+        }
+
+        // ------------------------------------------------------------------
+        // Round-3 Independent Audit Regression Probes (A1-A14 + F21/F34)
+        // ------------------------------------------------------------------
+        private const string AuditId = "com.test.mig.ev";
+        private const string AuditPkg = "com.test.mig";
+
+        private static EventManifest RegisterAuditManifest(string pkg = AuditPkg, string id = AuditId)
+        {
+            var m = new EventManifest { Id = id, PackageId = pkg, Version = "2.0.0", SourcePath = "audit.event", Tier = RuntimeTier.Native };
+            m.Params.Add(new ParamSpec { Name = "velocity", Type = "Int", Default = 5 });
+            RegisterEventOffline(m);
+            GCS.levelEventsInfo[((int)EventRegistry.GetVirtualType(m.Id)).ToString()].propertiesInfo["velocity"] = MakeProp("velocity", PropertyType.Int, 5);
+            return m;
+        }
+
+        private static LevelData CreateAuditSample(string pJson, string ver = "2.0.0")
+        {
+            var l = CreateMinimalLevelData();
+            var obj = new JObject { ["v"] = ver, ["id"] = AuditId, ["pkg"] = AuditPkg, ["uid"] = "abc", ["p"] = JObject.Parse(pJson) };
+            l.levelEvents.Add(CreateCommentEvent(1, "@PEV2 " + obj.ToString(Newtonsoft.Json.Formatting.None)));
+            return l;
+        }
+
+        private static Dictionary<string, object> EncodeStubRow(LevelData l) =>
+            new Dictionary<string, object> { ["floor"] = 1, ["eventType"] = ((int)l.levelEvents[0].eventType).ToString() };
+
+        private static void Test_A1_ClipboardProviderMismatch()
+        {
+            RegisterAuditManifest();
+            var first = CreateAuditSample("{velocity:77}");
+            LevelStorage.Restore(first);
+            var src = first.levelEvents[0];
+            var clipboard = src.Copy();
+            LevelStorage.PropagateCopy(src, clipboard);
+
+            LevelStorage.Clear();
+            EventRegistry.ClearChart();
+            RegisterAuditManifest("other.pkg");
+
+            var target = CreateMinimalLevelData();
+            var paste = clipboard.CopyShallow();
+            LevelStorage.PropagateCopy(clipboard, paste);
+            PEV.Editor.EditorIntegration.CopyEventPatch.Postfix(clipboard, 1, paste);
+            target.levelEvents.Add(paste);
+            LevelStorage.EnsureUniqueIdentities(target);
+
+            var snaps = LevelStorage.CollectSnapshots(target, "other.pkg");
+            var root = new Dictionary<string, object>();
+            ChartDependencies.Write(target, root);
+            var rows = new List<Dictionary<string, object>> { EncodeStubRow(target) };
+            LevelStorage.Bake(target, rows);
+            Assert(snaps.Count == 0, "A1 REGRESSION: wrong provider received pasted instance");
+            Assert(!JObject.FromObject(root).ToString().Contains("other.pkg"), "A1 REGRESSION: wrong provider written to chart dependencies");
+        }
+
+        private static void Test_A2_MigrateAfterTrustedDllUpgrade()
+        {
+            var m = RegisterAuditManifest();
+            m.AssemblySha256 = new string('B', 64);
+            var activeListField = typeof(ChartPackages).GetField("ActivePackages", BindingFlags.Static | BindingFlags.NonPublic);
+            ((List<ChartPackages.LoadedPackage>)activeListField.GetValue(null)).Add(new ChartPackages.LoadedPackage
+            {
+                PackageId = AuditPkg,
+                Primary = m,
+                NativeModule = new FaultGuardedModule(AuditPkg, new RenameSpeedToVelocityMigrator())
+            });
+
+            var l = CreateAuditSample("{speed:99}", "1.0.0");
+            var st = new ChartDependencies.State();
+            st.Entries.Add(new ChartDependencies.Entry { PackageId = AuditPkg, Version = "1.0.0", Sha256 = new string('A', 64), File = "audit.event" });
+            ChartDependencies.Set(l, st);
+
+            var summary = LevelStorage.Restore(l);
+            Assert(summary.Restored == 1, "A2 REGRESSION: trusted upgrade with matching migrator blocked: " + string.Join("; ", summary.Problems));
+            Assert(LevelStorage.TryGetData(l.levelEvents[0], out var d) && d.Version == "2.0.0" && Convert.ToInt32(d.Raw["velocity"]) == 99,
+                "A2 REGRESSION: migrated payload incorrect");
+        }
+
+        private static void Test_A3_OutOfRangeIntPreserved()
+        {
+            RegisterAuditManifest();
+            var l = CreateAuditSample("{velocity:2147483648}");
+            var summary = LevelStorage.Restore(l);
+            Assert(summary.Placeholders == 1, "A3 REGRESSION: out-of-range Int32 must degrade to lossless placeholder instead of coercing to default!");
+            Assert(LevelStorage.TryGetData(l.levelEvents[0], out var d), "placeholder data must remain attached");
+            var payload = JObject.Parse(d.ToComment().Substring(6));
+            Assert((long)payload["p"]["velocity"] == 2147483648L, "A3 REGRESSION: 2147483648 mutated to " + payload["p"]["velocity"]);
+        }
+
+        private static void Test_A4_StaleHandleAfterReconcile()
+        {
+            RegisterAuditManifest();
+            var l = CreateAuditSample("{velocity:11}");
+            LevelStorage.Restore(l);
+            Assert(LevelStorage.TryCreateMutation(l.levelEvents[0], out var edit, out _), "setup mutation failed");
+            LevelStorage.ReconcileActiveIndex(CreateMinimalLevelData());
+            bool wrote = edit.TrySet("velocity", 22, out _);
+            Assert(!edit.IsAlive && !wrote, $"A4 REGRESSION: stale handle alive={edit.IsAlive} wrote={wrote}");
+        }
+
+        private static void Test_A5_RejectedMigrationPreservesOriginal()
+        {
+            var m = RegisterAuditManifest();
+            var activeListField = typeof(ChartPackages).GetField("ActivePackages", BindingFlags.Static | BindingFlags.NonPublic);
+            ((List<ChartPackages.LoadedPackage>)activeListField.GetValue(null)).Add(new ChartPackages.LoadedPackage
+            {
+                PackageId = AuditPkg,
+                Primary = m,
+                NativeModule = new FaultGuardedModule(AuditPkg, new RenameSpeedToVelocityMigrator())
+            });
+            var l = CreateAuditSample("{speed:'fast'}", "1.0.0");
+            string original = l.levelEvents[0].GetString("comment");
+            var summary = LevelStorage.Restore(l);
+            EventInstanceData d = null;
+            Assert(summary.Placeholders == 1 && LevelStorage.TryGetData(l.levelEvents[0], out d), "setup failed");
+            Assert(d.ToComment() == original, "A5 REGRESSION: failed migration mutated read-only original: " + d.ToComment());
+        }
+
+        private static void Test_A6_MigrationPreservesNestedObject()
+        {
+            var m = RegisterAuditManifest();
+            var activeListField = typeof(ChartPackages).GetField("ActivePackages", BindingFlags.Static | BindingFlags.NonPublic);
+            ((List<ChartPackages.LoadedPackage>)activeListField.GetValue(null)).Add(new ChartPackages.LoadedPackage
+            {
+                PackageId = AuditPkg,
+                Primary = m,
+                NativeModule = new FaultGuardedModule(AuditPkg, new RenameSpeedToVelocityMigrator())
+            });
+            var l = CreateAuditSample("{speed:1,unknown:{keep:true}}", "1.0.0");
+            var summary = LevelStorage.Restore(l);
+            EventInstanceData d = null;
+            Assert(summary.Restored == 1 && LevelStorage.TryGetData(l.levelEvents[0], out d), "setup failed");
+            Assert(d.Raw["unknown"].Type == JTokenType.Object && (bool)d.Raw["unknown"]["keep"],
+                "A6 REGRESSION: untouched nested object flattened to " + d.Raw["unknown"].Type);
+        }
+
+        private static void Test_A7_BakeMissingEncodedRowThrows()
+        {
+            RegisterAuditManifest();
+            var l = CreateAuditSample("{velocity:11}");
+            Assert(LevelStorage.Restore(l).Restored == 1, "setup failed");
+            var emptyRows = new List<Dictionary<string, object>>();
+            bool threw = false;
+            try { LevelStorage.Bake(l, emptyRows); }
+            catch (InvalidOperationException) { threw = true; }
+            Assert(threw, "A7 REGRESSION: Bake succeeded with 1 live custom action and 0 encoded rows!");
+        }
+
+        private static void Test_A8_JudgmentThrowRollsBack()
+        {
+            GameJudgmentHost.Instance.Register(AuditPkg, r =>
+            {
+                r.OverrideMargin = "Auto";
+                throw new Exception("boom");
+            });
+            var res = HitMargin.TooEarly;
+            GameJudgmentHost.EvaluateWithReentrancyGuard(0.02, 120f, 1f, 1.0, false, ref res);
+            Assert(res == HitMargin.TooEarly, $"A8 REGRESSION: faulted interceptor changed TooEarly to {res}");
+        }
+
+        private static void Test_A9_NullFactoryCleansResources()
+        {
+            var g = new FaultGuardedModule(AuditPkg, new NullRuntimeSubscribingModule());
+            var rt = g.CreateRuntime(new FakeSession { ResourceOwnerId = AuditPkg + "@rt-null" });
+            Assert(rt == null, "factory returned null");
+            Assert(GameSignalsHost.ActiveSubscriptionCount == 0,
+                $"A9 REGRESSION: null factory leaked {GameSignalsHost.ActiveSubscriptionCount} signal subscription(s)");
+            g.Dispose();
+        }
+
+        private static void Test_A10_InspectorWidgetScopedOwner()
+        {
+            var mod = new CaptureInspectorHostModule();
+            using (var g = new FaultGuardedModule(AuditPkg, mod))
+                g.CreateInspectorWidget(PEV.Editor.EditorHostImpl.Instance);
+            Assert(!string.IsNullOrWhiteSpace(mod.CapturedOwner) && mod.CapturedOwner.StartsWith(AuditPkg + "@inspector-"),
+                $"A10 REGRESSION: widget factory received invalid owner '{mod.CapturedOwner}'");
+        }
+
+        private static void Test_A11_PerPackageExtraFieldsRoundtrip()
+        {
+            RegisterAuditManifest();
+            var l = CreateAuditSample("{velocity:1}");
+            var root = new Dictionary<string, object>
+            {
+                ["pev"] = JObject.Parse("{schema:2,packages:[{packageId:'com.test.mig',version:'2.0.0',file:'audit.event',future:{keep:true}}]}")
+            };
+            ChartDependencies.Set(l, ChartDependencies.Read(root));
+            Assert(LevelStorage.Restore(l).Restored == 1, "setup failed");
+            ChartDependencies.Write(l, root);
+            var doc = JObject.FromObject(root);
+            Assert(doc.SelectToken("pev.packages[0].future.keep") != null && (bool)doc.SelectToken("pev.packages[0].future.keep"),
+                "A11 REGRESSION: per-package future metadata dropped: " + doc.ToString(Newtonsoft.Json.Formatting.None));
+        }
+
+        private static void Test_A12_MissingProviderCopyPrefix()
+        {
+            RegisterAuditManifest();
+            var first = CreateAuditSample("{velocity:77}");
+            Assert(LevelStorage.Restore(first).Restored == 1, "setup failed");
+            var src = first.levelEvents[0];
+            var clipboard = src.Copy();
+            LevelStorage.PropagateCopy(src, clipboard);
+
+            LevelStorage.Clear();
+            EventRegistry.ClearChart();
+
+            // Simulate Harmony's LevelEventCopyShallowPatch.Prefix intercepting CopyShallow when provider is absent
+            var prefix = typeof(LevelStorage.LevelEventCopyShallowPatch).GetMethod("Prefix", BindingFlags.NonPublic | BindingFlags.Static);
+            object[] args = { clipboard, null };
+            bool runOriginal = (bool)prefix.Invoke(null, args);
+            var paste = args[1] as LevelEvent;
+            Assert(!runOriginal && paste != null && paste.eventType == LevelEventType.EditorComment,
+                "A12 REGRESSION: CopyShallow Prefix failed to intercept missing provider with portable EditorComment");
+            Assert(LevelStorage.TryGetData(paste, out var d) && d.IsPlaceholder && paste.GetString("comment").Contains("@PEV2"),
+                "A12 REGRESSION: portable EditorComment missing placeholder data/comment");
+        }
+
+        private static void Test_A13_AngularTimeDifference()
+        {
+            double got = double.NaN;
+            GameJudgmentHost.Instance.Register(AuditPkg, r => got = r.TimeDiffSeconds);
+            var patch = typeof(GameJudgmentHost).GetNestedType("MarginDegInterceptorPatch", BindingFlags.NonPublic);
+            patch.GetMethod("Prefix", BindingFlags.NonPublic | BindingFlags.Static).Invoke(null, null);
+            float hit = (float)(Math.PI / 6.0);
+            patch.GetMethod("Postfix", BindingFlags.NonPublic | BindingFlags.Static)
+                .Invoke(null, new object[] { hit, 0f, true, 120f, 1f, 1.0, HitMargin.TooLate });
+            double expected = hit * 60.0 / (Math.PI * 120.0);
+            Assert(Math.Abs(got - expected) < 0.0001, $"A13 REGRESSION: expected ms={1000 * expected:F3}, got ms={1000 * got:F3}");
+        }
+
+        private static void Test_A14_BareVirtualNumericRejected()
+        {
+            RegisterAuditManifest();
+            var l = CreateAuditSample("{velocity:11}");
+            Assert(LevelStorage.Restore(l).Restored == 1, "setup failed");
+            EventRegistry.ClearChart();
+            LevelStorage.Clear();
+
+            var rows = new List<Dictionary<string, object>> { l.levelEvents[0].Encode() };
+            var root = new Dictionary<string, object> { ["actions"] = rows };
+            bool threw = false;
+            try { EncodePatch.Postfix(l, ref root); }
+            catch (InvalidOperationException) { threw = true; }
+            Assert(threw, "A14 REGRESSION: EncodePatch allowed bare virtual numeric eventType after registry clear!");
+        }
+
+        private static void Test_F21_F34_ExtensionsAndControls()
+        {
+            // F21: Capabilities must not be mutable via HashSet cast
+            Assert(!(CoreServices.Instance.Capabilities is HashSet<string>), "Capabilities must be read-only wrapper");
+            // F21: Extension registry registers, resolves, and cleans up by owner
+            var ext = new FakeExtService();
+            Assert(CoreServices.RegisterExtension("owner.ext", ext), "RegisterExtension should succeed");
+            Assert(CoreServices.Instance.TryGetExtension<FakeExtService>(out var gotExt) && ReferenceEquals(gotExt, ext),
+                "TryGetExtension should resolve registered service");
+            ResourceScopeRegistry.CleanupOwner("owner.ext");
+            Assert(!CoreServices.Instance.TryGetExtension<FakeExtService>(out _),
+                "CleanupOwner must remove owner's registered extension");
+
+            // F34: SetOrReplaceOverride must return the handle belonging to ownerA even when sorting moves it
+            var hLow = GameControlArbitratorHost.Instance.SetOverride("owner.low", "f34.key", "low", 1);
+            var hHigh = GameControlArbitratorHost.Instance.SetOverride("owner.high", "f34.key", "high", 10);
+            var updatedLow = GameControlArbitratorHost.Instance.SetOrReplaceOverride("owner.low", "f34.key", "nowTop", 100);
+            Assert(ReferenceEquals(hLow, updatedLow), "F34 REGRESSION: SetOrReplaceOverride returned wrong handle after sort!");
+            hLow.Dispose();
+            hHigh.Dispose();
         }
 
         // ------------------------------------------------------------------
@@ -964,6 +1261,31 @@ namespace PEV.Core.Tests
                 }
                 return true;
             }
+        }
+
+        private sealed class FakeExtService { }
+
+        private sealed class CaptureInspectorHostModule : IPevEventModule
+        {
+            public string CapturedOwner;
+            public void Initialize(IPackageContext package, ICoreServices core) { }
+            public IEventRuntime CreateRuntime(IRuntimeSession s) => null;
+            public IEditorPreviewSession CreateEditorPreview(IEditorHost h) => null;
+            public IInspectorWidget CreateInspectorWidget(IEditorHost h) { CapturedOwner = h?.ResourceOwnerId; return null; }
+            public void Dispose() { }
+        }
+
+        private sealed class NullRuntimeSubscribingModule : IPevEventModule
+        {
+            public void Initialize(IPackageContext package, ICoreServices core) { }
+            public IEventRuntime CreateRuntime(IRuntimeSession s)
+            {
+                GameSignalsHost.Instance.Subscribe(s.ResourceOwnerId, GameSignalKind.Hit, _ => { });
+                return null;
+            }
+            public IEditorPreviewSession CreateEditorPreview(IEditorHost h) => null;
+            public IInspectorWidget CreateInspectorWidget(IEditorHost h) => null;
+            public void Dispose() { }
         }
 
         private sealed class ThrowingOptionalHooksModule : IPevEventModule, IPackageMigrator, IExportAssetProvider

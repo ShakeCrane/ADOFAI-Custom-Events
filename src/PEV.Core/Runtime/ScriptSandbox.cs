@@ -28,9 +28,9 @@ namespace PEV.Runtime
         private const int MaxMemoryBytes = 32 * 1024 * 1024;
         private const uint MaxArraySize = 65536;
         private const int MaxStatementsPerCall = 200_000;
-        private const int ColdStartBudgetMs = 250;
+        private const int ColdStartBudgetMs = 400;
         private const int LifecycleBudgetMs = 150;
-        private const int WarmupCallBudgetMs = 200;
+        private const int WarmupCallBudgetMs = 400;
         private const int FrameBudgetMs = 25;
         private const int MaxJsonBytes = 1024 * 1024;
         private const int MaxJsonDepth = 32;
@@ -233,7 +233,7 @@ namespace PEV.Runtime
             if (_faulted || _disposed) return;
             if (HasFunction("onRewind"))
             {
-                try { InvokeJs("onRewind", FrameBudgetMs, JsonConvert.SerializeObject(new { floor = ctx.TargetFloor, isRestart = ctx.IsRestart })); }
+                try { InvokeJs("onRewind", FrameBudgetMs, JsonConvert.SerializeObject(new { floor = ctx.TargetFloor, isRestart = ctx.IsRestart, reason = ctx.Reason.ToString() })); }
                 catch (Exception e) { Trip("onRewind", e); }
             }
         }
