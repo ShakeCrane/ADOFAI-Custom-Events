@@ -60,13 +60,22 @@ namespace PEV.Editor
                     if (session != null)
                         Previews.Add(new ActivePreview { PackageId = pkg.PackageId, Session = session });
                 }
-                else if (pkg.Primary.Tier == Model.RuntimeTier.Script)
+
+                if (pkg.Primary.Tier == Model.RuntimeTier.Script || pkg.Primary.Tier == Model.RuntimeTier.Hybrid)
                 {
-                    string js = pkg.Context.Assets.ReadAllText(pkg.Primary.ScriptEntry);
-                    if (!string.IsNullOrEmpty(js) && js.IndexOf("onEditorPreview", StringComparison.Ordinal) >= 0)
+                    var seenScripts = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var ev in pkg.Events)
                     {
-                        var adapter = new ScriptPreviewSession(pkg.PackageId, js, pkg.Context);
-                        Previews.Add(new ActivePreview { PackageId = pkg.PackageId, Session = adapter });
+                        if (string.IsNullOrWhiteSpace(ev.ScriptEntry) || !seenScripts.Add(ev.ScriptEntry)) continue;
+                        string js = pkg.Context.Assets.ReadAllText(ev.ScriptEntry);
+                        if (!string.IsNullOrEmpty(js) && js.IndexOf("onEditorPreview", StringComparison.Ordinal) >= 0)
+                        {
+                            string ownerId = pkg.Primary.Tier == Model.RuntimeTier.Hybrid
+                                ? $"{pkg.PackageId}#{ev.ScriptEntry}"
+                                : pkg.PackageId;
+                            var adapter = new ScriptPreviewSession(ownerId, js, pkg.Context);
+                            Previews.Add(new ActivePreview { PackageId = pkg.PackageId, Session = adapter });
+                        }
                     }
                 }
             }
@@ -116,7 +125,7 @@ namespace PEV.Editor
             var editor = ADOBase.editor;
             if (editor == null) return;
 
-            bool playing = !editor.inStrictlyEditingMode;
+            bool playing = EditorHostImpl.IsEditorPlayMode(editor);
             if (playing)
             {
                 if (!_wasPlaying)
@@ -165,7 +174,7 @@ namespace PEV.Editor
         {
             if (Previews.Count == 0) return;
             var editor = ADOBase.editor;
-            if (editor == null || !editor.inStrictlyEditingMode) return;
+            if (!EditorHostImpl.IsEditing(editor)) return;
 
             float dt = Time.unscaledDeltaTime;
             foreach (var p in Previews)

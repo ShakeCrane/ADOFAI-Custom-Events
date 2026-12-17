@@ -26,10 +26,25 @@ namespace PEV.Contracts.Arbitration
         void SetAdditiveDelta(IDisposable channel, CameraTransformDelta delta);
     }
 
+    /// <summary>Standard runtime control keys natively enforced by PEV.Core's IControlArbitrator.</summary>
+    public static class ControlKeys
+    {
+        public const string JudgeScale = "judge.scale";
+        public const string CameraZoom = "camera.zoom";
+        public const string HudVisible = "hud.visible";
+        public const string InputLocked = "input.locked";
+        public const string PlayerResponsive = "player.responsive";
+        public const string NoFail = "gameplay.noFail";
+        public const string StrictHolds = "gameplay.strictHolds";
+        public const string InfiniteMargin = "gameplay.infiniteMargin";
+        public const string HitsoundVolume = "audio.hitsoundVolume";
+        public const string AudioMuted = "audio.muted";
+    }
+
     /// <summary>Arbitrates stacked gameplay/control property overrides across multiple .event packages.</summary>
     public interface IControlArbitrator
     {
-        /// <summary>Pushes a scoped runtime control override (e.g. "judge.scale", "camera.zoom", "hud.visible") rolled back on Dispose/Rewind.</summary>
+        /// <summary>Pushes a scoped runtime control override (see <see cref="ControlKeys"/>) rolled back on Dispose/Rewind.</summary>
         IDisposable SetOverride(string ownerId, string key, object value, int priority = 0);
         bool TryGetEffective(string key, out object value);
         void ClearOwner(string ownerId);

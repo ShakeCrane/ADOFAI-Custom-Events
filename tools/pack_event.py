@@ -101,6 +101,11 @@ def validate_package(src_dir: str) -> tuple[dict, dict[str, str], str]:
             icon_rel = norm_rel(icon)
             if icon_rel not in files:
                 raise ValueError(f"missing icon asset for {eid}: {icon_rel}")
+        ev_script = ev.get("script")
+        if ev_script:
+            ev_script_rel = norm_rel(ev_script)
+            if ev_script_rel not in files:
+                raise ValueError(f"missing declared script for {eid}: {ev_script_rel}")
         deco = ev.get("decoration")
         if isinstance(deco, dict) and deco.get("defaultTag", "") != "":
             raise ValueError(f"{eid}: decoration.defaultTag must be empty string")

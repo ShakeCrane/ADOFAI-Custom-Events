@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using PEV.Contracts.Arbitration;
 using UnityEngine;
 
@@ -7,9 +8,11 @@ namespace PEV.Output
 {
     /// <summary>
     /// Surface 7: Composable camera transform arbitrator.
-    /// Applies combined additive deltas relative to native camera motion in LateUpdate and removes
-    /// the prior frame's applied delta before re-applying so native camera tweens are never pinned.
+    /// Hooks scrCamera.Update/LateUpdate deterministically: reverts prior frame deltas before
+    /// native camera logic runs, then applies combined additive deltas + ControlKeys.CameraZoom
+    /// immediately after scrCamera.LateUpdate so native camera tweens are never pinned or raced.
     /// </summary>
+    [DefaultExecutionOrder(30000)]
     internal sealed class CameraArbitratorHost : MonoBehaviour, ICameraArbitrator
     {
         internal static readonly CameraArbitratorFacade Instance = new CameraArbitratorFacade();
@@ -32,10 +35,10 @@ namespace PEV.Output
         private static readonly List<Channel> Channels = new List<Channel>();
         private static CameraArbitratorHost _runner;
 
-        private Camera _appliedCamera;
-        private Vector3 _appliedPosOffset;
-        private float _appliedRotOffset;
-        private float _appliedZoomFactor = 1f;
+        private static Camera _appliedCamera;
+        private static Vector3 _appliedPosOffset;
+        private static float _appliedRotOffset;
+        private static float _appliedZoomFactor = 1f;
 
         internal static void EnsureRunner()
         {
@@ -57,13 +60,13 @@ namespace PEV.Output
         {
             if (string.IsNullOrEmpty(ownerId)) return;
             Channels.RemoveAll(c => string.Equals(c.OwnerId, ownerId, StringComparison.Ordinal));
-            _runner?.RevertApplied();
+            RevertApplied();
         }
 
         internal static void ClearAll()
         {
             Channels.Clear();
-            _runner?.RevertApplied();
+            RevertApplied();
         }
 
         public IDisposable AcquireAdditiveChannel(string ownerId, int priority = 0) => Acquire(ownerId, priority);
@@ -76,6 +79,14 @@ namespace PEV.Output
 
         private void LateUpdate()
         {
+            // Fallback for scenes without an active scrCamera; when scrCamera is active,
+            // its LateUpdate Harmony Postfix applies the exact delta deterministically.
+            if (scrCamera.instance == null || !scrCamera.instance.isActiveAndEnabled)
+                ApplyCurrent();
+        }
+
+        internal static void ApplyCurrent()
+        {
             Camera cam = DecorationVisualHostImpl.Instance.MainCamera;
             if (cam != _appliedCamera)
             {
@@ -85,11 +96,12 @@ namespace PEV.Output
             if (cam == null) return;
 
             RevertApplied();
-            if (Channels.Count == 0) return;
+            float controlZoom = Bridge.GameControlArbitratorHost.GetEffectiveCameraZoomMultiplier();
+            if (Channels.Count == 0 && Mathf.Abs(controlZoom - 1f) < 1e-5f) return;
 
             Vector2 pos = Vector2.zero;
             float rot = 0f;
-            float zoom = 1f;
+            float zoom = controlZoom;
             for (int i = 0; i < Channels.Count; i++)
             {
                 var d = Channels[i].Delta;
@@ -105,6 +117,7 @@ namespace PEV.Output
                 return;
 
             var tr = cam.transform;
+            _appliedCamera = cam;
             _appliedPosOffset = new Vector3(pos.x, pos.y, 0f);
             _appliedRotOffset = rot;
             _appliedZoomFactor = zoom;
@@ -119,7 +132,7 @@ namespace PEV.Output
                 cam.orthographicSize *= zoom;
         }
 
-        private void RevertApplied()
+        internal static void RevertApplied()
         {
             if (_appliedCamera == null)
             {
@@ -148,6 +161,19 @@ namespace PEV.Output
         private void OnDestroy() => RevertApplied();
 
         private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
+
+        [HarmonyPatch(typeof(scrCamera), "Update")]
+        private static class CameraUpdatePatch
+        {
+            private static void Prefix() => RevertApplied();
+        }
+
+        [HarmonyPatch(typeof(scrCamera), "LateUpdate")]
+        private static class CameraLateUpdatePatch
+        {
+            private static void Prefix() => RevertApplied();
+            private static void Postfix() => ApplyCurrent();
+        }
 
         internal sealed class CameraArbitratorFacade : ICameraArbitrator
         {

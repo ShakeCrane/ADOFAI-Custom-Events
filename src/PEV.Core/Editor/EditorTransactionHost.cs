@@ -19,14 +19,18 @@ namespace PEV.Editor
 
         public bool IsInEditor => ADOBase.isLevelEditor && ADOBase.editor != null;
 
-        public bool IsPlayingInEditor
+        internal static bool IsEditorPlayMode(scnEditor editor)
         {
-            get
-            {
-                var editor = ADOBase.editor;
-                return editor != null && !editor.inStrictlyEditingMode;
-            }
+            if (editor == null) return false;
+            var ctrl = ADOBase.controller;
+            if (ctrl == null) return false;
+            try { return editor.playMode; }
+            catch { return false; }
         }
+
+        internal static bool IsEditing(scnEditor editor) => editor != null && !IsEditorPlayMode(editor);
+
+        public bool IsPlayingInEditor => IsEditorPlayMode(ADOBase.editor);
 
         public int CurrentFloor
         {

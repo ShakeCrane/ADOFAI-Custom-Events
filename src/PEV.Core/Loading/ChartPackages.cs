@@ -203,11 +203,27 @@ namespace PEV.Loading
             try
             {
                 var editor = ADOBase.editor;
-                string path = ADOBase.levelPath;
+                string path = !string.IsNullOrEmpty(scnGame.instance?.levelPath)
+                    ? scnGame.instance.levelPath
+                    : ADOBase.levelPath;
+
                 if (editor != null && !string.IsNullOrEmpty(path) && File.Exists(path))
                 {
-                    Plugin.Log("reloading current chart after trust approval: " + path);
+                    Plugin.Log("reloading editor chart after trust approval: " + path);
                     editor.OpenLevel(path);
+                    return;
+                }
+
+                var game = scnGame.instance;
+                if (game != null && !string.IsNullOrEmpty(path) && File.Exists(path))
+                {
+                    var ctrl = ADOBase.controller;
+                    if (ctrl != null && ctrl.paused)
+                    {
+                        try { ctrl.TogglePauseGame(); } catch { }
+                    }
+                    Plugin.Log("reloading play-mode chart after trust approval: " + path);
+                    game.LoadAndPlayLevel(path);
                 }
             }
             catch (Exception e) { Plugin.Log("chart reload after trust approval failed: " + e.Message); }
@@ -230,6 +246,7 @@ namespace PEV.Loading
             Output.AudioHostImpl.ClearAll();
             Output.OverlayHostImpl.ClearAll();
             Bridge.GameControlArbitratorHost.ClearAll();
+            Bridge.GameSignalsHost.ClearAll();
             ClearPaletteAndRegistry();
         }
 
@@ -239,6 +256,8 @@ namespace PEV.Loading
             InspectorSlotHost.Clear();
             RuntimeHost.Shutdown();
             DisposeActivePackages();
+            Bridge.GameControlArbitratorHost.ClearAll();
+            Bridge.GameSignalsHost.ClearAll();
             ClearPaletteAndRegistry();
 
             if (manifests == null || manifests.Count == 0) return;

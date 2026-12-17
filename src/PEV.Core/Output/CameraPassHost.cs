@@ -111,7 +111,7 @@ namespace PEV.Output
                 return;
             }
 
-            bool isEditorPreview = ADOBase.editor != null && ADOBase.editor.inStrictlyEditingMode;
+            bool isEditorPreview = Editor.EditorHostImpl.IsEditing(ADOBase.editor);
             var ctx = new CameraPassContext(camera, source.width, source.height, isEditorPreview);
 
             if (matching.Count == 1)
