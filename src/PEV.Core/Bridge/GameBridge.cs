@@ -243,24 +243,24 @@ namespace PEV.Bridge
             {
                 get
                 {
-                    int total = 0;
-                    var players = ADOBase.playerManager?.players;
-                    if (players != null)
-                    {
-                        foreach (var p in players)
-                        {
-                            if (p == null || !p.alive) continue;
-                            try { total += Math.Max(0, p.CountValidKeysPressed()); } catch { }
-                        }
-                        if (total > 0) return total;
-                    }
+                    // Pure read-only Unity input sampling; never calls scrPlayer.CountValidKeysPressed()
+                    // because that host method mutates key-limiter counters and frequency tracking (F14).
                     if (!UnityEngine.Input.anyKey) return 0;
+                    int total = 0;
                     for (int k = (int)KeyCode.A; k <= (int)KeyCode.Z; k++)
+                        if (UnityEngine.Input.GetKey((KeyCode)k)) total++;
+                    for (int k = (int)KeyCode.Alpha0; k <= (int)KeyCode.Alpha9; k++)
                         if (UnityEngine.Input.GetKey((KeyCode)k)) total++;
                     if (UnityEngine.Input.GetKey(KeyCode.Space)) total++;
                     if (UnityEngine.Input.GetKey(KeyCode.Return)) total++;
                     if (UnityEngine.Input.GetKey(KeyCode.LeftShift)) total++;
                     if (UnityEngine.Input.GetKey(KeyCode.RightShift)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.LeftControl)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.RightControl)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Semicolon)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Comma)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Period)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Slash)) total++;
                     return total > 0 ? total : 1;
                 }
             }

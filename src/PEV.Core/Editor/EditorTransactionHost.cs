@@ -373,6 +373,7 @@ namespace PEV.Editor
                     // Only broadcast when Undo/Redo actually replaced LevelData (not on empty history no-op).
                     if (__instance?.levelData == null || ReferenceEquals(__instance.levelData, __state)) return;
                     LevelStorage.ReconcileActiveIndex(__instance.levelData);
+                    Loading.ChartPackages.UpdateActiveLevel(__instance.levelData);
                     var kind = redo ? EditorTransactionKind.Redo : EditorTransactionKind.Undo;
                     EditorPreviewHost.BroadcastTransaction(kind);
                     InspectorSlotHost.BroadcastTransaction(kind);

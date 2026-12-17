@@ -194,6 +194,7 @@ namespace PEV.Editor
             var data = new EventInstanceData
             {
                 Id = manifest.Id,
+                PackageId = manifest.PackageId,
                 Version = manifest.Version,
                 Uid = StableId.NewUid()
             };

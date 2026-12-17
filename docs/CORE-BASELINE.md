@@ -50,17 +50,10 @@
 
 - **编译**：`PEV.Contracts`、`PEV.Core`（正式版 & 诊断版）、全部 4 个原生 `.event` 模块、`PEV.Core.Tests` 均为 **0 错误、0 警告**。
 - **纯净度门禁与打包测试（`python tools/test_v2_suite.py`）**：**6 / 6 通过**（`PURITY_HITS = 0`，7 个 `.event` 包校验通过 + 4 项负例拦截）。
-- **无头核心单元测试（`dotnet run --project tests/PEV.Core.Tests/PEV.Core.Tests.csproj -c Release`）**：**19 / 19 通过**（无需启动 Unity，覆盖两轮独立审计发现的全部核心不变量）：
-  - S1 编译期临时运行时与编辑器预览作用域隔离、模块销毁全量清扫
-  - S2 `GameSignalsHost` 按 Owner 故障回滚与释放清理
-  - S3 `IPackageMigrator` 跨版本同类型参数重命名迁移 + `Vector2`/`Choice` 不兼容占位保护
-  - S4 占位符复制新 UID 落盘与未知字段保真 + 两遍法 `EnsureUniqueIdentities` 逆序插入保原件 UID
-  - S6 判定拦截器线程重入保护与 `IsAngleApproximation` 标记
-  - S7 `TrustGate` 磁盘写入失败时回滚内存信任
-  - S10 `RewindContext` 区分退出/重开/检查点回退
-  - S11 ZIP 重复条目、路径穿越、嵌套目录联接（ReparsePoint）拒绝；Jint `setControl` JSON 深度限制与有界控制栈；可选钩子异常不熔断整包
-  - S12 零参数清单拒绝未声明键；`SnapshotReader` 解析 `Enum` / `Vector2` / `Color`；`OpaqueRoot`、保留载体字段、`Bake` 同格保序与禁止静默丢数据、跨提供者不覆盖旧数据、深度与 NaN 防护
-- **真实 ADOFAI r150 实机回归（`V2Harness`）**：**22 / 22 全部通过，0 失败**：
+- **无头核心单元测试（`dotnet run --project tests/PEV.Core.Tests/PEV.Core.Tests.csproj -c Release`）**：**34 / 34 通过**（无需启动 Unity，2 秒内回归三轮独立审计发现的全部核心不变量）：
+  - S1–S12：编译期临时运行时与编辑器预览作用域隔离、`GameSignalsHost` 按 Owner 故障回滚、`IPackageMigrator` 跨版本同类型参数重命名、占位符复制新 UID 落盘、两遍法逆序保原件 UID、判定拦截器重入保护、`TrustGate` 写入失败回滚内存信任、`RewindContext` 区分退出/重开/检查点、嵌套目录联接与重复 ZIP 条目拒绝、Jint `setControl` JSON 深度限制与有界控制栈、零参数清单严格校验与 `SnapshotReader` 类型解析
+  - A1–A14（第三轮独立审计 14 项反例全量回归）：跨谱剪贴板提供者隔离（A1）、受信升级且具匹配迁移器时原子迁移（A2）、零编辑超范围 `Int32` 无损占位保护（A3）、`ReconcileActiveIndex` 后过期编辑句柄自动失效（A4）、失败迁移不改写原始 v1 载荷（A5）、成功迁移原样保留未触碰嵌套 JSON 对象（A6）、`Bake` 双向完整性校验禁止活事件静默丢失（A7）、故障判定拦截器回滚修改（A8）、工厂返回 `null` 立即清扫已注册资源（A9）、`IInspectorWidget` 工厂获得独立作用域 `ResourceOwnerId`（A10）、schema 2 `pev.packages[i]` 扩展字段无损往返（A11）、缺包 `CopyShallow` 拦截降级为可移植 `@PEV2` 注释（A12）、角度制判定补丁按宿主弧度公式与顺逆时针符号换算（A13）、注册表清空后拒绝保存裸虚拟数字 `eventType`（A14），以及 `CoreServices` 扩展注册与只读能力包装（F21）、`SetOrReplaceOverride` 排序保句柄（F34）
+- **真实 ADOFAI r150 实机回归（`V2Harness`）**：**23 / 23 全部通过，0 失败**：
   - `V2-BOOT-PURE`、`V2-EDITOR-READY`
   - `V2-TRUST-GATE-BLOCK`、`V2-TRUST-GATE-APPROVE`
   - `V2-DECORATION-PANEL-CLEAN`、`V2-DUPLICATE-10TO20`、`V2-UNDO-REDO-ATOMIC`
@@ -71,4 +64,4 @@
   - `V2-S2-SIGNALS-FAULT-ROLLBACK`（实机证实运行时故障时信号订阅自动清零）
   - `V2-ALL7-LIVE-PLAY-AND-REWIND`
   - `V2-PLAYMODE-IDLE-PKG-ISOLATED`、`V2-PLAYMODE-SCNGAME-TRUST-RELOAD`（含 `scnGame` 模式下 `cgPasses=1` 存活断言）
-  - `V2-UNLOAD-CLEAN`
+  - `V2-UNLOAD-CLEAN`、`V2-A12-LIVE-HARMONY-COPYSHALLOW`（实机 Harmony 证实卸载清空注册表后 `CopyShallow()` 降级为可移植 `@PEV2` 占位符且零异常）

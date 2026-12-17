@@ -43,6 +43,7 @@ namespace PEV.Editor
                     var data = new EventInstanceData
                     {
                         Id = manifest.Id,
+                        PackageId = manifest.PackageId,
                         Version = manifest.Version,
                         Uid = StableUid()
                     };
@@ -111,9 +112,12 @@ namespace PEV.Editor
 
                     var clone = source.Clone(StableUid());
                     clone.IsCopyPendingReUid = false;
-                    // If target chart doesn't have the event's provider, keep as lossless placeholder.
-                    if (!EventRegistry.TryGetById(clone.Id, out var manifest) || manifest.IsPlaceholder)
+                    // Strictly validate provider identity (PackageId + parameter compatibility), not just EventId!
+                    if (!EventRegistry.TryGetById(clone.Id, out var manifest) ||
+                        !LevelStorage.IsProviderCompatibleForCopy(clone, manifest))
+                    {
                         clone.IsPlaceholder = true;
+                    }
                     LevelStorage.Attach(__result, clone);
                     if (__result.IsDecoration)
                     {
@@ -123,6 +127,10 @@ namespace PEV.Editor
                             if (__result.disabled != null) __result.disabled["maskingTarget"] = false;
                         }
                         catch { }
+                    }
+                    else if (__result.eventType == LevelEventType.EditorComment)
+                    {
+                        try { __result["comment"] = clone.ToComment(); } catch { }
                     }
                     else
                     {

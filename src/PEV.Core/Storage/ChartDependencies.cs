@@ -23,6 +23,7 @@ namespace PEV.Storage
             internal string Version;
             internal string File;
             internal string Sha256;
+            internal readonly Dictionary<string, JToken> ExtraFields = new Dictionary<string, JToken>(StringComparer.Ordinal);
         }
 
         internal sealed class State
@@ -58,7 +59,12 @@ namespace PEV.Storage
             foreach (var kv in s.ExtraRootFields)
                 clone.ExtraRootFields[kv.Key] = kv.Value?.DeepClone();
             foreach (var e in s.Entries)
-                clone.Entries.Add(new Entry { PackageId = e.PackageId, Version = e.Version, File = e.File, Sha256 = e.Sha256 });
+            {
+                var ce = new Entry { PackageId = e.PackageId, Version = e.Version, File = e.File, Sha256 = e.Sha256 };
+                foreach (var kv in e.ExtraFields)
+                    ce.ExtraFields[kv.Key] = kv.Value?.DeepClone();
+                clone.Entries.Add(ce);
+            }
             Set(copy, clone);
         }
 
@@ -90,13 +96,20 @@ namespace PEV.Storage
                     {
                         string pid = item.Value<string>("packageId");
                         if (string.IsNullOrWhiteSpace(pid)) continue;
-                        state.Entries.Add(new Entry
+                        var entry = new Entry
                         {
                             PackageId = pid.Trim(),
                             Version = item.Value<string>("version") ?? "2.0.0",
                             File = item.Value<string>("file") ?? "",
                             Sha256 = item.Value<string>("sha256") ?? ""
-                        });
+                        };
+                        foreach (var p in item.Properties())
+                        {
+                            if (p.Name == "packageId" || p.Name == "version" || p.Name == "file" || p.Name == "sha256")
+                                continue;
+                            entry.ExtraFields[p.Name] = p.Value?.DeepClone();
+                        }
+                        state.Entries.Add(entry);
                     }
                 }
             }
@@ -191,17 +204,26 @@ namespace PEV.Storage
                         continue;
                     }
 
-                    if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder)
+                    if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder &&
+                        (string.IsNullOrEmpty(data.PackageId) || string.Equals(data.PackageId, manifest.PackageId, StringComparison.Ordinal)))
                     {
                         if (!usedPackages.ContainsKey(manifest.PackageId))
                         {
-                            usedPackages[manifest.PackageId] = new Entry
+                            var next = new Entry
                             {
                                 PackageId = manifest.PackageId,
                                 Version = manifest.Version,
                                 File = string.IsNullOrEmpty(manifest.SourcePath) ? "" : Path.GetFileName(manifest.SourcePath),
                                 Sha256 = manifest.AssemblySha256 ?? ""
                             };
+                            var prevEntry = prevState.Entries.FirstOrDefault(e =>
+                                string.Equals(e.PackageId, manifest.PackageId, StringComparison.Ordinal));
+                            if (prevEntry != null)
+                            {
+                                foreach (var kv in prevEntry.ExtraFields)
+                                    next.ExtraFields[kv.Key] = kv.Value?.DeepClone();
+                            }
+                            usedPackages[manifest.PackageId] = next;
                         }
                     }
                     else
@@ -237,6 +259,9 @@ namespace PEV.Storage
                     ["file"] = entry.File ?? ""
                 };
                 if (!string.IsNullOrEmpty(entry.Sha256)) d["sha256"] = entry.Sha256;
+                foreach (var kv in entry.ExtraFields)
+                    if (!d.ContainsKey(kv.Key))
+                        d[kv.Key] = ToPlainObject(kv.Value);
                 packagesList.Add(d);
             }
 

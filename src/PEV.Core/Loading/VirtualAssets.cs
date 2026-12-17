@@ -133,8 +133,15 @@ namespace PEV.Loading
             return fallback;
         }
 
-        public string GetString(string name, string fallback = "") => fallback;
-        public float GetFloat(string name, float fallback = 0f) => fallback;
+        public string GetString(string name, string fallback = "") =>
+            _manifest == null || Plugin.EventSettings == null
+                ? fallback
+                : Plugin.EventSettings.GetString(_manifest.PackageId, name, fallback);
+
+        public float GetFloat(string name, float fallback = 0f) =>
+            _manifest == null || Plugin.EventSettings == null
+                ? fallback
+                : Plugin.EventSettings.GetFloat(_manifest.PackageId, name, fallback);
     }
 
     internal sealed class PackageLogger : IPackageLogger

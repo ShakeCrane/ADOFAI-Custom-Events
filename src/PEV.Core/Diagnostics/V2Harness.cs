@@ -593,12 +593,41 @@ namespace PEV.Diagnostics
             Record("V2-PLAYMODE-SCNGAME-TRUST-RELOAD", playModeTrustOk, playModeDetail);
             try { if (File.Exists(populatedPlayChart)) File.Delete(populatedPlayChart); } catch { }
 
+            // 11d. Capture a live custom action clipboard copy BEFORE unloading to test Harmony CopyShallow fallback (A12)
+            LevelEvent clipboardBeforeUnload = null;
+            try
+            {
+                var liveAction = scnGame.instance?.levelData?.levelEvents?.FirstOrDefault(e =>
+                    e != null && !e.IsDecoration && LevelStorage.IsVirtualTypeRange((int)e.eventType) && LevelStorage.TryGetData(e, out _));
+                if (liveAction != null) clipboardBeforeUnload = liveAction.Copy();
+            }
+            catch { }
+
             // 12. Clean unload verification
             ChartPackages.Unload();
             LevelStorage.Clear();
             Record("V2-UNLOAD-CLEAN",
                 ChartPackages.Active.Count == 0 && LevelStorage.AttachedCount == 0 && EventRegistry.All.Count == 0,
                 $"activePkgs={ChartPackages.Active.Count} attached={LevelStorage.AttachedCount} reg={EventRegistry.All.Count}");
+
+            // 12b. Live Harmony A12 proof: CopyShallow on a virtual action AFTER unload/registry clear must NOT throw KeyNotFoundException
+            bool a12Ok = false;
+            string a12Detail = "no source action";
+            if (clipboardBeforeUnload != null)
+            {
+                try
+                {
+                    var pasted = clipboardBeforeUnload.CopyShallow();
+                    bool isComment = pasted != null && pasted.eventType == LevelEventType.EditorComment;
+                    bool hasPayload = isComment && (pasted.GetString("comment") ?? "").StartsWith("@PEV2 ");
+                    bool hasPlaceholder = pasted != null && LevelStorage.TryGetData(pasted, out var pd) && pd.IsPlaceholder;
+                    a12Ok = isComment && hasPayload && hasPlaceholder;
+                    a12Detail = $"type={pasted?.eventType} payload={hasPayload} placeholder={hasPlaceholder}";
+                }
+                catch (Exception e) { a12Detail = "threw: " + e.GetType().Name + ": " + e.Message; }
+            }
+            LevelStorage.Clear();
+            Record("V2-A12-LIVE-HARMONY-COPYSHALLOW", a12Ok, a12Detail);
 
             try { if (File.Exists(savedPath)) File.Delete(savedPath); } catch { }
             FinishAndQuit();

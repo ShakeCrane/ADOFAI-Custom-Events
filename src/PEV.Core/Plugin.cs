@@ -244,13 +244,35 @@ namespace PEV.Core
     [HarmonyPatch(typeof(scnEditor), "NewLevel")]
     internal static class EditorNewLevelPatch
     {
-        private static void Postfix()
+        private static void Prefix(scnEditor __instance, out (LevelData Level, int EventCount, string Path) __state)
+        {
+            var lvl = __instance?.levelData;
+            int cnt = (lvl?.levelEvents?.Count ?? 0) + (lvl?.decorations?.Count ?? 0);
+            string path = null;
+            try { path = ADOBase.levelPath; } catch { }
+            __state = (lvl, cnt, path);
+        }
+
+        private static void Postfix(scnEditor __instance, (LevelData Level, int EventCount, string Path) __state)
         {
             try
             {
+                // If the user cancelled the NewLevel dialog, the existing LevelData and path remain intact.
+                // Never unload active chart packages or wipe LevelStorage on a cancelled NewLevel!
+                var curLvl = __instance?.levelData;
+                string curPath = null;
+                try { curPath = ADOBase.levelPath; } catch { }
+                int curCnt = (curLvl?.levelEvents?.Count ?? 0) + (curLvl?.decorations?.Count ?? 0);
+
+                bool levelReplaced = !ReferenceEquals(curLvl, __state.Level);
+                bool pathCleared = !string.IsNullOrEmpty(__state.Path) && string.IsNullOrEmpty(curPath);
+                bool eventsWiped = __state.EventCount > 0 && curCnt == 0;
+                if (!levelReplaced && !pathCleared && !eventsWiped)
+                    return;
+
                 ChartPackages.Unload();
                 LevelStorage.Clear();
-                Plugin.Log("session cleared on NewLevel");
+                Plugin.Log("session cleared on confirmed NewLevel");
             }
             catch (Exception e) { Plugin.Log("NewLevel cleanup failed: " + e.Message); }
         }
@@ -275,8 +297,7 @@ namespace PEV.Core
     {
         public static void Prefix(LevelData __instance)
         {
-            try { LevelStorage.SyncDecorations(__instance); }
-            catch (Exception e) { Plugin.Log("decoration sync before encode failed: " + e); }
+            LevelStorage.SyncDecorations(__instance);
         }
 
         public static void Postfix(LevelData __instance, ref Dictionary<string, object> __result)

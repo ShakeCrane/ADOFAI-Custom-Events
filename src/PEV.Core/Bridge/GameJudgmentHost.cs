@@ -71,7 +71,7 @@ namespace PEV.Bridge
             LastObservedMarginSeconds = 0.0;
         }
 
-        private static void RunInterceptors(
+        private static JudgmentRequest RunInterceptors(
             double timeDiffSeconds,
             float floorBpm,
             float conductorPitch,
@@ -80,7 +80,7 @@ namespace PEV.Bridge
             ref HitMargin result)
         {
             LastObservedMarginSeconds = double.IsNaN(timeDiffSeconds) || double.IsInfinity(timeDiffSeconds) ? 0.0 : timeDiffSeconds;
-            if (Handlers.Count == 0) return;
+            if (Handlers.Count == 0) return null;
 
             int floor = 0;
             try
@@ -95,19 +95,29 @@ namespace PEV.Bridge
             {
                 var h = snapshot[i];
                 if (h.Disposed) continue;
-                try { h.Handler(req); }
+                string prevOverride = req.OverrideMargin;
+                double prevScale = req.MarginScale;
+                try
+                {
+                    h.Handler(req);
+                }
                 catch (Exception e)
                 {
-                    Plugin.Log($"[{h.OwnerId}] judgment interceptor faulted; removing: {e.Message}");
+                    // Faulted interceptor MUST NOT commit partial mutations (F13 / A8).
+                    req.OverrideMargin = prevOverride;
+                    req.MarginScale = prevScale;
+                    Plugin.Log($"[{h.OwnerId}] judgment interceptor faulted; mutations rolled back and handler removed: {e.Message}");
                     h.Dispose();
                 }
             }
 
             if (!string.IsNullOrEmpty(req.OverrideMargin) &&
-                Enum.TryParse(req.OverrideMargin, ignoreCase: true, out HitMargin parsed))
+                Enum.TryParse(req.OverrideMargin, ignoreCase: true, out HitMargin parsed) &&
+                Enum.IsDefined(typeof(HitMargin), parsed))
             {
                 result = parsed;
             }
+            return req;
         }
 
         internal static void EvaluateWithReentrancyGuard(
@@ -133,16 +143,44 @@ namespace PEV.Bridge
         [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInSec))]
         private static class MarginSecInterceptorPatch
         {
-            private static void Prefix() => _evalDepth++;
-            private static void Postfix(double timeDiff, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result)
+            private static void Prefix(out bool __state)
+            {
+                _evalDepth++;
+                __state = true;
+            }
+
+            private static void Postfix(double timeDiff, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result, ref bool __state)
             {
                 try
                 {
                     if (_evalDepth == 1)
-                        RunInterceptors(timeDiff, floorBpm, conductorPitch, marginScale, isAngleApprox: false, ref __result);
+                    {
+                        var req = RunInterceptors(timeDiff, floorBpm, conductorPitch, marginScale, isAngleApprox: false, ref __result);
+                        // Honor MarginScale modification when no explicit OverrideMargin was supplied (F23).
+                        if (req != null && string.IsNullOrEmpty(req.OverrideMargin) &&
+                            !double.IsNaN(req.MarginScale) && !double.IsInfinity(req.MarginScale) &&
+                            req.MarginScale > 0.0 && Math.Abs(req.MarginScale - marginScale) > 1e-9)
+                        {
+                            try { __result = scrMisc.GetHitMarginInSec(GCS.difficulty, timeDiff, floorBpm, conductorPitch, req.MarginScale); }
+                            catch { }
+                        }
+                    }
                 }
                 finally
                 {
+                    if (__state)
+                    {
+                        __state = false;
+                        _evalDepth = Math.Max(0, _evalDepth - 1);
+                    }
+                }
+            }
+
+            private static void Finalizer(ref bool __state)
+            {
+                if (__state)
+                {
+                    __state = false;
                     _evalDepth = Math.Max(0, _evalDepth - 1);
                 }
             }
@@ -152,22 +190,38 @@ namespace PEV.Bridge
         private static class MarginDegInterceptorPatch
         {
             private static void Prefix() => _evalDepth++;
+
             private static void Postfix(float hitAngle, float refAngle, bool clockwise, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result)
             {
                 try
                 {
                     if (_evalDepth == 1)
                     {
-                        double diffDeg = clockwise ? (refAngle - hitAngle) : (hitAngle - refAngle);
-                        double secPerBeat = floorBpm > 1e-3f ? (60.0 / (floorBpm * Math.Max(0.01f, conductorPitch))) : 0.5;
-                        double approxSec = (diffDeg / 180.0) * secPerBeat;
-                        RunInterceptors(approxSec, floorBpm, conductorPitch, marginScale, isAngleApprox: true, ref __result);
+                        // ADOFAI's GetHitMarginInDeg receives RADIANS despite its name (scrPlanet.SwitchChosen).
+                        // Exact host sign & conversion: (hitAngle - refAngle) * (cw ? 1 : -1) * 60 / (PI * bpm * pitch).
+                        double diffRad = (hitAngle - refAngle) * (clockwise ? 1.0 : -1.0);
+                        double denom = Math.PI * Math.Max(1e-3, (double)floorBpm) * Math.Max(1e-3, (double)conductorPitch);
+                        double approxSec = diffRad * 60.0 / denom;
+                        var req = RunInterceptors(approxSec, floorBpm, conductorPitch, marginScale, isAngleApprox: true, ref __result);
+                        if (req != null && string.IsNullOrEmpty(req.OverrideMargin) &&
+                            !double.IsNaN(req.MarginScale) && !double.IsInfinity(req.MarginScale) &&
+                            req.MarginScale > 0.0 && Math.Abs(req.MarginScale - marginScale) > 1e-9)
+                        {
+                            try { __result = scrMisc.GetHitMarginInDeg(GCS.difficulty, hitAngle, refAngle, clockwise, floorBpm, conductorPitch, req.MarginScale); }
+                            catch { }
+                        }
                     }
                 }
                 finally
                 {
                     _evalDepth = Math.Max(0, _evalDepth - 1);
                 }
+            }
+
+            private static void Finalizer(Exception __exception)
+            {
+                if (__exception != null)
+                    _evalDepth = Math.Max(0, _evalDepth - 1);
             }
         }
     }

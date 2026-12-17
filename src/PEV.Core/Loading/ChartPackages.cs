@@ -104,6 +104,12 @@ namespace PEV.Loading
             if (_current != null) _current.Directory = dir;
         }
 
+        internal static void UpdateActiveLevel(LevelData level)
+        {
+            if (_current != null && level != null)
+                _current.Level = level;
+        }
+
         internal static string ActiveDirectory()
         {
             if (!string.IsNullOrEmpty(_loading?.Path))

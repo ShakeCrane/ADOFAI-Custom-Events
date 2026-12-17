@@ -55,6 +55,7 @@ namespace PEV.Core
             try { CameraPassHost.ClearOwner(ownerId); } catch { }
             try { AudioHostImpl.ClearOwner(ownerId); } catch { }
             try { OverlayHostImpl.ClearOwner(ownerId); } catch { }
+            try { CoreServices.ClearExtensionOwner(ownerId); } catch { }
         }
 
         internal static void ClearAll()
@@ -69,6 +70,7 @@ namespace PEV.Core
             {
                 try { h?.Dispose(); } catch { }
             }
+            try { CoreServices.ClearAllExtensions(); } catch { }
         }
     }
 }

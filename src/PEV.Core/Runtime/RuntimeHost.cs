@@ -272,7 +272,7 @@ namespace PEV.Runtime
                 ActiveRuntimes[i].Runtime.OnFrameUpdate(frame);
 
             Bridge.GameControlArbitratorHost.SyncActiveFrame();
-            _lastFloor = frame.CurrentFloor;
+            if (!frame.IsPaused) _lastFloor = frame.CurrentFloor;
         }
 
         private void LateUpdate()
