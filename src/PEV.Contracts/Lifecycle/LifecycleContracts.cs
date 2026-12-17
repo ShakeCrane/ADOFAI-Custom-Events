@@ -18,6 +18,9 @@ namespace PEV.Contracts.Lifecycle
         IReadOnlyCollection<string> Capabilities { get; }
         bool HasCapability(string capabilityName);
 
+        /// <summary>Queries optional forward-compatible extension services without breaking binary compatibility.</summary>
+        bool TryGetExtension<T>(out T extension) where T : class;
+
         IGameBridge Game { get; }
         IDecorationVisualHost DecorationVisuals { get; }
         ICameraPassHost CameraPasses { get; }
@@ -28,9 +31,12 @@ namespace PEV.Contracts.Lifecycle
         IEditorHost Editor { get; }
     }
 
-    /// <summary>Metadata about the current live gameplay/playtest session.</summary>
+    /// <summary>Metadata about the current live gameplay/playtest or compile-only session.</summary>
     public interface IRuntimeSession
     {
+        /// <summary>Unique per-runtime-instance resource owner token. Pass this to host APIs so disposal/fault rollback is strictly scoped to this runtime instance.</summary>
+        string ResourceOwnerId { get; }
+        bool IsCompileOnly { get; }
         bool IsEditorPlaytest { get; }
         int StartFloor { get; }
         IReadOnlyList<IParamSnapshot> PackageInstances { get; }
@@ -100,15 +106,24 @@ namespace PEV.Contracts.Lifecycle
         }
     }
 
+    public enum RewindReason
+    {
+        ExitPlayMode = 0,
+        Restart = 1,
+        CheckpointRewind = 2
+    }
+
     public readonly struct RewindContext
     {
         public int TargetFloor { get; }
         public bool IsRestart { get; }
+        public RewindReason Reason { get; }
 
-        public RewindContext(int targetFloor, bool isRestart)
+        public RewindContext(int targetFloor, bool isRestart, RewindReason? reason = null)
         {
             TargetFloor = targetFloor;
             IsRestart = isRestart;
+            Reason = reason ?? (isRestart ? RewindReason.Restart : RewindReason.ExitPlayMode);
         }
     }
 

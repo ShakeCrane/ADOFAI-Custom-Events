@@ -57,7 +57,8 @@ namespace PEV.Events.BlackHole
                 _pkg.Log.Warn("BlackHole fragment shader missing from assets/blackhole.bundle");
         }
 
-        public IEventRuntime CreateRuntime(IRuntimeSession session) => new BlackHoleDriver(this);
+        public IEventRuntime CreateRuntime(IRuntimeSession session) =>
+            (session != null && session.IsCompileOnly) ? null : new BlackHoleDriver(this);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new BlackHoleDriver(this);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
         public void Dispose() { _compute = null; _shader = null; _computeKernelValid = false; }

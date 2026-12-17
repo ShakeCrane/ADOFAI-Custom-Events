@@ -1,32 +1,34 @@
 # PEV.Core 2.0 极简微内核基线与验收报告
 
-> **架构里程碑**：从 1.0「内置专用子系统」彻底断代重构为 2.0「**零具体功能极简微内核 + 独立冻结契约 `PEV.Contracts` + 严格单包自包含 `.event`**」。
+> **架构里程碑**：从 1.0「内置专用子系统」重构为 2.0「**零具体功能极简微内核 + 独立契约 `PEV.Contracts` + 严格单包自包含 `.event`**」。
+>
+> **稳定与冻结边界**：对外长期稳定并冻结 **v2 公共契约（`PEV.Contracts`）与持久化存储语义（`@PEV2` / `pev2:` / `pev` schema 2）**；ADOFAI 私有方法 Harmony/反射宿主适配层与安全边界保持薄壳可维护，不承诺在游戏大版本改动后一行不改。
 
 ---
 
-## 一、纯净度与瘦身对比（1.0 → 2.0）
+## 一、纯净度与结构规模
 
-| 指标 | PEV.Core 1.0.0 | PEV.Core 2.0.0 | 变化 |
+| 指标 | PEV.Core 1.0.0 | PEV.Core 2.0.0 | 说明 |
 |---|---:|---:|---|
-| 非诊断源文件数 | 95 | **42** (+ 7 契约文件) | **-55.8%**（54 个业务/DSL 文件 100% 移出） |
-| 非诊断 C# 总行数 | 21,191 | **7,924** (+ 762 契约行) | **-62.6%** |
-| 业务语义词命中数 | 数百处（`NoiseField*` / `Video*` / `ScreenEffect*` / `LutCache` / `CurveBake`） | **0（自动化纯净度门禁验证）** | **彻底零业务污染** |
+| 非诊断源文件数 | 95 | **45** (+ 7 契约文件) | 业务与专用渲染 100% 移出核心 |
+| 非诊断 C# 总行数 | 21,191 | **10,245** (+ 802 契约行) | 含严格数据保真、双轮第三方审计加固与资源作用域隔离 |
+| 业务语义词命中数 | 数百处 | **0（`tools/test_v2_suite.py` 门禁）** | 仅检测词表，核心纯净度由零业务引用与契约边界共同保证 |
 | Unity 视频模块依赖 | 引用 `UnityEngine.VideoModule` | **已移除**（仅 `Video.event` 自带） | 内核不知何为视频 |
 | `.event` 形态 | 仅 JS + 声明式 DSL | **双档**：轻量档（JSON+JS）+ 原生档（内嵌 C# `.dll`） | 零天花板扩展 |
 
 ---
 
-## 二、七大正交物理接触面（`PEV.Contracts` v2.0 冻结契约）
+## 二、七大正交物理接触面（`PEV.Contracts` v2.0）
 
-`PEV.Contracts.dll`（7 个文件，762 行）**零 Harmony、零 Jint、零 `Assembly-CSharp` 依赖**，覆盖自定义事件与 ADOFAI 宿主交互的全部 7 个正交物理界面：
+`PEV.Contracts.dll`（7 个文件，802 行）**零 Harmony、零 Jint、零 `Assembly-CSharp` 依赖**，覆盖自定义事件与 ADOFAI 宿主交互的全部 7 个正交物理界面，并通过 `ICoreServices.TryGetExtension<T>` 为未来扩展预留非破坏式通道：
 
-1. **持久化与身份面（`PEV.Contracts.Storage`）**：`EditorComment(@PEV2)` + `AddDecoration(pev2:)` 原版安全寄生、`ConditionalWeakTable` 零键污染、`LevelEvent.Copy()` 深拷贝快照、默认空 `tag`、强制隐藏 `decorationImage` / `maskingTarget`。
-2. **包、资产与信任网关面（`PEV.Contracts.Packages`）**：严格扫描当前谱面目录、禁止包间依赖、统一 `IVirtualAssets`、Mono `.NET 4.8` 按 `(packageId, sha256)` 缓存程序集；首次遇到未知原生 `.dll` 时弹出一次事件名 + SHA-256 确认，同意后永久记入 `trusted-modules.json`，拒绝则保持安全只读占位。
-3. **编辑器、自定义控件插槽与 Undo/Redo 事务面（`PEV.Contracts.Editor`）**：`IEditorHost.BeginTransaction` 包装原生 `SaveStateScope`，`scnEditor.UndoOrRedo` 原子回滚并回调 `IInspectorWidget` 与 `IEditorPreviewSession`。
-4. **时间轴与确定性状态机面（`PEV.Contracts.Lifecycle`）**：`OnCompileChart` → `OnSessionStart` → `OnTrigger` → `OnFrameUpdate` / `OnLateUpdate` → `OnPauseChanged` → `OnRewind` → `Dispose`。
-5. **游戏领域桥接面（`PEV.Contracts.Game`）**：`IGameBridge`（轨道、节拍时钟、星球、统计、装饰、输入、信号、受管写入与编译期注入）。
-6. **视听与叠加输出面（`PEV.Contracts.Output`）**：`IDecorationVisualHost`、`ICameraPassHost`、`IAudioHost`（`scrConductor` DSP 时钟、FFT 频谱、受管音源、原曲压低仲裁）、`IOverlayHost`。
-7. **执行与多事件冲突仲裁面（`PEV.Contracts.Arbitration`）**：`ICameraArbitrator` 增量叠加通道、`ICameraPassHost` 有序异常隔离链、`IAudioHost.RequestSongDuck` 最小增益合并、`IControlArbitrator` 优先级栈，以及轻量档 Jint 沙箱（`pev.*`）。
+1. **持久化与身份面（`PEV.Contracts.Storage`）**：`EditorComment(@PEV2)` + `AddDecoration(pev2:)` 原版安全寄生、两遍法 UID 唯一化（保证原件永不丢 UID）、占位符复制保留未知字段并写入新 UID、`IPackageMigrator` 跨版本显式迁移（含同名类型参数重命名）、禁止装饰声明保留载体字段、默认空 `tag`。
+2. **包、资产与信任网关面（`PEV.Contracts.Packages`）**：严格扫描当前谱面目录、禁止包间依赖、递归拒绝嵌套符号链接/目录联接与重复 ZIP 条目、锁定验证字节后加载程序集；未知原生 `.dll` 弹一次 SHA-256 确认并标明是否被当前谱面使用，磁盘持久化失败时回滚内存信任状态。
+3. **编辑器、自定义控件插槽与 Undo/Redo 事务面（`PEV.Contracts.Editor`）**：`IEditorHost` 提供 `ResourceOwnerId`、`BeginTransaction`（原生 `SaveStateScope`）、增删移选、标签/启用状态修改与批量复制；`scnEditor.UndoOrRedo` 原子回滚并回调 `IInspectorWidget` 与 `IEditorPreviewSession`。
+4. **时间轴与确定性状态机面（`PEV.Contracts.Lifecycle`）**：`IRuntimeSession` 携带独立实例级 `ResourceOwnerId`（`@rt-N` / `@compile-N`）与 `IsCompileOnly`，彻底隔离编译期临时运行时与主运行时资源；`RewindContext` 区分 `ExitPlayMode` / `Restart` / `CheckpointRewind`；支持负 `angleOffset` 提前触发。
+5. **游戏领域桥接面（`PEV.Contracts.Game`）**：`IGameBridge`（轨道、节拍时钟、星球、统计、装饰、输入、按 Owner 管理的 `IGameSignals`、线程重入保护的 `IJudgmentInterceptor`、按 UID/Tag 变换写接口与编译期原生事件事务）。
+6. **视听与叠加输出面（`PEV.Contracts.Output`）**：`IDecorationVisualHost`、`ICameraPassHost`（按实例 Owner 隔离并异常熔断透传）、`IAudioHost`、`IOverlayHost`。
+7. **执行与多事件冲突仲裁面（`PEV.Contracts.Arbitration`）**：`ICameraArbitrator` 增量叠加、`IControlArbitrator` 有界优先级栈、`ResourceScopeRegistry` 统一按 Owner 回收全部 7 个宿主（含 `GameSignalsHost`），以及轻量档 Jint 沙箱（内存/语句/超时/JSON 深度与字节预算）。
 
 ---
 
@@ -38,26 +40,35 @@
 | `ScreenShake.event` | 轻量档（JS） | `pev.screen-shake` | 目标格 BPM 变速震动（零信任弹窗） |
 | `Pulse.event` | 轻量档（JS） | `pev.pulse` | 首尾平滑淡入淡出脉冲叠加（零信任弹窗） |
 | `BlackHole.event` | 原生档（C#） | `pev.black-hole` | 引力透镜装饰（`BlackHole.shader` + GPU/CPU 双路自包含） |
-| `ColorGrading.event` | 原生档（C#） | `pev.color-grading` | 全屏调色 Pass + `.cube` LUT + 曲线/色轮自定义 IMGUI 面板 + Undo/Redo |
-| `Video.event` | 原生档（C#） | `pev.video` | 装饰视频播放 + 裁剪/循环/末帧保持 + DSP 时钟与原曲静音仲裁 |
+| `ColorGrading.event` | 原生档（C#） | `pev.color-grading` | 全屏调色 Pass（独立实例作用域）+ `.cube` LUT + 自定义 UGUI/IMGUI 面板 + Undo/Redo |
+| `Video.event` | 原生档（C#） | `pev.video` | 装饰视频播放 + 裁剪/循环/末帧保持 + DSP 时钟与原曲静音仲裁（仅信任系统 PATH FFmpeg） |
 | `NoiseField.event` | 原生档（C#） | `pev.noise-field` + `pev.noise-field-state` | 独立多实例噪域 GPU 计算 + 标签状态切换 + 10→20 批量复制自愈 |
 
 ---
 
-## 四、实机与自动化验收成绩（ADOFAI r150 + Unity 6000.3.25f1）
+## 四、三层自动化与实机验收成绩（ADOFAI r150 + Unity 6000.3.25f1）
 
-- **编译**：`PEV.Contracts`、`PEV.Core`（正式版 & 诊断版）、全部 4 个原生 `.event` 模块均为 **0 错误、0 警告**。
-- **纯净度门禁 + 打包单测（`tools/test_v2_suite.py`）**：全部通过，`PURITY_HITS = 0`。
-- **真实 ADOFAI r150 实机回归（`V2Harness`）**：**13 / 13 全部通过，0 失败，Unity `player.log` 零 PEV 异常与零 Shader 报错**：
-  - `V2-BOOT-PURE`：`core=2.0.0 contract=2 builtinEvents=0`
-  - `V2-TRUST-GATE-BLOCK`：3 个轻量档静默加载，4 个原生档被拦截为只读占位并生成 64 位 SHA-256 指纹
-  - `V2-TRUST-GATE-APPROVE`：同意指纹后 8 个事件入口与 4 个原生模块全量就绪
-  - `V2-DECORATION-PANEL-CLEAN`：无 `__pevUid`、默认空 `tag`、隐藏载体内部字段、原生装饰不受影响
-  - `V2-DUPLICATE-10TO20`：真实多选 `DuplicateDecorations()` 10→20 零崩溃，`rows=20 uids=20 data=20 live=20 reopened=20/20`
-  - `V2-UNDO-REDO-ATOMIC`：`init=0 set=2.25 undo=0 redo=2.25`
-  - `V2-CAMERA-ARBITRATION`：`combined=(1.50,2.50) restored=0.0000`
-  - `V2-CAMERAPASS-ISOLATION`：故障 Pass 2 自动熔断透传，Pass 1 与 Pass 3 正常渲染
-  - `V2-AUDIO-DUCK-ARBITRATION`：`0.80 -> 0.40 -> 0.00 -> 0.40 -> 0.80` 精确合并与恢复
-  - `V2-CONTROL-ARBITRATION`：优先级栈生效与按 Owner 精准回收
-  - `V2-ALL7-LIVE-PLAY-AND-REWIND`：7 个事件包同谱播放与倒带零异常
-  - `V2-UNLOAD-CLEAN`：切谱卸载后零残留模块、零残留身份、零残留 Pass
+- **编译**：`PEV.Contracts`、`PEV.Core`（正式版 & 诊断版）、全部 4 个原生 `.event` 模块、`PEV.Core.Tests` 均为 **0 错误、0 警告**。
+- **纯净度门禁与打包测试（`python tools/test_v2_suite.py`）**：**6 / 6 通过**（`PURITY_HITS = 0`，7 个 `.event` 包校验通过 + 4 项负例拦截）。
+- **无头核心单元测试（`dotnet run --project tests/PEV.Core.Tests/PEV.Core.Tests.csproj -c Release`）**：**19 / 19 通过**（无需启动 Unity，覆盖两轮独立审计发现的全部核心不变量）：
+  - S1 编译期临时运行时与编辑器预览作用域隔离、模块销毁全量清扫
+  - S2 `GameSignalsHost` 按 Owner 故障回滚与释放清理
+  - S3 `IPackageMigrator` 跨版本同类型参数重命名迁移 + `Vector2`/`Choice` 不兼容占位保护
+  - S4 占位符复制新 UID 落盘与未知字段保真 + 两遍法 `EnsureUniqueIdentities` 逆序插入保原件 UID
+  - S6 判定拦截器线程重入保护与 `IsAngleApproximation` 标记
+  - S7 `TrustGate` 磁盘写入失败时回滚内存信任
+  - S10 `RewindContext` 区分退出/重开/检查点回退
+  - S11 ZIP 重复条目、路径穿越、嵌套目录联接（ReparsePoint）拒绝；Jint `setControl` JSON 深度限制与有界控制栈；可选钩子异常不熔断整包
+  - S12 零参数清单拒绝未声明键；`SnapshotReader` 解析 `Enum` / `Vector2` / `Color`；`OpaqueRoot`、保留载体字段、`Bake` 同格保序与禁止静默丢数据、跨提供者不覆盖旧数据、深度与 NaN 防护
+- **真实 ADOFAI r150 实机回归（`V2Harness`）**：**22 / 22 全部通过，0 失败**：
+  - `V2-BOOT-PURE`、`V2-EDITOR-READY`
+  - `V2-TRUST-GATE-BLOCK`、`V2-TRUST-GATE-APPROVE`
+  - `V2-DECORATION-PANEL-CLEAN`、`V2-DUPLICATE-10TO20`、`V2-UNDO-REDO-ATOMIC`
+  - `V2-CAMERA-ARBITRATION`、`V2-CAMERAPASS-ISOLATION`、`V2-AUDIO-DUCK-ARBITRATION`
+  - `V2-CONTROL-ARBITRATION`、`V2-CONTROL-ENFORCE-LIVE`、`V2-CONTRACTS-EXTENDED`
+  - `V2-INSPECTOR-UGUI-SLOT`、`V2-JS-SANDBOX-BUDGET-ISOLATION`、`V2-CHART-EXPORT-DISCOVERY`
+  - `V2-S1-COLORGRADING-PASS-SURVIVES-COMPILE`（实机证实 `ColorGrading` Pass 在 `ApplyEventsToFloors` + `Play()` 后存活）
+  - `V2-S2-SIGNALS-FAULT-ROLLBACK`（实机证实运行时故障时信号订阅自动清零）
+  - `V2-ALL7-LIVE-PLAY-AND-REWIND`
+  - `V2-PLAYMODE-IDLE-PKG-ISOLATED`、`V2-PLAYMODE-SCNGAME-TRUST-RELOAD`（含 `scnGame` 模式下 `cgPasses=1` 存活断言）
+  - `V2-UNLOAD-CLEAN`

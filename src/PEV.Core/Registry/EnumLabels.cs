@@ -50,6 +50,7 @@ namespace PEV.Registry
             Written.Clear();
         }
         private static readonly HashSet<string> Written = new HashSet<string>(StringComparer.Ordinal);
+        private static bool _rdStringReady;
 
         /// <summary>
         /// Writes every option caption this manifest declares. Safe to call repeatedly and safe
@@ -64,11 +65,13 @@ namespace PEV.Registry
             string enumType = spec.EffectiveType.Substring("Enum:".Length).Trim();
             if (enumType.Length == 0) return 0;
 
-            // Setup is what populates the section dictionaries. GetFullSectionLocalization
-            // treats a missing section as empty, but the lookup below it would throw on a null
-            // table, so this has to run first rather than be assumed already done.
-            try { RDString.Setup(); }
-            catch (Exception e) { log?.Invoke($"enum labels for '{spec.Name}': RDString.Setup failed: {e.Message}"); }
+            // Setup is what populates the section dictionaries. Run once per session instead of
+            // re-invoking RDString.Setup() on every registered enum parameter.
+            if (!_rdStringReady)
+            {
+                try { RDString.Setup(); _rdStringReady = true; }
+                catch (Exception e) { log?.Invoke($"enum labels for '{spec.Name}': RDString.Setup failed: {e.Message}"); }
+            }
 
             int written = 0;
             foreach (var option in spec.OptionLabels)

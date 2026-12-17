@@ -296,11 +296,29 @@ namespace PEV.Storage
                 }
             }
 
-            // 3. Check parameter type compatibility (if persisted values don't fit current manifest schema,
-            //    attempt explicit IPackageMigrator before refusing silent coercion/overwrite).
+            // 3. Explicit version migration hook (S3): trigger IPackageMigrator whenever instance version
+            //    differs from package version and the package declares it can migrate that version pair,
+            //    so parameter renames and semantic schema upgrades work even when primitive types don't change!
+            bool versionDiffers = !string.IsNullOrEmpty(data.Version) &&
+                                  !string.IsNullOrEmpty(manifest.Version) &&
+                                  !string.Equals(data.Version, manifest.Version, StringComparison.Ordinal);
+
+            if (versionDiffers && TryGetActiveMigrator(manifest.PackageId, out var migrator) &&
+                migrator.CanMigrate(data.Id, data.Version, manifest.Version))
+            {
+                if (!RunMigrator(migrator, data, manifest, out string migErr))
+                {
+                    reason = $"migration failed for '{data.Id}' ({data.Version} -> {manifest.Version}): {migErr ?? "unknown error"}";
+                    return false;
+                }
+            }
+
+            // 4. Verify parameter type compatibility after optional migration; if still incompatible,
+            //    attempt migration once more (for same-version schema fixes) or hold read-only.
             if (HasIncompatibleParameterTypes(data, manifest, out string badParam))
             {
-                if (!TryRunPackageMigration(data, manifest, out string migErr))
+                if (!TryRunPackageMigration(data, manifest, out string migErr) ||
+                    HasIncompatibleParameterTypes(data, manifest, out badParam))
                 {
                     reason = $"incompatible parameter '{badParam}' (instance v={data.Version}, package v={manifest.Version}): {migErr ?? "no migrator"}";
                     return false;
@@ -352,6 +370,37 @@ namespace PEV.Storage
                         return true;
                     }
                 }
+                else if ((t.Equals("Vector2", StringComparison.OrdinalIgnoreCase) ||
+                          t.Equals("FloatPair", StringComparison.OrdinalIgnoreCase) ||
+                          t.Equals("Tile", StringComparison.OrdinalIgnoreCase)) &&
+                         !(tok is Newtonsoft.Json.Linq.JArray arr && arr.Count >= 2))
+                {
+                    badParam = spec.Name;
+                    return true;
+                }
+                else if (t.Equals("Choice", StringComparison.OrdinalIgnoreCase) &&
+                         spec.Options != null && spec.Options.Count > 0)
+                {
+                    string s = tok.Type == Newtonsoft.Json.Linq.JTokenType.String ? tok.ToString() : "";
+                    if (!spec.Options.Any(o => string.Equals(o, s, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        badParam = spec.Name;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool TryGetActiveMigrator(string packageId, out IPackageMigrator migrator)
+        {
+            migrator = null;
+            var pkg = Loading.ChartPackages.Active.FirstOrDefault(p =>
+                string.Equals(p.PackageId, packageId, StringComparison.Ordinal));
+            if (pkg?.NativeModule is IPackageMigrator m)
+            {
+                migrator = m;
+                return true;
             }
             return false;
         }
@@ -359,17 +408,18 @@ namespace PEV.Storage
         private static bool TryRunPackageMigration(EventInstanceData data, EventManifest manifest, out string error)
         {
             error = null;
-            var pkg = Loading.ChartPackages.Active.FirstOrDefault(p =>
-                string.Equals(p.PackageId, manifest.PackageId, StringComparison.Ordinal));
-            if (!(pkg?.NativeModule is IPackageMigrator migrator))
+            if (!TryGetActiveMigrator(manifest.PackageId, out var migrator))
                 return false;
-
             if (!migrator.CanMigrate(data.Id, data.Version ?? "", manifest.Version ?? ""))
             {
                 error = "migrator declined version range";
                 return false;
             }
+            return RunMigrator(migrator, data, manifest, out error);
+        }
 
+        private static bool RunMigrator(IPackageMigrator migrator, EventInstanceData data, EventManifest manifest, out string error)
+        {
             var mutableParams = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var kv in data.Raw)
                 mutableParams[kv.Key] = EventInstanceData.Unwrap(kv.Value);

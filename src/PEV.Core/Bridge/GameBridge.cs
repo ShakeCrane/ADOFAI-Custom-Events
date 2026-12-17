@@ -336,6 +336,26 @@ namespace PEV.Bridge
                 return touched;
             }
 
+            public bool SetDecorationTransformByUid(
+                EventUid uid,
+                Vector3? position = null,
+                Vector3? rotation = null,
+                Vector3? scale = null,
+                float? opacity = null,
+                bool? visible = null)
+            {
+                if (!uid.IsValid) return false;
+                if (!DecorationVisualHostImpl.Instance.TryGetVisual(uid, out var h) || h.Transform == null)
+                    return false;
+                if (position.HasValue) h.Transform.position = position.Value;
+                if (rotation.HasValue) h.Transform.eulerAngles = rotation.Value;
+                if (scale.HasValue) h.Transform.localScale = scale.Value;
+                var deco = h.GameObject?.GetComponent<scrDecoration>();
+                if (opacity.HasValue && deco != null) deco.opacity = Mathf.Clamp(opacity.Value * 100f, 0f, 100f);
+                if (visible.HasValue && h.GameObject != null) h.GameObject.SetActive(visible.Value);
+                return true;
+            }
+
             public IDisposable CreateHudText(string text, Vector2 normalizedPosition, int fontSize, Color color)
             {
                 var root = OverlayHostImpl.Instance.CreateOverlayRoot("hud", "PEV.HudText", 500);

@@ -184,6 +184,7 @@ namespace PEV.Loading
     {
         private readonly string _packageId;
         private readonly IPevEventModule _inner;
+        private readonly List<string> _childOwners = new List<string>();
         private bool _faulted;
 
         internal bool Faulted => _faulted;
@@ -201,26 +202,85 @@ namespace PEV.Loading
             catch (Exception e) { Trip("Initialize", e); }
         }
 
+        private static long _scopeSeq;
+
+        internal static string NextScopedOwner(string packageId, string role) =>
+            $"{packageId}@{role}-{System.Threading.Interlocked.Increment(ref _scopeSeq)}";
+
+        private void TrackChildOwner(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return;
+            lock (_childOwners) _childOwners.Add(ownerId);
+        }
+
+        private void UntrackChildOwner(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return;
+            lock (_childOwners) _childOwners.Remove(ownerId);
+        }
+
+        private void CleanupAllTrackedOwners()
+        {
+            List<string> snapshot;
+            lock (_childOwners)
+            {
+                snapshot = new List<string>(_childOwners);
+                _childOwners.Clear();
+            }
+            for (int i = 0; i < snapshot.Count; i++)
+                Core.ResourceScopeRegistry.CleanupOwner(snapshot[i]);
+            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
+        }
+
         public IEventRuntime CreateRuntime(IRuntimeSession session)
         {
             if (_faulted) return null;
+            string ownerId = !string.IsNullOrEmpty(session?.ResourceOwnerId)
+                ? session.ResourceOwnerId
+                : NextScopedOwner(_packageId, "rt");
+            TrackChildOwner(ownerId);
             try
             {
                 var rt = _inner.CreateRuntime(session);
-                return rt == null ? null : new FaultGuardedRuntime(_packageId, rt);
+                if (rt == null)
+                {
+                    UntrackChildOwner(ownerId);
+                    return null;
+                }
+                return new FaultGuardedRuntime(ownerId, rt, () => UntrackChildOwner(ownerId));
             }
-            catch (Exception e) { Trip("CreateRuntime", e); return null; }
+            catch (Exception e)
+            {
+                UntrackChildOwner(ownerId);
+                Core.ResourceScopeRegistry.CleanupOwner(ownerId);
+                Trip("CreateRuntime", e);
+                return null;
+            }
         }
 
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor)
         {
             if (_faulted) return null;
+            string ownerId = NextScopedOwner(_packageId, "preview");
+            TrackChildOwner(ownerId);
             try
             {
-                var preview = _inner.CreateEditorPreview(editor);
-                return preview == null ? null : new FaultGuardedEditorPreview(_packageId, preview);
+                var scopedEditor = editor != null ? new Editor.ScopedEditorHost(editor, ownerId) : null;
+                var preview = _inner.CreateEditorPreview(scopedEditor);
+                if (preview == null)
+                {
+                    UntrackChildOwner(ownerId);
+                    return null;
+                }
+                return new FaultGuardedEditorPreview(ownerId, preview, () => UntrackChildOwner(ownerId));
             }
-            catch (Exception e) { Trip("CreateEditorPreview", e); return null; }
+            catch (Exception e)
+            {
+                UntrackChildOwner(ownerId);
+                Core.ResourceScopeRegistry.CleanupOwner(ownerId);
+                Trip("CreateEditorPreview", e);
+                return null;
+            }
         }
 
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor)
@@ -238,7 +298,11 @@ namespace PEV.Loading
         {
             if (_faulted || !(_inner is IPackageMigrator m)) return false;
             try { return m.CanMigrate(eventId, fromVersion, toVersion); }
-            catch (Exception e) { Trip("CanMigrate", e); return false; }
+            catch (Exception e)
+            {
+                Plugin.Log($"[{_packageId}] CanMigrate faulted (non-fatal): {e.Message}");
+                return false;
+            }
         }
 
         public bool TryMigrate(string eventId, string fromVersion, string toVersion, IDictionary<string, object> parameters, out string error)
@@ -246,43 +310,54 @@ namespace PEV.Loading
             error = null;
             if (_faulted || !(_inner is IPackageMigrator m)) { error = "migrator unavailable"; return false; }
             try { return m.TryMigrate(eventId, fromVersion, toVersion, parameters, out error); }
-            catch (Exception e) { error = e.Message; Trip("TryMigrate", e); return false; }
+            catch (Exception e)
+            {
+                error = e.Message;
+                Plugin.Log($"[{_packageId}] TryMigrate faulted (non-fatal): {e.Message}");
+                return false;
+            }
         }
 
         public IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)
         {
             if (_faulted || !(_inner is IExportAssetProvider p)) return Array.Empty<ExportAssetRequest>();
             try { return p.CollectExportAssets(instances) ?? Array.Empty<ExportAssetRequest>(); }
-            catch (Exception e) { Trip("CollectExportAssets", e); return Array.Empty<ExportAssetRequest>(); }
+            catch (Exception e)
+            {
+                Plugin.Log($"[{_packageId}] CollectExportAssets faulted (non-fatal): {e.Message}");
+                return Array.Empty<ExportAssetRequest>();
+            }
         }
 
         public void Dispose()
         {
             try { _inner.Dispose(); }
             catch (Exception e) { Plugin.Log($"[{_packageId}] Dispose failed: {e.Message}"); }
-            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
+            finally { CleanupAllTrackedOwners(); }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
+            CleanupAllTrackedOwners();
             Plugin.Log($"[{_packageId}] module faulted in {stage}; isolated and resources cleaned: {e}");
         }
     }
 
     internal sealed class FaultGuardedRuntime : IEventRuntime
     {
-        private readonly string _packageId;
+        private readonly string _ownerId;
         private readonly IEventRuntime _inner;
+        private readonly Action _onRelease;
         private bool _faulted;
 
         internal bool Faulted => _faulted;
 
-        internal FaultGuardedRuntime(string packageId, IEventRuntime inner)
+        internal FaultGuardedRuntime(string ownerId, IEventRuntime inner, Action onRelease = null)
         {
-            _packageId = packageId;
+            _ownerId = ownerId;
             _inner = inner;
+            _onRelease = onRelease;
         }
 
         public void OnCompileChart(PEV.Contracts.Game.IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
@@ -347,28 +422,34 @@ namespace PEV.Loading
         public void Dispose()
         {
             try { _inner.Dispose(); }
-            catch (Exception e) { Plugin.Log($"[{_packageId}] runtime Dispose failed: {e.Message}"); }
-            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
+            catch (Exception e) { Plugin.Log($"[{_ownerId}] runtime Dispose failed: {e.Message}"); }
+            finally
+            {
+                Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+                try { _onRelease?.Invoke(); } catch { }
+            }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
-            Plugin.Log($"[{_packageId}] runtime faulted in {stage}; isolated and side-effects rolled back: {e}");
+            Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+            Plugin.Log($"[{_ownerId}] runtime faulted in {stage}; isolated and side-effects rolled back: {e}");
         }
     }
 
     internal sealed class FaultGuardedEditorPreview : IEditorPreviewSession
     {
-        private readonly string _packageId;
+        private readonly string _ownerId;
         private readonly IEditorPreviewSession _inner;
+        private readonly Action _onRelease;
         private bool _faulted;
 
-        internal FaultGuardedEditorPreview(string packageId, IEditorPreviewSession inner)
+        internal FaultGuardedEditorPreview(string ownerId, IEditorPreviewSession inner, Action onRelease = null)
         {
-            _packageId = packageId;
+            _ownerId = ownerId;
             _inner = inner;
+            _onRelease = onRelease;
         }
 
         public void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances)
@@ -409,15 +490,19 @@ namespace PEV.Loading
         public void Dispose()
         {
             try { _inner.Dispose(); }
-            catch (Exception e) { Plugin.Log($"[{_packageId}] editor preview Dispose failed: {e.Message}"); }
-            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
+            catch (Exception e) { Plugin.Log($"[{_ownerId}] editor preview Dispose failed: {e.Message}"); }
+            finally
+            {
+                Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+                try { _onRelease?.Invoke(); } catch { }
+            }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
-            Plugin.Log($"[{_packageId}] editor preview faulted in {stage}; isolated and disabled: {e}");
+            Core.ResourceScopeRegistry.CleanupOwner(_ownerId);
+            Plugin.Log($"[{_ownerId}] editor preview faulted in {stage}; isolated and disabled: {e}");
         }
     }
 

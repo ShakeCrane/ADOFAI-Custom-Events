@@ -101,7 +101,7 @@ namespace PEV.Editor
             if (chartProblems.Count > 0)
             {
                 string text = string.Join("\n", chartProblems.Take(4));
-                return chartProblems.Count > 4 ? text + "\n还有 " + (chartProblems.Count - 4) + " 项" : text;
+                return chartProblems.Count > 4 ? $"{text}\n(+{chartProblems.Count - 4} more)" : text;
             }
             var sb = new StringBuilder("Programmable Events: ");
             var kinds = Collected.GroupBy(p => p.Kind)

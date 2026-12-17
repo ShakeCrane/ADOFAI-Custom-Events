@@ -538,7 +538,13 @@ namespace PEV.Runtime
                 object val = null;
                 if (!string.IsNullOrEmpty(valueJson) && valueJson != "null")
                 {
-                    try { val = Storage.EventInstanceData.Unwrap(JToken.Parse(valueJson)); }
+                    if (valueJson.Length > MaxJsonBytes) return;
+                    try
+                    {
+                        using (var sr = new System.IO.StringReader(valueJson))
+                        using (var jr = new JsonTextReader(sr) { MaxDepth = MaxJsonDepth, DateParseHandling = DateParseHandling.None })
+                            val = Storage.EventInstanceData.Unwrap(JToken.ReadFrom(jr));
+                    }
                     catch { return; }
                 }
                 Bridge.GameControlArbitratorHost.Instance.SetOrReplaceOverride(_owner._scopeOwnerId, key, val, priority);

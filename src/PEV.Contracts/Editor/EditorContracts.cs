@@ -22,6 +22,8 @@ namespace PEV.Contracts.Editor
     /// <summary>Host interface for editor selection, native Undo/Redo transactions, and preview invalidation.</summary>
     public interface IEditorHost
     {
+        /// <summary>Unique resource owner token assigned to this editor preview/widget scope for CameraPasses/Overlays/Signals cleanup.</summary>
+        string ResourceOwnerId { get; }
         bool IsInEditor { get; }
         bool IsPlayingInEditor { get; }
         int CurrentFloor { get; }
@@ -48,6 +50,15 @@ namespace PEV.Contracts.Editor
 
         /// <summary>Updates the editor's active selection to the specified instance UIDs.</summary>
         void SelectInstances(IReadOnlyList<EventUid> uids);
+
+        /// <summary>Sets the native decoration/event tag on an existing instance.</summary>
+        bool SetTag(EventUid uid, string tag);
+
+        /// <summary>Enables or disables an existing instance.</summary>
+        bool SetEnabled(EventUid uid, bool enabled);
+
+        /// <summary>Duplicates the specified instances and returns the newly allocated UIDs.</summary>
+        IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids);
     }
 
     /// <summary>Optional package-owned custom inspector/overlay UI mounted into the editor host slot.</summary>

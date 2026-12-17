@@ -516,6 +516,26 @@ namespace PEV.Diagnostics
             catch (Exception e) { playOk = false; playErr = e.Message; }
             yield return new WaitForSecondsRealtime(1.5f);
 
+            // S1 live proof: ColorGrading's AfterPost CameraPass MUST still be registered after ApplyEventsToFloors + Play()!
+            int cgPassesDuringPlay = PEV.Output.CameraPassHost.CountPassesForPackage("pev.color-grading");
+            Record("V2-S1-COLORGRADING-PASS-SURVIVES-COMPILE",
+                cgPassesDuringPlay >= 1,
+                $"colorGradingPassesDuringPlay={cgPassesDuringPlay} totalActivePasses={PEV.Output.CameraPassHost.ActivePassCount}");
+
+            // S2 live proof: FaultGuardedRuntime tripping MUST roll back GameSignalsHost subscriptions owned by that scope!
+            int sigBefore = PEV.Bridge.GameSignalsHost.ActiveSubscriptionCount;
+            bool sigCleaned = false;
+            {
+                string sigOwner = FaultGuardedModule.NextScopedOwner("test.live.sig", "rt");
+                var probeRt = new FaultGuardedRuntime(sigOwner, new LiveSignalFaultProbe(sigOwner));
+                int sigDuring = PEV.Bridge.GameSignalsHost.ActiveSubscriptionCount;
+                probeRt.OnFrameUpdate(new PEV.Contracts.Lifecycle.FrameContext(0, 0, 0, 0.016f, 0.016f, 0, 120f, 1f, false));
+                int sigAfterFault = PEV.Bridge.GameSignalsHost.ActiveSubscriptionCount;
+                sigCleaned = probeRt.Faulted && sigDuring == sigBefore + 1 && sigAfterFault == sigBefore;
+                probeRt.Dispose();
+            }
+            Record("V2-S2-SIGNALS-FAULT-ROLLBACK", sigCleaned, $"baseline={sigBefore} cleaned={sigCleaned}");
+
             try { editor.SwitchToEditMode(); }
             catch (Exception e) { playOk = false; playErr = "stop: " + e.Message; }
             yield return new WaitForSecondsRealtime(0.5f);
@@ -566,8 +586,9 @@ namespace PEV.Diagnostics
                 yield return new WaitForSecondsRealtime(1.2f);
 
                 int nativeAfterApprove = ChartPackages.Active.Count(p => p.NativeModule != null);
-                playModeTrustOk = inPlayScene && pendingInPlay == 4 && nativeBeforeApprove == 0 && nativeAfterApprove == 4;
-                playModeDetail = $"inPlay={inPlayScene} pending={pendingInPlay} nativeBefore={nativeBeforeApprove} nativeAfter={nativeAfterApprove}";
+                int cgPassesInScnGame = PEV.Output.CameraPassHost.CountPassesForPackage("pev.color-grading");
+                playModeTrustOk = inPlayScene && pendingInPlay == 4 && nativeBeforeApprove == 0 && nativeAfterApprove == 4 && cgPassesInScnGame >= 1;
+                playModeDetail = $"inPlay={inPlayScene} pending={pendingInPlay} nativeBefore={nativeBeforeApprove} nativeAfter={nativeAfterApprove} cgPasses={cgPassesInScnGame}";
             }
             Record("V2-PLAYMODE-SCNGAME-TRUST-RELOAD", playModeTrustOk, playModeDetail);
             try { if (File.Exists(populatedPlayChart)) File.Delete(populatedPlayChart); } catch { }
@@ -581,6 +602,22 @@ namespace PEV.Diagnostics
 
             try { if (File.Exists(savedPath)) File.Delete(savedPath); } catch { }
             FinishAndQuit();
+        }
+
+        private sealed class LiveSignalFaultProbe : PEV.Contracts.Lifecycle.IEventRuntime
+        {
+            internal LiveSignalFaultProbe(string ownerId)
+            {
+                PEV.Bridge.GameSignalsHost.Instance.Subscribe(ownerId, PEV.Contracts.Game.GameSignalKind.Hit, _ => { });
+            }
+            public void OnCompileChart(PEV.Contracts.Game.IChartCompiler compiler, IReadOnlyList<PEV.Contracts.Storage.IParamSnapshot> instances) { }
+            public void OnSessionStart(IReadOnlyList<PEV.Contracts.Storage.IParamSnapshot> instances) { }
+            public void OnTrigger(PEV.Contracts.Storage.IParamSnapshot instance, PEV.Contracts.Lifecycle.TriggerContext ctx) { }
+            public void OnFrameUpdate(PEV.Contracts.Lifecycle.FrameContext ctx) => throw new InvalidOperationException("live S2 fault probe");
+            public void OnLateUpdate(PEV.Contracts.Lifecycle.FrameContext ctx) { }
+            public void OnPauseChanged(bool paused) { }
+            public void OnRewind(PEV.Contracts.Lifecycle.RewindContext ctx) { }
+            public void Dispose() { }
         }
 
         private sealed class ProbeUguiWidget : IInspectorWidget

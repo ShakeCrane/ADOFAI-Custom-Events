@@ -29,6 +29,8 @@ namespace PEV.Contracts.Packages
     public interface IModSettings
     {
         bool GetBool(string name, bool fallback = false);
+        string GetString(string name, string fallback = "");
+        float GetFloat(string name, float fallback = 0f);
         int Revision { get; }
     }
 

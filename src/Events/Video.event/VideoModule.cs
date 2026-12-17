@@ -32,8 +32,13 @@ namespace PEV.Events.Video
             _converter = new VideoMediaConverter(package);
         }
 
-        public IEventRuntime CreateRuntime(IRuntimeSession session) => new VideoSessionDriver(this, editorPreview: false);
-        public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new VideoSessionDriver(this, editorPreview: true);
+        public IEventRuntime CreateRuntime(IRuntimeSession session) =>
+            (session != null && session.IsCompileOnly)
+                ? null
+                : new VideoSessionDriver(this, editorPreview: false, ownerId: session?.ResourceOwnerId ?? _pkg.PackageId);
+
+        public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) =>
+            new VideoSessionDriver(this, editorPreview: true, ownerId: editor?.ResourceOwnerId ?? _pkg.PackageId);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
 
         public IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)
@@ -85,12 +90,14 @@ namespace PEV.Events.Video
 
             private readonly VideoModule _mod;
             private readonly bool _editorPreview;
+            private readonly string _ownerId;
 
-            internal VideoSurfaceEntry(EventUid uid, VideoModule mod, bool editorPreview)
+            internal VideoSurfaceEntry(EventUid uid, VideoModule mod, bool editorPreview, string ownerId)
             {
                 Uid = uid;
                 _mod = mod;
                 _editorPreview = editorPreview;
+                _ownerId = ownerId;
             }
 
             internal void OpenSource(string originalPath)
@@ -136,7 +143,7 @@ namespace PEV.Events.Video
 
                 if (!_editorPreview && !Muted && Volume01 > 0.001f)
                 {
-                    AudioChannel = _mod._core.Audio.CreateChannel(_mod._pkg.PackageId, "vid_" + Uid.Value);
+                    AudioChannel = _mod._core.Audio.CreateChannel(_ownerId, "vid_" + Uid.Value);
                     AudioChannel.FollowSongPitch = false;
                     AudioChannel.Volume = Volume01;
                     Player.audioOutputMode = VideoAudioOutputMode.AudioSource;
@@ -206,12 +213,14 @@ namespace PEV.Events.Video
         {
             private readonly VideoModule _mod;
             private readonly bool _editorPreview;
+            private readonly string _ownerId;
             private readonly Dictionary<string, VideoSurfaceEntry> _entries = new Dictionary<string, VideoSurfaceEntry>(StringComparer.Ordinal);
 
-            internal VideoSessionDriver(VideoModule mod, bool editorPreview)
+            internal VideoSessionDriver(VideoModule mod, bool editorPreview, string ownerId)
             {
                 _mod = mod;
                 _editorPreview = editorPreview;
+                _ownerId = ownerId;
             }
 
             public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances) { }
@@ -262,7 +271,7 @@ namespace PEV.Events.Video
                         if (!_entries.TryGetValue(key, out var entry) || !string.Equals(entry.OriginalFile, full, StringComparison.OrdinalIgnoreCase))
                         {
                             entry?.Dispose();
-                            entry = new VideoSurfaceEntry(inst.Uid, _mod, _editorPreview);
+                            entry = new VideoSurfaceEntry(inst.Uid, _mod, _editorPreview, _ownerId);
                             ApplyParams(entry, inst);
                             entry.OpenSource(full);
                             _entries[key] = entry;

@@ -132,6 +132,9 @@ namespace PEV.Loading
                     return Plugin.EventSettings.Get(_manifest, spec);
             return fallback;
         }
+
+        public string GetString(string name, string fallback = "") => fallback;
+        public float GetFloat(string name, float fallback = 0f) => fallback;
     }
 
     internal sealed class PackageLogger : IPackageLogger

@@ -49,6 +49,12 @@ namespace PEV.Core
         public bool HasCapability(string capabilityName) =>
             !string.IsNullOrEmpty(capabilityName) && SupportedCapabilities.Contains(capabilityName);
 
+        public bool TryGetExtension<T>(out T extension) where T : class
+        {
+            extension = null;
+            return false;
+        }
+
         public IGameBridge Game => GameBridgeImpl.Instance;
         public IDecorationVisualHost DecorationVisuals => DecorationVisualHostImpl.Instance;
         public ICameraPassHost CameraPasses => CameraPassHost.Instance;
