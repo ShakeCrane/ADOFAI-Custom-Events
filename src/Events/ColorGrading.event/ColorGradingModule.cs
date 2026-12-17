@@ -110,8 +110,14 @@ namespace PEV.Events.ColorGrading
             Graphics.Blit(graded, EditorScopeRt);
         }
 
-        public IEventRuntime CreateRuntime(IRuntimeSession session) => new ColorGradingRuntime(this);
-        public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new ColorGradingEditorPreview(this);
+        public IEventRuntime CreateRuntime(IRuntimeSession session)
+        {
+            if (session != null && session.IsCompileOnly) return null;
+            return new ColorGradingRuntime(this, session?.ResourceOwnerId ?? _pkg.PackageId);
+        }
+
+        public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) =>
+            new ColorGradingEditorPreview(this, editor?.ResourceOwnerId ?? _pkg.PackageId);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => new ColorGradingInspectorWidget(this, editor);
 
         public void Dispose()
@@ -349,11 +355,11 @@ namespace PEV.Events.ColorGrading
             private readonly List<GradeLayer> _layers = new List<GradeLayer>();
             private readonly IDisposable _pass;
 
-            internal ColorGradingRuntime(ColorGradingModule mod)
+            internal ColorGradingRuntime(ColorGradingModule mod, string ownerId)
             {
                 _mod = mod;
                 _pass = mod.Core.CameraPasses.RegisterPass(
-                    new CameraPassDescriptor(mod.Package.PackageId, "ColorGrading", CameraTargetKind.Main, CameraPassStage.AfterPost, 100),
+                    new CameraPassDescriptor(ownerId, "ColorGrading", CameraTargetKind.Main, CameraPassStage.AfterPost, 100),
                     RenderChain);
             }
 
@@ -468,12 +474,12 @@ namespace PEV.Events.ColorGrading
             private readonly GradeLayer _layer;
             private readonly IDisposable _pass;
 
-            internal ColorGradingEditorPreview(ColorGradingModule mod)
+            internal ColorGradingEditorPreview(ColorGradingModule mod, string ownerId)
             {
                 _mod = mod;
                 _layer = new GradeLayer(mod);
                 _pass = mod.Core.CameraPasses.RegisterPass(
-                    new CameraPassDescriptor(mod.Package.PackageId, "ColorGrading.Preview", CameraTargetKind.Main, CameraPassStage.AfterPost, 90),
+                    new CameraPassDescriptor(ownerId, "ColorGrading.Preview", CameraTargetKind.Main, CameraPassStage.AfterPost, 90),
                     (src, dst, ctx) =>
                     {
                         if (!ctx.IsEditorPreview || !_layer.Active || _layer.Mat == null)

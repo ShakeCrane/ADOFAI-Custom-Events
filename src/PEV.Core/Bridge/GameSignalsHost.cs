@@ -15,6 +15,7 @@ namespace PEV.Bridge
 
         private sealed class Subscription : IDisposable
         {
+            internal string OwnerId;
             internal GameSignalKind? Kind;
             internal Action<GameSignal> Handler;
             internal bool Disposed;
@@ -33,21 +34,35 @@ namespace PEV.Bridge
 
         internal static int CurrentCombo => _combo;
         internal static int MaxCombo => _maxCombo;
+        internal static int ActiveSubscriptionCount => Subscriptions.Count;
 
-        public IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler)
+        public IDisposable Subscribe(string ownerId, GameSignalKind kind, Action<GameSignal> handler)
         {
             if (handler == null) throw new ArgumentNullException(nameof(handler));
-            var sub = new Subscription { Kind = kind, Handler = handler };
+            var sub = new Subscription { OwnerId = ownerId ?? "", Kind = kind, Handler = handler };
             Subscriptions.Add(sub);
             return sub;
         }
 
-        public IDisposable SubscribeAll(Action<GameSignal> handler)
+        public IDisposable SubscribeAll(string ownerId, Action<GameSignal> handler)
         {
             if (handler == null) throw new ArgumentNullException(nameof(handler));
-            var sub = new Subscription { Kind = null, Handler = handler };
+            var sub = new Subscription { OwnerId = ownerId ?? "", Kind = null, Handler = handler };
             Subscriptions.Add(sub);
             return sub;
+        }
+
+        internal static void ClearOwner(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return;
+            for (int i = Subscriptions.Count - 1; i >= 0; i--)
+            {
+                if (string.Equals(Subscriptions[i].OwnerId, ownerId, StringComparison.Ordinal))
+                {
+                    Subscriptions[i].Disposed = true;
+                    Subscriptions.RemoveAt(i);
+                }
+            }
         }
 
         internal static void ClearAll()
@@ -60,9 +75,18 @@ namespace PEV.Bridge
         internal static void Emit(GameSignalKind kind, int floor, string detail = null, double margin = 0.0)
         {
             if (Subscriptions.Count == 0) return;
-            var conductor = scrConductor.instance;
-            double pos = conductor != null ? conductor.songposition_minusv : 0.0;
-            double beat = conductor != null ? conductor.beatNumber : 0.0;
+            double pos = 0.0;
+            double beat = 0.0;
+            try
+            {
+                var conductor = scrConductor.instance;
+                if (!ReferenceEquals(conductor, null) && conductor != null)
+                {
+                    pos = conductor.songposition_minusv;
+                    beat = conductor.beatNumber;
+                }
+            }
+            catch { }
             if (double.IsNaN(pos) || double.IsInfinity(pos)) pos = 0.0;
 
             var signal = new GameSignal(kind, floor, pos, beat, detail, margin);
@@ -128,7 +152,10 @@ namespace PEV.Bridge
                 _combo = 0;
                 _maxCombo = 0;
                 int resolvedFloor = _currentSeqID >= 0 ? _currentSeqID : (__instance != null ? Math.Max(0, __instance.currentSeqID) : 0);
-                RuntimeHost.NotifyRewind(resolvedFloor, isRestart: true);
+                var reason = resolvedFloor > 0
+                    ? PEV.Contracts.Lifecycle.RewindReason.CheckpointRewind
+                    : PEV.Contracts.Lifecycle.RewindReason.Restart;
+                RuntimeHost.NotifyRewind(resolvedFloor, isRestart: true, reason: reason);
                 Emit(GameSignalKind.Rewind, resolvedFloor);
             }
         }

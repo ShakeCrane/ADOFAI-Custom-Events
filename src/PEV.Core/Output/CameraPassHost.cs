@@ -73,6 +73,24 @@ namespace PEV.Output
             Passes.RemoveAll(p => string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal));
         }
 
+        internal static int ActivePassCount => Passes.Count(p => !p.Disposed && !p.Faulted);
+
+        internal static int CountPassesForOwner(string ownerId)
+        {
+            if (string.IsNullOrEmpty(ownerId)) return 0;
+            return Passes.Count(p => !p.Disposed && !p.Faulted &&
+                string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal));
+        }
+
+        internal static int CountPassesForPackage(string packageId)
+        {
+            if (string.IsNullOrEmpty(packageId)) return 0;
+            string prefix = packageId + "@";
+            return Passes.Count(p => !p.Disposed && !p.Faulted &&
+                (string.Equals(p.Desc.OwnerId, packageId, StringComparison.Ordinal) ||
+                 (p.Desc.OwnerId != null && p.Desc.OwnerId.StartsWith(prefix, StringComparison.Ordinal))));
+        }
+
         private static void Remove(Registration reg)
         {
             Passes.Remove(reg);
@@ -80,12 +98,16 @@ namespace PEV.Output
 
         internal static void EnsureRunners()
         {
-            var dead = Runners.Where(kv => kv.Key == null || kv.Value == null).Select(kv => kv.Key).ToList();
-            foreach (var k in dead) Runners.Remove(k);
+            try
+            {
+                var dead = Runners.Where(kv => kv.Key == null || kv.Value == null).Select(kv => kv.Key).ToList();
+                foreach (var k in dead) Runners.Remove(k);
 
-            if (Passes.Count == 0) return;
-            AttachTo(DecorationVisualHostImpl.Instance.MainCamera, CameraTargetKind.Main);
-            AttachTo(DecorationVisualHostImpl.Instance.UiCamera, CameraTargetKind.Ui);
+                if (Passes.Count == 0) return;
+                AttachTo(DecorationVisualHostImpl.Instance.MainCamera, CameraTargetKind.Main);
+                AttachTo(DecorationVisualHostImpl.Instance.UiCamera, CameraTargetKind.Ui);
+            }
+            catch { }
         }
 
         private static void AttachTo(Camera cam, CameraTargetKind kind)

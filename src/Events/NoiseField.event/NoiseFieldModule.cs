@@ -149,7 +149,8 @@ namespace PEV.Events.NoiseField
             return null;
         }
 
-        public IEventRuntime CreateRuntime(IRuntimeSession session) => new NoiseFieldDriver(this, editorPreview: false);
+        public IEventRuntime CreateRuntime(IRuntimeSession session) =>
+            (session != null && session.IsCompileOnly) ? null : new NoiseFieldDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new NoiseFieldDriver(this, editorPreview: true);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
         public void Dispose() { _compute = null; _shaders.Clear(); }

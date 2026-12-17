@@ -33,6 +33,7 @@ namespace PEV.Core
             public string EventName;
             public string FileName;
             public string SourcePath;
+            public bool UsedByChart;
             public List<string> Assemblies = new List<string>();
         }
 
@@ -102,7 +103,7 @@ namespace PEV.Core
 
         internal void ClearPending() => _pending.Clear();
 
-        internal void QueueIfNeeded(EventManifest manifest)
+        internal void QueueIfNeeded(EventManifest manifest, bool usedByChart = true)
         {
             if (manifest == null || manifest.Tier == RuntimeTier.Script) return;
             if (string.IsNullOrEmpty(manifest.AssemblySha256)) return;
@@ -116,6 +117,7 @@ namespace PEV.Core
                 EventName = manifest.DisplayName,
                 FileName = Path.GetFileName(manifest.SourcePath ?? ""),
                 SourcePath = manifest.SourcePath,
+                UsedByChart = usedByChart,
                 Assemblies = new List<string>(manifest.RuntimeAssemblies)
             });
             TrustPromptOverlay.EnsureVisible();
@@ -124,7 +126,7 @@ namespace PEV.Core
         internal bool ApprovePermanently(PendingRequest req)
         {
             if (req == null || string.IsNullOrEmpty(req.Sha256)) return false;
-            _sessionDenied.Remove(req.Sha256);
+            bool hadPrev = _permanent.TryGetValue(req.Sha256, out var prevRec);
             _permanent[req.Sha256] = new TrustedRecord
             {
                 Sha256 = req.Sha256,
@@ -133,10 +135,20 @@ namespace PEV.Core
                 FileName = req.FileName ?? "",
                 TrustedAtUtc = DateTime.UtcNow.ToString("O")
             };
+
+            if (!Save())
+            {
+                // Roll back in-memory trust if persistence failed so UI never claims false permanence!
+                if (hadPrev) _permanent[req.Sha256] = prevRec;
+                else _permanent.Remove(req.Sha256);
+                Plugin.Log($"trust persistence failed for '{req.EventName}'; rolled back in-memory approval");
+                return false;
+            }
+
+            _sessionDenied.Remove(req.Sha256);
             _pending.RemoveAll(p => string.Equals(p.Sha256, req.Sha256, StringComparison.OrdinalIgnoreCase));
-            bool saved = Save();
-            Plugin.Log($"trusted native event '{req.EventName}' ({req.FileName}) sha256={req.Sha256} persisted={saved}");
-            return saved;
+            Plugin.Log($"trusted native event '{req.EventName}' ({req.FileName}) sha256={req.Sha256}");
+            return true;
         }
 
         internal void DenyForSession(PendingRequest req)
@@ -276,7 +288,8 @@ namespace PEV.Core
 
             GUILayout.Space(6);
             GUILayout.Label($"检测到包含原生 C# 模块的新事件包（剩余 {gate.Pending.Count} 项）：");
-            GUILayout.Label($"事件名称：{req.EventName}");
+            string usageTag = req.UsedByChart ? "当前谱面已使用" : "仅在目录中发现，当前谱面未使用";
+            GUILayout.Label($"事件名称：{req.EventName}（{usageTag}）");
             GUILayout.Label($"文件名称：{req.FileName}  ({req.PackageId})");
             GUILayout.Label("SHA-256 指纹（覆盖 runtime/*.dll 全部字节）：");
             GUILayout.TextField(req.Sha256);
@@ -296,9 +309,11 @@ namespace PEV.Core
             string approveLabel = hasUnsaved ? "保存并信任加载" : "信任并加载（不再询问）";
             if (GUILayout.Button(approveLabel, GUILayout.Height(30)))
             {
-                gate.ApprovePermanently(req);
-                _approvedAnyInBatch = true;
-                CompleteIfQueueEmpty(gate);
+                if (gate.ApprovePermanently(req))
+                {
+                    _approvedAnyInBatch = true;
+                    CompleteIfQueueEmpty(gate);
+                }
             }
             GUILayout.Space(12);
             if (GUILayout.Button("拒绝（仅只读占位）", GUILayout.Height(30)))

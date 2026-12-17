@@ -282,9 +282,17 @@ namespace PEV.Core
         public static void Postfix(LevelData __instance, ref Dictionary<string, object> __result)
         {
             if (__result == null) return;
-            var actions = __result.TryGetValue("actions", out var raw)
-                ? raw as List<Dictionary<string, object>>
-                : null;
+            List<Dictionary<string, object>> actions = null;
+            if (__result.TryGetValue("actions", out var raw) && raw != null)
+            {
+                actions = raw as List<Dictionary<string, object>>;
+                if (actions == null && __instance?.levelEvents != null &&
+                    __instance.levelEvents.Any(e => e != null && LevelStorage.TryGetData(e, out _)))
+                {
+                    throw new InvalidOperationException(
+                        $"Cannot save chart: unexpected encoded actions container type '{raw.GetType().FullName}'; aborting save to avoid writing unbaked virtual event IDs.");
+                }
+            }
             var summary = LevelStorage.Bake(__instance, actions);
             ChartDependencies.Write(__instance, __result);
             if (summary.Written > 0 || summary.RemovedStale > 0)

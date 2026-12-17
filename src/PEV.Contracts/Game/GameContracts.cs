@@ -232,14 +232,15 @@ namespace PEV.Contracts.Game
 
     public interface IGameSignals
     {
-        IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler);
-        IDisposable SubscribeAll(Action<GameSignal> handler);
+        IDisposable Subscribe(string ownerId, GameSignalKind kind, Action<GameSignal> handler);
+        IDisposable SubscribeAll(string ownerId, Action<GameSignal> handler);
     }
 
     public interface IGameMutator
     {
         bool TriggerNativeEvent(string eventTypeName, int floor, IReadOnlyDictionary<string, object> properties);
         bool SetDecorationTransform(string tag, Vector3? position = null, Vector3? rotation = null, Vector3? scale = null, float? opacity = null, bool? visible = null);
+        bool SetDecorationTransformByUid(EventUid uid, Vector3? position = null, Vector3? rotation = null, Vector3? scale = null, float? opacity = null, bool? visible = null);
         IDisposable CreateHudText(string text, Vector2 normalizedPosition, int fontSize, Color color);
     }
 
@@ -248,16 +249,25 @@ namespace PEV.Contracts.Game
     {
         public int Floor { get; }
         public double TimeDiffSeconds { get; }
+        public bool IsAngleApproximation { get; }
         public float FloorBpm { get; }
         public float ConductorPitch { get; }
         public double MarginScale { get; set; }
         public string NativeMargin { get; internal set; }
         public string OverrideMargin { get; set; }
 
-        public JudgmentRequest(int floor, double timeDiffSeconds, float floorBpm, float conductorPitch, double marginScale, string nativeMargin)
+        public JudgmentRequest(
+            int floor,
+            double timeDiffSeconds,
+            float floorBpm,
+            float conductorPitch,
+            double marginScale,
+            string nativeMargin,
+            bool isAngleApproximation = false)
         {
             Floor = floor;
             TimeDiffSeconds = timeDiffSeconds;
+            IsAngleApproximation = isAngleApproximation;
             FloorBpm = floorBpm;
             ConductorPitch = conductorPitch;
             MarginScale = marginScale;

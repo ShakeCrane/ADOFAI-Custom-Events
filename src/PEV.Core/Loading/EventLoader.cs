@@ -91,8 +91,17 @@ namespace PEV.Loading
                 else if (Directory.Exists(path))
                 {
                     string rootNorm = Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+                    foreach (string dir in Directory.GetDirectories(path, "*", SearchOption.AllDirectories))
+                    {
+                        if ((File.GetAttributes(dir) & FileAttributes.ReparsePoint) != 0)
+                            throw new InvalidDataException("nested symbolic link directory is not allowed: " + dir.Substring(rootNorm.Length));
+                    }
                     foreach (string f in Directory.GetFiles(path, "*", SearchOption.AllDirectories))
+                    {
+                        if ((File.GetAttributes(f) & FileAttributes.ReparsePoint) != 0)
+                            throw new InvalidDataException("nested symbolic link file is not allowed: " + f.Substring(rootNorm.Length));
                         archivePaths.Add(Path.GetFullPath(f).Substring(rootNorm.Length).Replace('\\', '/'));
+                    }
                 }
                 else return;
 

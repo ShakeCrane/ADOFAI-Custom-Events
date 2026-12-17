@@ -33,7 +33,19 @@ namespace PEV.Editor
             if (__result == null) return;
             try
             {
-                string directory = scnGame.instance == null ? null : Path.GetDirectoryName(scnGame.instance.levelPath);
+                string directory = null;
+                try { directory = scnGame.instance != null ? Path.GetDirectoryName(scnGame.instance.levelPath) : null; } catch { }
+                if (string.IsNullOrEmpty(directory))
+                {
+                    try { directory = !string.IsNullOrEmpty(ADOBase.levelPath) ? Path.GetDirectoryName(ADOBase.levelPath) : null; } catch { }
+                }
+                if (string.IsNullOrEmpty(directory))
+                    directory = ChartPackages.CurrentChartDirectory;
+                if (string.IsNullOrEmpty(directory))
+                {
+                    string firstChart = __result.FirstOrDefault(p => p != null && p.EndsWith(".adofai", StringComparison.OrdinalIgnoreCase));
+                    if (!string.IsNullOrEmpty(firstChart)) directory = Path.GetDirectoryName(firstChart);
+                }
                 if (string.IsNullOrEmpty(directory)) return;
                 var known = new HashSet<string>(__result, StringComparer.OrdinalIgnoreCase);
                 ILookup<string, PEV.Model.EventManifest> definitions = null;
@@ -101,10 +113,30 @@ namespace PEV.Editor
                                 !string.IsNullOrEmpty(param.FileKind);
                             if (!isExplicitFile) continue;
 
-                            string value = data.Raw.TryGetValue(param.Name, out var stored)
-                                ? stored.Type == JTokenType.String ? stored.Value<string>() : null
-                                : param.Default as string;
-                            TryIncludeExternalAsset(value, required: true, directory, known, __result, ref uploadable);
+                            string value = null;
+                            if (data.Raw.TryGetValue(param.Name, out var stored))
+                            {
+                                if (stored == null || stored.Type == JTokenType.Null)
+                                {
+                                    value = null;
+                                }
+                                else if (stored.Type == JTokenType.String)
+                                {
+                                    value = stored.Value<string>();
+                                }
+                                else
+                                {
+                                    Plugin.Log($"export warning: file parameter '{param.Name}' on '{data.Id}' is not a string ({stored.Type})");
+                                    uploadable = false;
+                                    continue;
+                                }
+                            }
+                            else
+                            {
+                                value = param.Default as string;
+                            }
+                            if (!string.IsNullOrWhiteSpace(value))
+                                TryIncludeExternalAsset(value, required: true, directory, known, __result, ref uploadable);
                         }
                     }
                 }

@@ -179,7 +179,7 @@ namespace PEV.Loading
                 // Enforce SHA-256 trust gate for native/hybrid .event packages.
                 if (snap.Tier != RuntimeTier.Script && !Plugin.Trust.IsTrusted(snap.AssemblySha256))
                 {
-                    Plugin.Trust.QueueIfNeeded(primary);
+                    Plugin.Trust.QueueIfNeeded(primary, usedByChart: referencedByChart);
                     _current.Problems.Add($"原生事件包等待信任确认（已以只读占位加载）：{primary.DisplayName} ({Path.GetFileName(snap.SourcePath)})");
                     continue;
                 }

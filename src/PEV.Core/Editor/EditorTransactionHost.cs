@@ -19,6 +19,8 @@ namespace PEV.Editor
     {
         internal static readonly EditorHostImpl Instance = new EditorHostImpl();
 
+        public string ResourceOwnerId => null;
+
         public bool IsInEditor => ADOBase.isLevelEditor && ADOBase.editor != null;
 
         private static readonly System.Reflection.FieldInfo UnsavedChangesField =
@@ -217,6 +219,82 @@ namespace PEV.Editor
             catch (Exception e) { Plugin.Log($"SelectInstances failed: {e.Message}"); }
         }
 
+        public bool SetTag(EventUid uid, string tag)
+        {
+            var level = ADOBase.editor?.levelData;
+            if (level == null || !uid.IsValid) return false;
+            var target = FindLiveEventByUid(level, uid);
+            if (target == null) return false;
+            try
+            {
+                using (BeginTransaction("set-tag"))
+                {
+                    target["tag"] = tag ?? string.Empty;
+                    if (target.disabled != null) target.disabled["tag"] = false;
+                }
+                EditorPreviewHost.MarkDirty(uid);
+                return true;
+            }
+            catch (Exception e) { Plugin.Log($"SetTag({uid}) failed: {e.Message}"); return false; }
+        }
+
+        public bool SetEnabled(EventUid uid, bool enabled)
+        {
+            var level = ADOBase.editor?.levelData;
+            if (level == null || !uid.IsValid) return false;
+            var target = FindLiveEventByUid(level, uid);
+            if (target == null) return false;
+            try
+            {
+                using (BeginTransaction("set-enabled"))
+                {
+                    target.active = enabled;
+                }
+                EditorPreviewHost.MarkDirty(uid);
+                return true;
+            }
+            catch (Exception e) { Plugin.Log($"SetEnabled({uid}) failed: {e.Message}"); return false; }
+        }
+
+        public IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids)
+        {
+            var result = new List<EventUid>();
+            var editor = ADOBase.editor;
+            var level = editor?.levelData;
+            if (editor == null || level == null || uids == null || uids.Count == 0) return result;
+            try
+            {
+                var copyEvent = AccessTools.Method(typeof(scnEditor), "CopyEvent", new[] { typeof(LevelEvent), typeof(int) });
+                using (BeginTransaction("duplicate-instances"))
+                {
+                    foreach (var uid in uids)
+                    {
+                        var src = FindLiveEventByUid(level, uid);
+                        if (src == null) continue;
+                        if (src.IsDecoration)
+                        {
+                            var copy = src.Copy();
+                            level.decorations.Add(copy);
+                            LevelStorage.EnsureUniqueIdentities(level);
+                            if (LevelStorage.TryGetData(copy, out var cd)) result.Add(new EventUid(cd.Uid));
+                        }
+                        else if (copyEvent != null)
+                        {
+                            var copy = copyEvent.Invoke(editor, new object[] { src, src.floor }) as LevelEvent;
+                            if (copy != null)
+                            {
+                                level.levelEvents.Add(copy);
+                                if (LevelStorage.TryGetData(copy, out var cd)) result.Add(new EventUid(cd.Uid));
+                            }
+                        }
+                    }
+                }
+                EditorPreviewHost.MarkDirty(null);
+            }
+            catch (Exception e) { Plugin.Log($"DuplicateInstances failed: {e.Message}"); }
+            return result;
+        }
+
         private static LevelEvent FindLiveEventByUid(LevelData level, EventUid uid)
         {
             if (level.decorations != null)
@@ -305,5 +383,34 @@ namespace PEV.Editor
                 }
             }
         }
+    }
+
+    internal sealed class ScopedEditorHost : IEditorHost
+    {
+        private readonly IEditorHost _inner;
+        private readonly string _ownerId;
+
+        internal ScopedEditorHost(IEditorHost inner, string ownerId)
+        {
+            _inner = inner ?? throw new ArgumentNullException(nameof(inner));
+            _ownerId = ownerId;
+        }
+
+        public string ResourceOwnerId => _ownerId;
+        public bool IsInEditor => _inner.IsInEditor;
+        public bool IsPlayingInEditor => _inner.IsPlayingInEditor;
+        public int CurrentFloor => _inner.CurrentFloor;
+        public IReadOnlyList<IParamSnapshot> AllInstances => _inner.AllInstances;
+        public IReadOnlyList<IParamSnapshot> SelectedInstances => _inner.SelectedInstances;
+        public IDisposable BeginTransaction(string label = null) => _inner.BeginTransaction(label);
+        public void NotifyPreviewDirty(EventUid? uid = null) => _inner.NotifyPreviewDirty(uid);
+        public void ReportDiagnostic(DiagnosticLevel level, string message) => _inner.ReportDiagnostic(level, message);
+        public EventUid? CreateInstance(string eventId, int floor, IReadOnlyDictionary<string, object> initialParams = null) => _inner.CreateInstance(eventId, floor, initialParams);
+        public bool DeleteInstance(EventUid uid) => _inner.DeleteInstance(uid);
+        public bool MoveInstance(EventUid uid, int targetFloor) => _inner.MoveInstance(uid, targetFloor);
+        public void SelectInstances(IReadOnlyList<EventUid> uids) => _inner.SelectInstances(uids);
+        public bool SetTag(EventUid uid, string tag) => _inner.SetTag(uid, tag);
+        public bool SetEnabled(EventUid uid, bool enabled) => _inner.SetEnabled(uid, enabled);
+        public IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids) => _inner.DuplicateInstances(uids);
     }
 }

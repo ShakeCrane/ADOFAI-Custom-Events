@@ -57,14 +57,25 @@ namespace PEV.Storage
 
         public EventInstanceData Clone(string newUid = null)
         {
+            string resolvedUid = newUid ?? Uid;
+            string clonedOriginalBody = OriginalBody;
+            if (!string.IsNullOrEmpty(newUid) &&
+                !string.Equals(newUid, Uid, StringComparison.Ordinal) &&
+                !string.IsNullOrEmpty(OriginalBody))
+            {
+                // Preserve every field verbatim (ExtraTopLevel, NonObjectPayload, ISO strings) while
+                // updating ONLY the "uid" field so copied placeholders never write duplicate UIDs!
+                clonedOriginalBody = PatchUidInRawJson(OriginalBody, resolvedUid);
+            }
+
             var copy = new EventInstanceData
             {
                 Id = Id,
                 PackageId = PackageId,
                 Version = Version,
-                Uid = newUid ?? Uid,
+                Uid = resolvedUid,
                 UnparsedPayload = UnparsedPayload,
-                OriginalBody = OriginalBody,
+                OriginalBody = clonedOriginalBody,
                 NonObjectPayload = NonObjectPayload?.DeepClone(),
                 IsPlaceholder = IsPlaceholder,
                 IsCopyPendingReUid = IsCopyPendingReUid
@@ -73,6 +84,24 @@ namespace PEV.Storage
             foreach (var kv in Effective) copy.Effective[kv.Key] = CloneValue(kv.Value);
             foreach (var kv in ExtraTopLevel) copy.ExtraTopLevel[kv.Key] = kv.Value?.DeepClone();
             return copy;
+        }
+
+        private static string PatchUidInRawJson(string json, string newUid)
+        {
+            try
+            {
+                using (var sr = new StringReader(json))
+                using (var jr = new JsonTextReader(sr) { DateParseHandling = DateParseHandling.None, MaxDepth = 64 })
+                {
+                    if (JToken.ReadFrom(jr) is JObject obj)
+                    {
+                        obj["uid"] = newUid ?? "";
+                        return obj.ToString(Formatting.None);
+                    }
+                }
+            }
+            catch { }
+            return null;
         }
 
         public string ToComment()
@@ -348,7 +377,7 @@ namespace PEV.Storage
                 error = $"cannot mutate reserved carrier field '{name}'";
                 return false;
             }
-            if (_manifest != null && _manifest.Params.Count > 0 &&
+            if (_manifest != null &&
                 !_manifest.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal)))
             {
                 error = $"undeclared parameter '{name}' for event '{_manifest.Id}'";
@@ -408,8 +437,68 @@ namespace PEV.Storage
             if (string.IsNullOrEmpty(name) || !map.TryGetValue(name, out var val) || val == null)
                 return fallback;
             if (val is T typed) return typed;
-            try { return (T)Convert.ChangeType(val, typeof(T), CultureInfo.InvariantCulture); }
+            var targetType = typeof(T);
+            try
+            {
+                if (targetType.IsEnum)
+                {
+                    if (val is string es) return (T)Enum.Parse(targetType, es, ignoreCase: true);
+                    return (T)Enum.ToObject(targetType, Convert.ToInt32(val, CultureInfo.InvariantCulture));
+                }
+                if (targetType == typeof(UnityEngine.Vector2))
+                {
+                    if (val is IList<object> list && list.Count >= 2)
+                    {
+                        float x = Convert.ToSingle(list[0], CultureInfo.InvariantCulture);
+                        float y = Convert.ToSingle(list[1], CultureInfo.InvariantCulture);
+                        return (T)(object)new UnityEngine.Vector2(x, y);
+                    }
+                }
+                if (targetType == typeof(UnityEngine.Color))
+                {
+                    if (TryParseHexColor(val.ToString(), out var parsedHex))
+                        return (T)(object)parsedHex;
+                    string hex = val.ToString();
+                    if (!string.IsNullOrEmpty(hex) && UnityEngine.ColorUtility.TryParseHtmlString(hex.StartsWith("#") ? hex : "#" + hex, out var col))
+                        return (T)(object)col;
+                }
+                return (T)Convert.ChangeType(val, targetType, CultureInfo.InvariantCulture);
+            }
             catch { return fallback; }
+        }
+
+        private static bool TryParseHexColor(string s, out UnityEngine.Color color)
+        {
+            color = default;
+            if (string.IsNullOrWhiteSpace(s)) return false;
+            string hex = s.Trim();
+            if (hex.StartsWith("#", StringComparison.Ordinal)) hex = hex.Substring(1);
+            if (hex.Length == 3 || hex.Length == 4)
+            {
+                var chars = new char[hex.Length * 2];
+                for (int i = 0; i < hex.Length; i++) { chars[i * 2] = hex[i]; chars[i * 2 + 1] = hex[i]; }
+                hex = new string(chars);
+            }
+            if (hex.Length != 6 && hex.Length != 8) return false;
+            if (!uint.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out uint packed))
+                return false;
+            if (hex.Length == 6)
+            {
+                color = new UnityEngine.Color(
+                    ((packed >> 16) & 0xFF) / 255f,
+                    ((packed >> 8) & 0xFF) / 255f,
+                    (packed & 0xFF) / 255f,
+                    1f);
+            }
+            else
+            {
+                color = new UnityEngine.Color(
+                    ((packed >> 24) & 0xFF) / 255f,
+                    ((packed >> 16) & 0xFF) / 255f,
+                    ((packed >> 8) & 0xFF) / 255f,
+                    (packed & 0xFF) / 255f);
+            }
+            return true;
         }
 
         internal static string GetString(IReadOnlyDictionary<string, object> map, string name, string fallback)

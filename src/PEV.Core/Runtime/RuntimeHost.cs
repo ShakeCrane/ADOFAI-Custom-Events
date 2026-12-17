@@ -31,6 +31,8 @@ namespace PEV.Runtime
 
         private sealed class SessionInfo : IRuntimeSession
         {
+            public string ResourceOwnerId { get; set; }
+            public bool IsCompileOnly { get; set; }
             public bool IsEditorPlaytest { get; set; }
             public int StartFloor { get; set; }
             public IReadOnlyList<IParamSnapshot> PackageInstances { get; set; }
@@ -79,8 +81,11 @@ namespace PEV.Runtime
 
                 if (pkg.NativeModule != null)
                 {
+                    string compileOwner = FaultGuardedModule.NextScopedOwner(pkg.PackageId, "compile");
                     using (var tempRt = pkg.NativeModule.CreateRuntime(new SessionInfo
                     {
+                        ResourceOwnerId = compileOwner,
+                        IsCompileOnly = true,
                         IsEditorPlaytest = ADOBase.isLevelEditor,
                         StartFloor = 0,
                         PackageInstances = instances
@@ -123,12 +128,15 @@ namespace PEV.Runtime
             foreach (var pkg in ChartPackages.Active)
             {
                 var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId);
-                if (instances.Count == 0) continue;
+                if (instances.Count == 0 || !instances.Any(i => i.Enabled)) continue;
 
                 if (pkg.NativeModule != null)
                 {
+                    string rtOwner = FaultGuardedModule.NextScopedOwner(pkg.PackageId, "rt");
                     var nativeRt = pkg.NativeModule.CreateRuntime(new SessionInfo
                     {
+                        ResourceOwnerId = rtOwner,
+                        IsCompileOnly = false,
                         IsEditorPlaytest = isEditor,
                         StartFloor = startFloor,
                         PackageInstances = instances
@@ -137,7 +145,7 @@ namespace PEV.Runtime
                     {
                         ActiveRuntimes.Add(new ActivePackageRuntime
                         {
-                            PackageId = pkg.PackageId,
+                            PackageId = rtOwner,
                             Runtime = nativeRt,
                             Instances = instances,
                             ActionQueue = BuildActionQueue(instances)
@@ -215,12 +223,12 @@ namespace PEV.Runtime
                 ActiveRuntimes[i].Runtime.OnPauseChanged(paused);
         }
 
-        internal static void NotifyRewind(int targetFloor, bool isRestart)
+        internal static void NotifyRewind(int targetFloor, bool isRestart, RewindReason? reason = null)
         {
             AudioHostImpl.OnRewindAll();
             CameraArbitratorHost.ClearAll();
             Bridge.GameControlArbitratorHost.ClearAll();
-            var ctx = new RewindContext(Math.Max(0, targetFloor), isRestart);
+            var ctx = new RewindContext(Math.Max(0, targetFloor), isRestart, reason);
             for (int i = 0; i < ActiveRuntimes.Count; i++)
             {
                 var rt = ActiveRuntimes[i];
@@ -291,12 +299,20 @@ namespace PEV.Runtime
                     var item = rt.ActionQueue[j];
                     if (item.Fired || !item.Snapshot.Enabled) continue;
 
-                    // When a scheduled TriggerTime > 0 exists, require BOTH time reached and not prematurely
-                    // firing ahead of scheduled time (even if curFloor is already on that tile with positive angleOffset,
-                    // or songPos slightly overshot before reaching the tile).
-                    bool ready = item.TriggerTime > 0.0
-                        ? (curFloor >= item.Floor && songPos >= item.TriggerTime)
-                        : (curFloor >= item.Floor);
+                    // Support negative angleOffset firing ahead of the floor by allowing songPos >= TriggerTime
+                    // when TriggerTime precedes floor entry; otherwise require both curFloor >= Floor and songPos >= TriggerTime.
+                    double angleOffset = item.Snapshot.GetDouble("angleOffset", 0.0);
+                    bool ready;
+                    if (item.TriggerTime > 0.0)
+                    {
+                        ready = angleOffset < -1e-6
+                            ? (songPos >= item.TriggerTime)
+                            : (curFloor >= item.Floor && songPos >= item.TriggerTime);
+                    }
+                    else
+                    {
+                        ready = curFloor >= item.Floor;
+                    }
                     if (!ready) continue;
 
                     rt.ActionQueue[j] = (item.Floor, item.TriggerTime, item.Snapshot, true);

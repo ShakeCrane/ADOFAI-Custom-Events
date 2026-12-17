@@ -49,6 +49,7 @@ namespace PEV.Core
             }
 
             try { GameControlArbitratorHost.Instance.ClearOwner(ownerId); } catch { }
+            try { GameSignalsHost.ClearOwner(ownerId); } catch { }
             try { GameJudgmentHost.ClearOwner(ownerId); } catch { }
             try { CameraArbitratorHost.ClearOwner(ownerId); } catch { }
             try { CameraPassHost.ClearOwner(ownerId); } catch { }

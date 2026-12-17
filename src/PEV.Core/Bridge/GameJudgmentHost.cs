@@ -8,8 +8,8 @@ namespace PEV.Bridge
 {
     /// <summary>
     /// Surface 5 & 7: Priority-ordered pre/post judgment interceptor and real timing margin recorder.
-    /// Hooks scrMisc.GetHitMarginInSec / GetHitMarginInDeg so custom gameplay events can read exact
-    /// hit timing offsets and optionally override the resulting HitMargin cleanly.
+    /// Uses a thread-local reentrancy guard so if ADOFAI's GetHitMarginInDeg calls GetHitMarginInSec
+    /// internally (or vice-versa), interceptors execute strictly once per judgment.
     /// </summary>
     internal sealed class GameJudgmentHost : IJudgmentInterceptor
     {
@@ -33,6 +33,9 @@ namespace PEV.Bridge
 
         private static readonly List<Registration> Handlers = new List<Registration>();
         private static long _nextSeq;
+
+        [ThreadStatic]
+        private static int _evalDepth;
 
         /// <summary>Most recent timing margin in seconds observed during judgment evaluation.</summary>
         internal static double LastObservedMarginSeconds { get; private set; }
@@ -68,13 +71,25 @@ namespace PEV.Bridge
             LastObservedMarginSeconds = 0.0;
         }
 
-        private static void RunInterceptors(double timeDiffSeconds, float floorBpm, float conductorPitch, double marginScale, ref HitMargin result)
+        private static void RunInterceptors(
+            double timeDiffSeconds,
+            float floorBpm,
+            float conductorPitch,
+            double marginScale,
+            bool isAngleApprox,
+            ref HitMargin result)
         {
             LastObservedMarginSeconds = double.IsNaN(timeDiffSeconds) || double.IsInfinity(timeDiffSeconds) ? 0.0 : timeDiffSeconds;
             if (Handlers.Count == 0) return;
 
-            int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
-            var req = new JudgmentRequest(floor, LastObservedMarginSeconds, floorBpm, conductorPitch, marginScale, result.ToString());
+            int floor = 0;
+            try
+            {
+                if (!ReferenceEquals(ADOBase.controller, null) && ADOBase.controller != null)
+                    floor = ADOBase.controller.currentSeqID;
+            }
+            catch { }
+            var req = new JudgmentRequest(floor, LastObservedMarginSeconds, floorBpm, conductorPitch, marginScale, result.ToString(), isAngleApprox);
             var snapshot = Handlers.ToArray();
             for (int i = 0; i < snapshot.Length; i++)
             {
@@ -95,22 +110,64 @@ namespace PEV.Bridge
             }
         }
 
+        internal static void EvaluateWithReentrancyGuard(
+            double timeDiffSeconds,
+            float floorBpm,
+            float conductorPitch,
+            double marginScale,
+            bool isAngleApprox,
+            ref HitMargin result)
+        {
+            _evalDepth++;
+            try
+            {
+                if (_evalDepth == 1)
+                    RunInterceptors(timeDiffSeconds, floorBpm, conductorPitch, marginScale, isAngleApprox, ref result);
+            }
+            finally
+            {
+                _evalDepth = Math.Max(0, _evalDepth - 1);
+            }
+        }
+
         [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInSec))]
         private static class MarginSecInterceptorPatch
         {
-            private static void Postfix(double timeDiff, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result) =>
-                RunInterceptors(timeDiff, floorBpm, conductorPitch, marginScale, ref __result);
+            private static void Prefix() => _evalDepth++;
+            private static void Postfix(double timeDiff, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result)
+            {
+                try
+                {
+                    if (_evalDepth == 1)
+                        RunInterceptors(timeDiff, floorBpm, conductorPitch, marginScale, isAngleApprox: false, ref __result);
+                }
+                finally
+                {
+                    _evalDepth = Math.Max(0, _evalDepth - 1);
+                }
+            }
         }
 
         [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInDeg))]
         private static class MarginDegInterceptorPatch
         {
+            private static void Prefix() => _evalDepth++;
             private static void Postfix(float hitAngle, float refAngle, bool clockwise, float floorBpm, float conductorPitch, double marginScale, ref HitMargin __result)
             {
-                double diffDeg = clockwise ? (refAngle - hitAngle) : (hitAngle - refAngle);
-                double secPerBeat = floorBpm > 1e-3f ? (60.0 / (floorBpm * Math.Max(0.01f, conductorPitch))) : 0.5;
-                double approxSec = (diffDeg / 180.0) * secPerBeat;
-                RunInterceptors(approxSec, floorBpm, conductorPitch, marginScale, ref __result);
+                try
+                {
+                    if (_evalDepth == 1)
+                    {
+                        double diffDeg = clockwise ? (refAngle - hitAngle) : (hitAngle - refAngle);
+                        double secPerBeat = floorBpm > 1e-3f ? (60.0 / (floorBpm * Math.Max(0.01f, conductorPitch))) : 0.5;
+                        double approxSec = (diffDeg / 180.0) * secPerBeat;
+                        RunInterceptors(approxSec, floorBpm, conductorPitch, marginScale, isAngleApprox: true, ref __result);
+                    }
+                }
+                finally
+                {
+                    _evalDepth = Math.Max(0, _evalDepth - 1);
+                }
             }
         }
     }
