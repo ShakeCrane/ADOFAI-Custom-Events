@@ -110,6 +110,7 @@ namespace PEV.Model
         public string EntryType;
         public string AssemblySha256;
         public readonly List<string> RuntimeAssemblies = new List<string>();
+        internal Dictionary<string, byte[]> VerifiedRuntimeBytes;
         public string SourcePath;
         public bool IsPlaceholder;
 
@@ -138,6 +139,26 @@ namespace PEV.Model
             try { return RDString.language.ToString(); } catch { return "English"; }
         }
 
+        private static readonly HashSet<string> ReservedDecorationParams = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        {
+            "maskingTarget", "decorationImage", "eventType", "floor", "active", "visible", "locked", "__pevUid"
+        };
+
+        public static bool IsReservedDecorationParam(string name) =>
+            !string.IsNullOrEmpty(name) && ReservedDecorationParams.Contains(name);
+
+        public static bool IsValidPackageId(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id)) return false;
+            if (id == "." || id == ".." || id.Contains("..")) return false;
+            foreach (char c in id)
+            {
+                if (char.IsControl(c) || char.IsWhiteSpace(c) || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|')
+                    return false;
+            }
+            return true;
+        }
+
         public static List<EventManifest> ParsePackage(string json, string sourcePath, out string error)
         {
             error = null;
@@ -156,7 +177,7 @@ namespace PEV.Model
 
             string packageId = TrimOrNull(root.Value<string>("packageId") ?? root.Value<string>("id"));
             string version = TrimOrNull(root.Value<string>("version"));
-            if (string.IsNullOrEmpty(packageId)) { error = "missing packageId/id"; return null; }
+            if (!IsValidPackageId(packageId)) { error = $"invalid packageId '{packageId}'"; return null; }
             if (string.IsNullOrEmpty(version)) { error = "missing version"; return null; }
 
             var runtimeObj = root["runtime"] as JObject;
@@ -260,6 +281,16 @@ namespace PEV.Model
 
             if (evObj["decoration"] is JObject deco)
             {
+                var defTagTok = deco["defaultTag"];
+                if (defTagTok != null && defTagTok.Type != JTokenType.Null)
+                {
+                    string defTag = defTagTok.Type == JTokenType.String ? defTagTok.Value<string>() : defTagTok.ToString();
+                    if (!string.IsNullOrEmpty(defTag))
+                    {
+                        error = $"{id}: decoration.defaultTag must be empty string";
+                        return null;
+                    }
+                }
                 m.DecorationDefaultColor = TrimOrNull(deco.Value<string>("defaultColor"));
                 ParseLocaleMap(deco["listName"], m.DecorationListNames);
                 if (deco["hideNative"] is JArray hideArr)
@@ -291,10 +322,21 @@ namespace PEV.Model
 
             if (evObj["params"] is JArray paramsArr)
             {
+                var seenParams = new HashSet<string>(StringComparer.Ordinal);
                 foreach (var pToken in paramsArr.OfType<JObject>())
                 {
                     var ps = ParseParam(pToken, m, out error);
                     if (ps == null) return null;
+                    if (!seenParams.Add(ps.Name))
+                    {
+                        error = $"{id}: duplicate param name '{ps.Name}'";
+                        return null;
+                    }
+                    if (kind == EventKind.Decoration && IsReservedDecorationParam(ps.Name))
+                    {
+                        error = $"{id}: param name '{ps.Name}' is reserved by the decoration carrier";
+                        return null;
+                    }
                     m.Params.Add(ps);
                 }
             }

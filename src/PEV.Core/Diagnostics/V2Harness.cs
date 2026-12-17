@@ -162,6 +162,7 @@ namespace PEV.Diagnostics
             yield return null;
 
             var nfRowsBefore = level.decorations.Where(d => LevelStorage.TryGetData(d, out var dt) && dt.Id == "pev.noise-field").ToList();
+            var originalRowToUid = nfRowsBefore.ToDictionary(r => r, r => LevelStorage.TryGetData(r, out var dt) ? dt.Uid : "");
             editor.DeselectAllDecorations();
             foreach (var r in nfRowsBefore)
                 editor.SelectDecoration(r, jumpToDecoration: false, showPanel: false, ignoreDeselection: true);
@@ -176,6 +177,7 @@ namespace PEV.Diagnostics
             yield return null;
 
             var nfRowsAfter = level.decorations.Where(d => LevelStorage.TryGetData(d, out var dt) && dt.Id == "pev.noise-field").ToList();
+            bool originalsKeptUid = originalRowToUid.All(kv => LevelStorage.TryGetData(kv.Key, out var dt) && dt.Uid == kv.Value);
             var uniqueUids = new HashSet<string>(nfRowsAfter.Select(r => LevelStorage.TryGetData(r, out var dt) ? dt.Uid : ""));
             var uniqueDataObjs = new HashSet<EventInstanceData>(nfRowsAfter.Select(r => LevelStorage.TryGetData(r, out var dt) ? dt : null));
             int liveVisuals = 0;
@@ -193,9 +195,9 @@ namespace PEV.Diagnostics
             var reopenedUids = new HashSet<string>(reopenedRows.Select(r => LevelStorage.TryGetData(r, out var dt) ? dt.Uid : ""));
 
             Record("V2-DUPLICATE-10TO20",
-                dupEx == null && nfRowsAfter.Count == 20 && uniqueUids.Count == 20 && uniqueDataObjs.Count == 20 &&
+                dupEx == null && originalsKeptUid && nfRowsAfter.Count == 20 && uniqueUids.Count == 20 && uniqueDataObjs.Count == 20 &&
                 liveVisuals == 20 && reopenedRows.Count == 20 && reopenedUids.Count == 20,
-                $"ex={dupEx?.Message ?? "none"} rows={nfRowsAfter.Count} uids={uniqueUids.Count} data={uniqueDataObjs.Count} live={liveVisuals} reopened={reopenedRows.Count}/{reopenedUids.Count}");
+                $"ex={dupEx?.Message ?? "none"} origKeptUid={originalsKeptUid} rows={nfRowsAfter.Count} uids={uniqueUids.Count} data={uniqueDataObjs.Count} live={liveVisuals} reopened={reopenedRows.Count}/{reopenedUids.Count}");
 
             // 6. Atomic Undo/Redo transaction test on ColorGrading action event
             var addEventMethod = AccessTools.Method(typeof(scnEditor), "AddEvent", new[] { typeof(int), typeof(LevelEventType) });
@@ -337,6 +339,28 @@ namespace PEV.Diagnostics
                 judgeEnforced && flippedNoFail && restoredNoFail && setHsVol && restoredHsVol && zoomEnforced && lockOn && lockOff,
                 $"judge=({baseMargin}->{wideMargin}->{restoredMargin}) noFail={flippedNoFail}/{restoredNoFail} hsVol={setHsVol}/{restoredHsVol} zoom={zoomEnforced}({origOrtho:F2}->{zoomedOrtho:F2}->{restoredOrtho:F2}) lock={lockOn}/{lockOff}");
 
+            // 10b2. Pre/post Judgment interceptor + Capabilities + Honest Stats + Structural Editor Ops
+            double observedDiff = 0.0;
+            var jHandle = CoreServices.Instance.Game.Judgment.Register("test.judge", req =>
+            {
+                observedDiff = req.TimeDiffSeconds;
+                req.OverrideMargin = "XPerfect";
+            });
+            var interceptedMargin = scrMisc.GetHitMarginInSec(Difficulty.Normal, 0.14, 120f, 1f, 1.0);
+            jHandle.Dispose();
+            var postDisposeMargin = scrMisc.GetHitMarginInSec(Difficulty.Normal, 0.14, 120f, 1f, 1.0);
+            bool capsOk = CoreServices.Instance.HasCapability("judgment.interceptor") &&
+                          CoreServices.Instance.HasCapability("export.asset-provider") &&
+                          CoreServices.Instance.HasCapability("trust.sha256-immutable");
+            bool honestScore = CoreServices.Instance.Game.PlayState.GetStats().Score == null;
+            var createdUid = CoreServices.Instance.Editor.CreateInstance("pev.pulse", 3, new Dictionary<string, object> { ["duration"] = 3.5f });
+            bool movedOk = createdUid.HasValue && CoreServices.Instance.Editor.MoveInstance(createdUid.Value, 4);
+            bool deletedOk = createdUid.HasValue && CoreServices.Instance.Editor.DeleteInstance(createdUid.Value);
+            Record("V2-CONTRACTS-EXTENDED",
+                interceptedMargin == HitMargin.XPerfect && Math.Abs(observedDiff - 0.14) < 0.001 &&
+                postDisposeMargin == baseMargin && capsOk && honestScore && createdUid.HasValue && movedOk && deletedOk,
+                $"judge=({interceptedMargin}@{observedDiff:F2}s->{postDisposeMargin}) caps={capsOk} scoreNull={honestScore} crud={createdUid.HasValue}/{movedOk}/{deletedOk}");
+
             // 10c. InspectorSlotHost MountUnityUi UGUI slot wiring test
             bool uguiMounted = false;
             bool uguiParentedInPanel = false;
@@ -469,17 +493,22 @@ namespace PEV.Diagnostics
             Record("V2-CHART-EXPORT-DISCOVERY", exportOk, exportDetail);
 
             // 11. Live playback with all 7 events + BlackHole + Video + NoiseFieldState + Rewind
-            var bhType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.black-hole");
-            var cwType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.camera-warp");
-            var ssType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.screen-shake");
-            var puType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.pulse");
-            var nfsType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.noise-field-state");
+            var bhType = EventRegistry.GetVirtualType("pev.black-hole");
+            var vidType = EventRegistry.GetVirtualType("pev.video");
+            var cwType = EventRegistry.GetVirtualType("pev.camera-warp");
+            var ssType = EventRegistry.GetVirtualType("pev.screen-shake");
+            var puType = EventRegistry.GetVirtualType("pev.pulse");
+            var nfsType = EventRegistry.GetVirtualType("pev.noise-field-state");
             editor.AddEventAtSelected(bhType);
+            editor.AddEventAtSelected(vidType);
             addEventMethod?.Invoke(editor, new object[] { 1, cwType });
             addEventMethod?.Invoke(editor, new object[] { 2, ssType });
             addEventMethod?.Invoke(editor, new object[] { 2, puType });
             addEventMethod?.Invoke(editor, new object[] { 2, nfsType });
             yield return null;
+
+            string populatedPlayChart = Path.Combine(Path.GetDirectoryName(_chartPath), "v2_playmode_all.adofai");
+            File.WriteAllText(populatedPlayChart, editor.levelData.Encode());
 
             bool playOk = true;
             string playErr = "ok";
@@ -493,14 +522,32 @@ namespace PEV.Diagnostics
 
             Record("V2-ALL7-LIVE-PLAY-AND-REWIND", playOk, playErr);
 
-            // 11b. Non-editor play-mode (scnGame) TrustGate block -> approve -> live reload test
+            // 11b. Play-mode (#04) idle-package isolation: blank chart in scnGame must NOT activate/prompt unused .event files
+            foreach (var rec in Plugin.Trust.TrustedRecords.ToList())
+                Plugin.Trust.Revoke(rec.Sha256);
+
+            GCS.customLevelPaths = new[] { _chartPath };
+            GCS.customLevelIndex = 0;
+            GCS.loadCustomFromBundle = false;
+            UnityEngine.SceneManagement.SceneManager.LoadScene("scnGame");
+            {
+                float t0 = Time.unscaledTime;
+                while ((scnGame.instance == null || ADOBase.editor != null) && Time.unscaledTime - t0 < 20f)
+                    yield return null;
+                yield return new WaitForSecondsRealtime(0.8f);
+                bool blankInPlay = scnGame.instance != null && ADOBase.editor == null;
+                int blankPending = Plugin.Trust.Pending.Count;
+                int blankActive = ChartPackages.Active.Count;
+                Record("V2-PLAYMODE-IDLE-PKG-ISOLATED",
+                    blankInPlay && blankPending == 0 && blankActive == 0,
+                    $"inPlay={blankInPlay} pending={blankPending} active={blankActive}");
+            }
+
+            // 11c. Non-editor play-mode (scnGame) TrustGate block -> approve -> live reload test on populated chart
             bool playModeTrustOk = false;
             string playModeDetail = "";
             {
-                foreach (var rec in Plugin.Trust.TrustedRecords.ToList())
-                    Plugin.Trust.Revoke(rec.Sha256);
-
-                GCS.customLevelPaths = new[] { _chartPath };
+                GCS.customLevelPaths = new[] { populatedPlayChart };
                 GCS.customLevelIndex = 0;
                 GCS.loadCustomFromBundle = false;
                 UnityEngine.SceneManagement.SceneManager.LoadScene("scnGame");
@@ -523,6 +570,7 @@ namespace PEV.Diagnostics
                 playModeDetail = $"inPlay={inPlayScene} pending={pendingInPlay} nativeBefore={nativeBeforeApprove} nativeAfter={nativeAfterApprove}";
             }
             Record("V2-PLAYMODE-SCNGAME-TRUST-RELOAD", playModeTrustOk, playModeDetail);
+            try { if (File.Exists(populatedPlayChart)) File.Delete(populatedPlayChart); } catch { }
 
             // 12. Clean unload verification
             ChartPackages.Unload();

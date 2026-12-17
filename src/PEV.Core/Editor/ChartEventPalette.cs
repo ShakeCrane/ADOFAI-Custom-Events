@@ -63,24 +63,27 @@ namespace PEV.Editor
             var categories = AccessTools.Field(typeof(scnEditor), "categoryTabs")?.GetValue(editor) as List<CategoryTab>;
             foreach (var manifest in EventRegistry.All)
             {
-                var type = (LevelEventType)PEV.Util.StableId.FromEventId(manifest.Id);
+                var type = EventRegistry.GetVirtualType(manifest.Id);
                 if (!EventRegistry.TryGetInfo(type, out var info)) continue;
-                foreach (var category in info.categories)
+                if (!manifest.IsPlaceholder)
                 {
-                    if (!editor.eventButtons.TryGetValue(category, out var list)) continue;
-                    if (categories != null && !categories.Any(tab => tab != null && tab.levelEventCategory == category))
+                    foreach (var category in info.categories)
                     {
-                        var categoryObject = UnityEngine.Object.Instantiate(editor.prefab_eventCategoryTab, editor.levelEventsBarCategories);
-                        var categoryRect = categoryObject.GetComponent<RectTransform>();
-                        var position = categoryRect.anchoredPosition; position.y = 55f; categoryRect.anchoredPosition = position;
-                        var categoryTab = categoryObject.GetComponent<CategoryTab>(); categoryTab.Init(category); categories.Add(categoryTab);
+                        if (!editor.eventButtons.TryGetValue(category, out var list)) continue;
+                        if (categories != null && !categories.Any(tab => tab != null && tab.levelEventCategory == category))
+                        {
+                            var categoryObject = UnityEngine.Object.Instantiate(editor.prefab_eventCategoryTab, editor.levelEventsBarCategories);
+                            var categoryRect = categoryObject.GetComponent<RectTransform>();
+                            var position = categoryRect.anchoredPosition; position.y = 55f; categoryRect.anchoredPosition = position;
+                            var categoryTab = categoryObject.GetComponent<CategoryTab>(); categoryTab.Init(category); categories.Add(categoryTab);
+                        }
+                        int index = list.Count;
+                        var buttonObject = UnityEngine.Object.Instantiate(editor.prefab_levelEventButton, editor.levelEventsBarButtons);
+                        var rect = buttonObject.GetComponent<RectTransform>();
+                        var position2 = rect.anchoredPosition; position2.x = rect.sizeDelta.x * (index % 11); rect.anchoredPosition = position2;
+                        var button = buttonObject.GetComponent<LevelEventButton>(); button.Init(type, index / 11, index % 11 + 1);
+                        list.Add(button);
                     }
-                    int index = list.Count;
-                    var buttonObject = UnityEngine.Object.Instantiate(editor.prefab_levelEventButton, editor.levelEventsBarButtons);
-                    var rect = buttonObject.GetComponent<RectTransform>();
-                    var position2 = rect.anchoredPosition; position2.x = rect.sizeDelta.x * (index % 11); rect.anchoredPosition = position2;
-                    var button = buttonObject.GetComponent<LevelEventButton>(); button.Init(type, index / 11, index % 11 + 1);
-                    list.Add(button);
                 }
                 AddInspectorPanel(inspector, type, info);
             }
@@ -145,6 +148,7 @@ namespace PEV.Editor
             }
             if (!ev.isFake || ev.realEvents == null || ev.realEvents.Count == 0) return false;
             PEV.Model.EventManifest shared = null;
+            bool homogeneous = true;
             foreach (var real in ev.realEvents)
             {
                 if (real == null) continue;
@@ -153,15 +157,19 @@ namespace PEV.Editor
                 {
                     anyCustom = true;
                     if (shared == null) shared = m;
-                    else if (!ReferenceEquals(shared, m)) return false;
+                    else if (!ReferenceEquals(shared, m)) homogeneous = false;
                 }
                 else
                 {
-                    return false;
+                    homogeneous = false;
                 }
             }
-            manifest = shared;
-            return manifest != null;
+            if (homogeneous && shared != null)
+            {
+                manifest = shared;
+                return true;
+            }
+            return false;
         }
     }
 

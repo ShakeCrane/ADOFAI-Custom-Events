@@ -11,7 +11,7 @@ namespace PEV.Storage
 {
     /// <summary>
     /// Clean v2.0 chart package manifest stored under the root "pev" key in level.adofai.
-    /// Vanilla ADOFAI ignores unknown root keys completely.
+    /// Preserves unknown future schemas/fields verbatim so unsupported versions never suffer silent data loss.
     /// </summary>
     internal static class ChartDependencies
     {
@@ -29,6 +29,8 @@ namespace PEV.Storage
         {
             internal readonly List<Entry> Entries = new List<Entry>();
             internal string Error;
+            internal JObject OpaqueRoot;
+            internal readonly Dictionary<string, JToken> ExtraRootFields = new Dictionary<string, JToken>(StringComparer.Ordinal);
         }
 
         private static readonly ConditionalWeakTable<LevelData, State> ByLevel =
@@ -48,7 +50,13 @@ namespace PEV.Storage
         {
             if (source == null || copy == null) return;
             var s = Get(source);
-            var clone = new State { Error = s.Error };
+            var clone = new State
+            {
+                Error = s.Error,
+                OpaqueRoot = s.OpaqueRoot?.DeepClone() as JObject
+            };
+            foreach (var kv in s.ExtraRootFields)
+                clone.ExtraRootFields[kv.Key] = kv.Value?.DeepClone();
             foreach (var e in s.Entries)
                 clone.Entries.Add(new Entry { PackageId = e.PackageId, Version = e.Version, File = e.File, Sha256 = e.Sha256 });
             Set(copy, clone);
@@ -60,10 +68,22 @@ namespace PEV.Storage
             if (root == null || !root.TryGetValue(RootKey, out var raw) || raw == null) return state;
             try
             {
-                var token = JToken.FromObject(raw) as JObject;
+                var token = raw as JObject ?? JToken.FromObject(raw) as JObject;
                 if (token == null) { state.Error = "pev root must be an object"; return state; }
                 int schema = token.Value<int?>("schema") ?? 0;
-                if (schema != 2) { state.Error = $"unsupported chart pev schema {schema}"; return state; }
+                if (schema != 2)
+                {
+                    state.Error = $"unsupported chart pev schema {schema}";
+                    state.OpaqueRoot = token.DeepClone() as JObject;
+                    return state;
+                }
+
+                foreach (var prop in token.Properties())
+                {
+                    if (prop.Name == "schema" || prop.Name == "packages") continue;
+                    state.ExtraRootFields[prop.Name] = prop.Value?.DeepClone();
+                }
+
                 if (token["packages"] is JArray arr)
                 {
                     foreach (var item in arr.OfType<JObject>())
@@ -135,14 +155,42 @@ namespace PEV.Storage
         internal static void Write(LevelData level, Dictionary<string, object> root)
         {
             if (level == null || root == null) return;
+            var prevState = Get(level);
+
+            // Preserve unknown future schema roots losslessly instead of stripping or downgrading.
+            if (prevState.OpaqueRoot != null)
+            {
+                root[RootKey] = ToPlainObject(prevState.OpaqueRoot);
+                return;
+            }
+
             var usedPackages = new Dictionary<string, Entry>(StringComparer.Ordinal);
+            bool hasUnresolvedPlaceholder = false;
 
             void CollectFrom(IEnumerable<LevelEvent> events)
             {
                 if (events == null) return;
                 foreach (var ev in events)
                 {
-                    if (ev == null || !LevelStorage.TryGetData(ev, out var data) || string.IsNullOrEmpty(data.Id)) continue;
+                    if (ev == null || !LevelStorage.TryGetData(ev, out var data)) continue;
+                    if (data.IsPlaceholder || string.IsNullOrEmpty(data.Id))
+                    {
+                        if (!string.IsNullOrEmpty(data.PackageId))
+                        {
+                            var matchingPrev = prevState.Entries.FirstOrDefault(e =>
+                                string.Equals(e.PackageId, data.PackageId, StringComparison.Ordinal));
+                            if (matchingPrev != null && !usedPackages.ContainsKey(matchingPrev.PackageId))
+                                usedPackages[matchingPrev.PackageId] = matchingPrev;
+                            else
+                                hasUnresolvedPlaceholder = true;
+                        }
+                        else
+                        {
+                            hasUnresolvedPlaceholder = true;
+                        }
+                        continue;
+                    }
+
                     if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder)
                     {
                         if (!usedPackages.ContainsKey(manifest.PackageId))
@@ -158,9 +206,7 @@ namespace PEV.Storage
                     }
                     else
                     {
-                        foreach (var prev in Get(level).Entries)
-                            if (!usedPackages.ContainsKey(prev.PackageId))
-                                usedPackages[prev.PackageId] = prev;
+                        hasUnresolvedPlaceholder = true;
                     }
                 }
             }
@@ -168,7 +214,14 @@ namespace PEV.Storage
             CollectFrom(level.levelEvents);
             CollectFrom(level.decorations);
 
-            if (usedPackages.Count == 0)
+            if (hasUnresolvedPlaceholder)
+            {
+                foreach (var prev in prevState.Entries)
+                    if (!usedPackages.ContainsKey(prev.PackageId))
+                        usedPackages[prev.PackageId] = prev;
+            }
+
+            if (usedPackages.Count == 0 && prevState.ExtraRootFields.Count == 0)
             {
                 root.Remove(RootKey);
                 return;
@@ -187,11 +240,36 @@ namespace PEV.Storage
                 packagesList.Add(d);
             }
 
-            root[RootKey] = new Dictionary<string, object>
+            var rootDict = new Dictionary<string, object>
             {
                 ["schema"] = 2,
                 ["packages"] = packagesList
             };
+            foreach (var kv in prevState.ExtraRootFields)
+                if (!rootDict.ContainsKey(kv.Key))
+                    rootDict[kv.Key] = ToPlainObject(kv.Value);
+
+            root[RootKey] = rootDict;
+        }
+
+        private static object ToPlainObject(JToken token)
+        {
+            if (token == null || token.Type == JTokenType.Null) return null;
+            if (token is JObject obj)
+            {
+                var dict = new Dictionary<string, object>(StringComparer.Ordinal);
+                foreach (var prop in obj.Properties())
+                    dict[prop.Name] = ToPlainObject(prop.Value);
+                return dict;
+            }
+            if (token is JArray arr)
+            {
+                var list = new List<object>(arr.Count);
+                foreach (var item in arr) list.Add(ToPlainObject(item));
+                return list;
+            }
+            if (token is JValue v) return v.Value;
+            return token.ToString();
         }
     }
 }

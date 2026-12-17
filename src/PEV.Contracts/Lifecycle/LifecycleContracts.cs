@@ -14,6 +14,10 @@ namespace PEV.Contracts.Lifecycle
     {
         string CoreVersion { get; }
         int ContractVersion { get; }
+        string HostGameVersion { get; }
+        IReadOnlyCollection<string> Capabilities { get; }
+        bool HasCapability(string capabilityName);
+
         IGameBridge Game { get; }
         IDecorationVisualHost DecorationVisuals { get; }
         ICameraPassHost CameraPasses { get; }

@@ -100,7 +100,8 @@ namespace PEV.Contracts.Game
         public float Progress { get; }
         public int Combo { get; }
         public int MaxCombo { get; }
-        public int Score { get; }
+        /// <summary>Live score when exposed by the host, or null when unavailable.</summary>
+        public int? Score { get; }
         public double Accuracy { get; }
         public double XAccuracy { get; }
         public int MissCount { get; }
@@ -114,7 +115,7 @@ namespace PEV.Contracts.Game
             float progress,
             int combo,
             int maxCombo,
-            int score,
+            int? score,
             double accuracy,
             double xAccuracy,
             int missCount,
@@ -242,6 +243,34 @@ namespace PEV.Contracts.Game
         IDisposable CreateHudText(string text, Vector2 normalizedPosition, int fontSize, Color color);
     }
 
+    /// <summary>Mutable pre-judgment/post-judgment interception payload allowing events to inspect timing and override hit margin.</summary>
+    public sealed class JudgmentRequest
+    {
+        public int Floor { get; }
+        public double TimeDiffSeconds { get; }
+        public float FloorBpm { get; }
+        public float ConductorPitch { get; }
+        public double MarginScale { get; set; }
+        public string NativeMargin { get; internal set; }
+        public string OverrideMargin { get; set; }
+
+        public JudgmentRequest(int floor, double timeDiffSeconds, float floorBpm, float conductorPitch, double marginScale, string nativeMargin)
+        {
+            Floor = floor;
+            TimeDiffSeconds = timeDiffSeconds;
+            FloorBpm = floorBpm;
+            ConductorPitch = conductorPitch;
+            MarginScale = marginScale;
+            NativeMargin = nativeMargin ?? string.Empty;
+        }
+    }
+
+    /// <summary>Priority-ordered pre/post judgment interceptor scoped by owner.</summary>
+    public interface IJudgmentInterceptor
+    {
+        IDisposable Register(string ownerId, Action<JudgmentRequest> handler, int priority = 0);
+    }
+
     public interface IChartCompiler
     {
         /// <summary>Injects a validated native ADOFAI event onto a tile before the level compiles its timeline.</summary>
@@ -257,6 +286,7 @@ namespace PEV.Contracts.Game
         IDecorationQuery Decorations { get; }
         IInputQuery Input { get; }
         IGameSignals Signals { get; }
+        IJudgmentInterceptor Judgment { get; }
         IGameMutator Mutator { get; }
     }
 }

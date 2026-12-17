@@ -36,6 +36,7 @@ namespace PEV.Output
 
         public GameObject CreateOverlayRoot(string ownerId, string name, int sortingOrder)
         {
+            PruneDestroyed();
             var canvas = GetOrCreateCanvas(sortingOrder);
             var go = new GameObject(string.IsNullOrEmpty(name) ? "OverlayRoot" : name);
             var rt = go.AddComponent<RectTransform>();
@@ -46,6 +47,11 @@ namespace PEV.Output
             rt.offsetMax = Vector2.zero;
             OwnedRoots.Add((ownerId ?? "", go));
             return go;
+        }
+
+        private static void PruneDestroyed()
+        {
+            OwnedRoots.RemoveAll(item => item.Root == null);
         }
 
         internal static void ClearOwner(string ownerId)

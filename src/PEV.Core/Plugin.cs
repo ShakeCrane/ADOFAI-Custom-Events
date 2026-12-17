@@ -52,7 +52,17 @@ namespace PEV.Core
             entry.OnGUI = OnGUI;
             entry.OnSaveGUI = OnSaveGUI;
 
-            new Harmony(HarmonyId).PatchAll(Assembly.GetExecutingAssembly());
+            var harmony = new Harmony(HarmonyId);
+            try
+            {
+                harmony.PatchAll(Assembly.GetExecutingAssembly());
+            }
+            catch (Exception e)
+            {
+                Log("FATAL: Harmony patch failed; rolling back all patches cleanly: " + e);
+                try { harmony.UnpatchAll(HarmonyId); } catch { }
+                return false;
+            }
 #if PEV_DIAGNOSTICS
             Diagnostics.V2Harness.Configure(entry.Path);
 #endif
@@ -89,6 +99,11 @@ namespace PEV.Core
 
         private static void DrawTrustedModules()
         {
+            if (!string.IsNullOrEmpty(Trust.LastError))
+                GUILayout.Label("⚠ " + Trust.LastError);
+            if (Trust.HasRevokedActiveWarning)
+                GUILayout.Label("提示：已撤销正在运行模块的信任记录，已加载的程序集将在重启游戏后彻底卸载。");
+
             var records = Trust.TrustedRecords.ToList();
             if (records.Count == 0) return;
 
@@ -215,7 +230,7 @@ namespace PEV.Core
     [HarmonyPatch(typeof(scnEditor), "Play")]
     public static class EditorPlayPatch
     {
-        public static void Prefix()
+        public static void Postfix()
         {
             try
             {
@@ -223,6 +238,21 @@ namespace PEV.Core
                 Plugin.Log("runtime re-armed for editor playback");
             }
             catch (Exception e) { Plugin.Log("play re-arm failed: " + e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(scnEditor), "NewLevel")]
+    internal static class EditorNewLevelPatch
+    {
+        private static void Postfix()
+        {
+            try
+            {
+                ChartPackages.Unload();
+                LevelStorage.Clear();
+                Plugin.Log("session cleared on NewLevel");
+            }
+            catch (Exception e) { Plugin.Log("NewLevel cleanup failed: " + e.Message); }
         }
     }
 
@@ -251,18 +281,14 @@ namespace PEV.Core
 
         public static void Postfix(LevelData __instance, ref Dictionary<string, object> __result)
         {
-            try
-            {
-                if (__result == null) return;
-                var actions = __result.TryGetValue("actions", out var raw)
-                    ? raw as List<Dictionary<string, object>>
-                    : null;
-                var summary = LevelStorage.Bake(__instance, actions);
-                ChartDependencies.Write(__instance, __result);
-                if (summary.Written > 0 || summary.RemovedStale > 0)
-                    Plugin.Log($"encode: {summary}");
-            }
-            catch (Exception e) { Plugin.Log("encode failed: " + e); }
+            if (__result == null) return;
+            var actions = __result.TryGetValue("actions", out var raw)
+                ? raw as List<Dictionary<string, object>>
+                : null;
+            var summary = LevelStorage.Bake(__instance, actions);
+            ChartDependencies.Write(__instance, __result);
+            if (summary.Written > 0 || summary.RemovedStale > 0)
+                Plugin.Log($"encode: {summary}");
         }
     }
 }

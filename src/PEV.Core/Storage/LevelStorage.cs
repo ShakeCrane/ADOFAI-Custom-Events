@@ -31,8 +31,8 @@ namespace PEV.Storage
     /// <summary>
     /// Surface 1: Persistence & Identity.
     /// Bridges vanilla-safe EditorComment(@PEV2) & AddDecoration(pev2:) carriers to live LevelEvents
-    /// using ConditionalWeakTable (zero synthetic keys in LevelEvent.data!) and immutable cloned
-    /// snapshots across LevelEvent.Copy() for atomic Undo/Redo.
+    /// with lossless round-trip preservation, cross-chart clipboard survival, strict provider/version
+    /// compatibility checks, and two-pass UID resolution that never steals an original instance's UID.
     /// </summary>
     public static class LevelStorage
     {
@@ -43,6 +43,14 @@ namespace PEV.Storage
             new ConditionalWeakTable<LevelEvent, EventInstanceData>();
         private static ConditionalWeakTable<LevelEvent, object> Detached =
             new ConditionalWeakTable<LevelEvent, object>();
+
+        /// <summary>
+        /// Weakly survives LevelStorage.Clear() across chart switches so editor clipboard items
+        /// pasted into another chart keep their complete self-contained identity and parameters.
+        /// </summary>
+        private static readonly ConditionalWeakTable<LevelEvent, EventInstanceData> ClipboardByRef =
+            new ConditionalWeakTable<LevelEvent, EventInstanceData>();
+
         private static readonly object DetachedMarker = new object();
 
         public static int AttachedCount => ByUid.Count;
@@ -61,6 +69,14 @@ namespace PEV.Storage
             return ByRef.TryGetValue(ev, out data);
         }
 
+        internal static bool TryGetClipboardData(LevelEvent ev, out EventInstanceData data)
+        {
+            data = null;
+            if (ev == null) return false;
+            if (TryGetData(ev, out data)) return true;
+            return ClipboardByRef.TryGetValue(ev, out data);
+        }
+
         public static void Attach(LevelEvent ev, EventInstanceData data)
         {
             if (ev == null || data == null) return;
@@ -74,24 +90,54 @@ namespace PEV.Storage
         public static void Detach(LevelEvent ev)
         {
             if (ev == null) return;
+            if (ByRef.TryGetValue(ev, out var existing))
+            {
+                if (!string.IsNullOrEmpty(existing.Uid) &&
+                    ByUid.TryGetValue(existing.Uid, out var mapped) &&
+                    ReferenceEquals(mapped, existing))
+                {
+                    ByUid.Remove(existing.Uid);
+                }
+            }
             ByRef.Remove(ev);
             Detached.Remove(ev);
             Detached.Add(ev, DetachedMarker);
         }
 
+        /// <summary>Rebuilds the live ByUid index strictly from objects currently alive in the given level.</summary>
+        internal static void ReconcileActiveIndex(LevelData level)
+        {
+            ByUid.Clear();
+            if (level == null) return;
+            void Scan(List<LevelEvent> list)
+            {
+                if (list == null) return;
+                foreach (var ev in list)
+                {
+                    if (ev != null && TryGetData(ev, out var d) && !string.IsNullOrEmpty(d.Uid))
+                        ByUid[d.Uid] = d;
+                }
+            }
+            Scan(level.decorations);
+            Scan(level.levelEvents);
+        }
+
         /// <summary>
-        /// Clones EventInstanceData when ADOFAI copies a LevelEvent (e.g. during SaveState Undo snapshots
-        /// or clipboard copy) so live edits never mutate Undo history. Duplicate UIDs within the same live
-        /// level are split by EnsureUniqueIdentities.
+        /// Clones EventInstanceData when ADOFAI copies a LevelEvent (Undo snapshots or clipboard copy).
+        /// Persists a copy in ClipboardByRef so cross-chart paste survives LevelStorage.Clear().
+        /// Marks the clone as IsCopyPendingReUid so EnsureUniqueIdentities always preserves the original's UID.
         /// </summary>
         internal static void PropagateCopy(LevelEvent source, LevelEvent copy)
         {
             if (source == null || copy == null) return;
-            if (!TryGetData(source, out var data)) return;
+            if (!TryGetClipboardData(source, out var data)) return;
             var clone = data.Clone();
+            clone.IsCopyPendingReUid = true;
             ByRef.Remove(copy);
             ByRef.Add(copy, clone);
             Detached.Remove(copy);
+            ClipboardByRef.Remove(copy);
+            ClipboardByRef.Add(copy, clone.Clone());
         }
 
         [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.Copy))]
@@ -106,61 +152,95 @@ namespace PEV.Storage
             private static void Postfix(LevelEvent __instance, LevelEvent __result) => PropagateCopy(__instance, __result);
         }
 
-        /// <summary>Rebinds every live event/decoration in a level to a distinct EventInstanceData and unique Uid.</summary>
+        /// <summary>
+        /// Rebinds every live event/decoration in a level to a distinct EventInstanceData and unique Uid.
+        /// Two-pass resolution guarantees originals ALWAYS retain their original UID even if a pasted copy
+        /// is inserted ahead of the original in level.decorations or level.levelEvents.
+        /// </summary>
         public static void EnsureUniqueIdentities(LevelData level)
         {
             if (level == null) return;
             var seenUids = new HashSet<string>(StringComparer.Ordinal);
             var seenData = new HashSet<EventInstanceData>();
 
-            void ProcessList(List<LevelEvent> list, bool isDecoration)
+            void CollectCandidates(List<LevelEvent> list, bool isDecoration, List<(LevelEvent Ev, EventInstanceData Data, bool IsDeco)> items)
             {
                 if (list == null) return;
                 foreach (var ev in list)
                 {
                     if (ev == null) continue;
-                    EventInstanceData data = null;
+                    EventInstanceData data;
                     if (!TryGetData(ev, out data))
                     {
                         if (isDecoration && DecorationCarrier.IsOurs(ev.GetString("decorationImage")) &&
                             DecorationCarrier.TryUnpack(ev.GetString("maskingTarget"), out var recovered))
                         {
                             data = recovered;
-                            if (EventRegistry.TryGetById(data.Id, out var m))
+                            if (EventRegistry.TryGetById(data.Id, out var m) && !m.IsPlaceholder)
                                 data.Materialize(m.Params);
+                            Attach(ev, data);
                         }
                         else continue;
                     }
-
-                    bool needsNewUid = string.IsNullOrEmpty(data.Uid) || !seenUids.Add(data.Uid);
-                    bool needsClone = !seenData.Add(data);
-                    if (needsNewUid || needsClone)
-                    {
-                        string uid = needsNewUid ? StableId.NewUid() : data.Uid;
-                        seenUids.Add(uid);
-                        data = data.Clone(uid);
-                        seenData.Add(data);
-                        Attach(ev, data);
-                    }
-                    else
-                    {
-                        ByUid[data.Uid] = data;
-                    }
-
-                    if (isDecoration)
-                    {
-                        try
-                        {
-                            ev["maskingTarget"] = DecorationCarrier.Pack(data);
-                            if (ev.disabled != null) ev.disabled["maskingTarget"] = false;
-                        }
-                        catch { }
-                    }
+                    items.Add((ev, data, isDecoration));
                 }
             }
 
-            ProcessList(level.decorations, isDecoration: true);
-            ProcessList(level.levelEvents, isDecoration: false);
+            var all = new List<(LevelEvent Ev, EventInstanceData Data, bool IsDeco)>();
+            CollectCandidates(level.decorations, isDecoration: true, all);
+            CollectCandidates(level.levelEvents, isDecoration: false, all);
+
+            ByUid.Clear();
+
+            // Pass 1: Non-copy originals claim their existing UIDs first regardless of list order.
+            foreach (var item in all)
+            {
+                if (item.Data.IsCopyPendingReUid) continue;
+                BindUnique(item.Ev, item.Data, item.IsDeco, seenUids, seenData);
+            }
+
+            // Pass 2: Copies (including Undo snapshots and pasted duplicates) claim free UIDs or get new ones.
+            foreach (var item in all)
+            {
+                if (!item.Data.IsCopyPendingReUid) continue;
+                item.Data.IsCopyPendingReUid = false;
+                BindUnique(item.Ev, item.Data, item.IsDeco, seenUids, seenData);
+            }
+        }
+
+        private static void BindUnique(
+            LevelEvent ev,
+            EventInstanceData data,
+            bool isDecoration,
+            HashSet<string> seenUids,
+            HashSet<EventInstanceData> seenData)
+        {
+            bool needsNewUid = string.IsNullOrEmpty(data.Uid) || !seenUids.Add(data.Uid);
+            bool needsClone = !seenData.Add(data);
+            if (needsNewUid || needsClone)
+            {
+                string uid = needsNewUid ? StableId.NewUid() : data.Uid;
+                seenUids.Add(uid);
+                data = data.Clone(uid);
+                data.IsCopyPendingReUid = false;
+                if (needsNewUid) data.OriginalBody = null;
+                seenData.Add(data);
+                Attach(ev, data);
+            }
+            else
+            {
+                Attach(ev, data);
+            }
+
+            if (isDecoration)
+            {
+                try
+                {
+                    ev["maskingTarget"] = DecorationCarrier.Pack(data);
+                    if (ev.disabled != null) ev.disabled["maskingTarget"] = false;
+                }
+                catch { }
+            }
         }
 
         /// <summary>Restores both @PEV2 EditorComments and pev2: AddDecoration rows after LevelData.Decode.</summary>
@@ -169,13 +249,144 @@ namespace PEV.Storage
             var summary = new RestoreSummary();
             if (level == null) return summary;
 
-            RestoreActions(level, summary);
-            RestoreDecorations(level, summary);
+            var depState = ChartDependencies.Get(level);
+            RestoreActions(level, depState, summary);
+            RestoreDecorations(level, depState, summary);
             EnsureUniqueIdentities(level);
             return summary;
         }
 
-        private static void RestoreActions(LevelData level, RestoreSummary summary)
+        private static bool IsProviderCompatible(
+            EventInstanceData data,
+            EventManifest manifest,
+            ChartDependencies.State depState,
+            out string reason)
+        {
+            reason = null;
+            if (manifest == null || manifest.IsPlaceholder)
+            {
+                reason = "package missing or untrusted";
+                return false;
+            }
+
+            // 1. Explicit pkg in instance payload must match manifest.PackageId.
+            if (!string.IsNullOrEmpty(data.PackageId) &&
+                !string.Equals(data.PackageId, manifest.PackageId, StringComparison.Ordinal))
+            {
+                reason = $"provider mismatch: instance belongs to '{data.PackageId}' but '{manifest.PackageId}' provides '{data.Id}'";
+                return false;
+            }
+
+            // 2. If the chart declared pev.packages[], verify this provider is among declared packages
+            //    (when there are declared entries and none matches manifest.PackageId, refuse silent hijack).
+            if (depState != null && depState.Entries.Count > 0)
+            {
+                var declared = depState.Entries.FirstOrDefault(e =>
+                    string.Equals(e.PackageId, manifest.PackageId, StringComparison.Ordinal));
+                if (declared == null)
+                {
+                    reason = $"provider '{manifest.PackageId}' is not declared in chart dependencies (declared: {string.Join(", ", depState.Entries.Select(e => e.PackageId))})";
+                    return false;
+                }
+                if (!string.IsNullOrEmpty(declared.Sha256) && !string.IsNullOrEmpty(manifest.AssemblySha256) &&
+                    !string.Equals(declared.Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    reason = $"SHA-256 mismatch for '{manifest.PackageId}': chart declared {declared.Sha256.Substring(0, Math.Min(12, declared.Sha256.Length))}...";
+                    return false;
+                }
+            }
+
+            // 3. Check parameter type compatibility (if persisted values don't fit current manifest schema,
+            //    attempt explicit IPackageMigrator before refusing silent coercion/overwrite).
+            if (HasIncompatibleParameterTypes(data, manifest, out string badParam))
+            {
+                if (!TryRunPackageMigration(data, manifest, out string migErr))
+                {
+                    reason = $"incompatible parameter '{badParam}' (instance v={data.Version}, package v={manifest.Version}): {migErr ?? "no migrator"}";
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        private static bool HasIncompatibleParameterTypes(EventInstanceData data, EventManifest manifest, out string badParam)
+        {
+            badParam = null;
+            if (data.NonObjectPayload != null)
+            {
+                badParam = "p";
+                return true;
+            }
+            if (manifest?.Params == null) return false;
+
+            foreach (var spec in manifest.Params)
+            {
+                if (!data.Raw.TryGetValue(spec.Name, out var tok) || tok == null || tok.Type == Newtonsoft.Json.Linq.JTokenType.Null)
+                    continue;
+
+                string t = spec.Type ?? "";
+                if ((t.Equals("Int", StringComparison.OrdinalIgnoreCase) ||
+                     t.Equals("Float", StringComparison.OrdinalIgnoreCase) ||
+                     t.Equals("Rating", StringComparison.OrdinalIgnoreCase)) &&
+                    tok.Type != Newtonsoft.Json.Linq.JTokenType.Integer &&
+                    tok.Type != Newtonsoft.Json.Linq.JTokenType.Float)
+                {
+                    if (!(tok.Type == Newtonsoft.Json.Linq.JTokenType.String &&
+                          double.TryParse(tok.ToString(), System.Globalization.NumberStyles.Float,
+                              System.Globalization.CultureInfo.InvariantCulture, out _)))
+                    {
+                        badParam = spec.Name;
+                        return true;
+                    }
+                }
+                else if (t.Equals("Bool", StringComparison.OrdinalIgnoreCase) &&
+                         tok.Type != Newtonsoft.Json.Linq.JTokenType.Boolean)
+                {
+                    string s = tok.Type == Newtonsoft.Json.Linq.JTokenType.String ? tok.ToString() : "";
+                    if (!bool.TryParse(s, out _) &&
+                        !s.Equals("Enabled", StringComparison.OrdinalIgnoreCase) &&
+                        !s.Equals("Disabled", StringComparison.OrdinalIgnoreCase))
+                    {
+                        badParam = spec.Name;
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static bool TryRunPackageMigration(EventInstanceData data, EventManifest manifest, out string error)
+        {
+            error = null;
+            var pkg = Loading.ChartPackages.Active.FirstOrDefault(p =>
+                string.Equals(p.PackageId, manifest.PackageId, StringComparison.Ordinal));
+            if (!(pkg?.NativeModule is IPackageMigrator migrator))
+                return false;
+
+            if (!migrator.CanMigrate(data.Id, data.Version ?? "", manifest.Version ?? ""))
+            {
+                error = "migrator declined version range";
+                return false;
+            }
+
+            var mutableParams = new Dictionary<string, object>(StringComparer.Ordinal);
+            foreach (var kv in data.Raw)
+                mutableParams[kv.Key] = EventInstanceData.Unwrap(kv.Value);
+
+            if (!migrator.TryMigrate(data.Id, data.Version ?? "", manifest.Version ?? "", mutableParams, out error))
+                return false;
+
+            data.Raw.Clear();
+            foreach (var kv in mutableParams)
+                data.Raw[kv.Key] = StorageValue.Canonical(null, kv.Value);
+            data.Version = manifest.Version;
+            data.PackageId = manifest.PackageId;
+            data.OriginalBody = null;
+            return true;
+        }
+
+        private static void RestoreActions(LevelData level, ChartDependencies.State depState, RestoreSummary summary)
         {
             if (level.levelEvents == null) return;
             for (int i = 0; i < level.levelEvents.Count; i++)
@@ -190,16 +401,34 @@ namespace PEV.Storage
                 {
                     summary.Placeholders++;
                     summary.Problems.Add($"floor {ev.floor}: unparseable PEV2 comment ({err})");
-                    var ph = BuildPlaceholderEvent(ev.floor, ev.active, data ?? new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true });
-                    level.levelEvents[i] = ph;
+                    var ph = TryBuildPlaceholderEvent(ev, data ?? new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true });
+                    if (ph != null) level.levelEvents[i] = ph;
+                    else Attach(ev, data ?? new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true });
                     continue;
                 }
 
                 if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder && !manifest.DecorationBacked)
                 {
+                    if (!IsProviderCompatible(data, manifest, depState, out string compatErr))
+                    {
+                        data.IsPlaceholder = true;
+                        summary.Placeholders++;
+                        summary.Problems.Add($"floor {ev.floor}: event '{data.Id}' held read-only ({compatErr})");
+                        var ph = TryBuildPlaceholderEvent(ev, data);
+                        if (ph != null) level.levelEvents[i] = ph;
+                        else Attach(ev, data);
+                        continue;
+                    }
+
+                    data.PackageId = manifest.PackageId;
                     data.Materialize(manifest.Params);
-                    var virtualType = (LevelEventType)StableId.FromEventId(manifest.Id);
-                    var restored = new LevelEvent(ev.floor, virtualType) { active = ev.active };
+                    var virtualType = EventRegistry.GetVirtualType(manifest.Id);
+                    var restored = new LevelEvent(ev.floor, virtualType)
+                    {
+                        active = ev.active,
+                        visible = ev.visible,
+                        locked = ev.locked
+                    };
                     SeedActionProperties(restored, manifest, data);
                     Attach(restored, data);
                     level.levelEvents[i] = restored;
@@ -208,16 +437,17 @@ namespace PEV.Storage
                 else
                 {
                     data.IsPlaceholder = true;
-                    var ph = BuildPlaceholderEvent(ev.floor, ev.active, data);
-                    level.levelEvents[i] = ph;
                     summary.Placeholders++;
                     if (!EventRegistry.TryGetById(data.Id, out _))
                         summary.Problems.Add($"floor {ev.floor}: event '{data.Id}' is missing or untrusted (loaded as read-only placeholder)");
+                    var ph = TryBuildPlaceholderEvent(ev, data);
+                    if (ph != null) level.levelEvents[i] = ph;
+                    else Attach(ev, data);
                 }
             }
         }
 
-        private static void RestoreDecorations(LevelData level, RestoreSummary summary)
+        private static void RestoreDecorations(LevelData level, ChartDependencies.State depState, RestoreSummary summary)
         {
             if (level.decorations == null) return;
             foreach (var row in level.decorations)
@@ -232,8 +462,29 @@ namespace PEV.Storage
                     continue;
                 }
 
+                // Verify decorationImage marker suffix matches payload event ID.
+                string expectedMarker = DecorationCarrier.MarkerPrefix + data.Id;
+                if (!string.Equals(img, expectedMarker, StringComparison.OrdinalIgnoreCase))
+                {
+                    data.IsPlaceholder = true;
+                    Attach(row, data);
+                    summary.Placeholders++;
+                    summary.Problems.Add($"decoration carrier marker '{img}' does not match payload id '{data.Id}'; held read-only");
+                    continue;
+                }
+
                 if (EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.IsPlaceholder && manifest.DecorationBacked)
                 {
+                    if (!IsProviderCompatible(data, manifest, depState, out string compatErr))
+                    {
+                        data.IsPlaceholder = true;
+                        Attach(row, data);
+                        summary.Placeholders++;
+                        summary.Problems.Add($"decoration '{data.Id}' held read-only ({compatErr})");
+                        continue;
+                    }
+
+                    data.PackageId = manifest.PackageId;
                     data.Materialize(manifest.Params);
                     SeedDecorationProperties(row, manifest, data);
                     Attach(row, data);
@@ -248,15 +499,24 @@ namespace PEV.Storage
             }
         }
 
-        private static LevelEvent BuildPlaceholderEvent(int floor, bool active, EventInstanceData data)
+        private static LevelEvent TryBuildPlaceholderEvent(LevelEvent source, EventInstanceData data)
         {
-            var phType = (LevelEventType)StableId.FromEventId(PlaceholderEvent.Id);
-            var ph = new LevelEvent(floor, phType) { active = active };
+            var phType = EventRegistry.GetVirtualType(PlaceholderEvent.Id);
+            string key = ((int)phType).ToString();
+            if (GCS.levelEventsInfo == null || !GCS.levelEventsInfo.ContainsKey(key))
+                return null;
+
+            var ph = new LevelEvent(source.floor, phType)
+            {
+                active = source.active,
+                visible = source.visible,
+                locked = source.locked
+            };
             try
             {
                 ph["originalId"] = data.Id ?? "(corrupted)";
                 ph["originalVersion"] = data.Version ?? "";
-                ph["payloadPreview"] = data.UnparsedPayload ?? data.ToPayload();
+                ph["payloadPreview"] = data.UnparsedPayload ?? data.OriginalBody ?? data.ToPayload();
                 ph["angleOffset"] = 0f;
             }
             catch { }
@@ -291,10 +551,12 @@ namespace PEV.Storage
             var info = row.info;
             foreach (var spec in manifest.Params)
             {
+                if (EventManifest.IsReservedDecorationParam(spec.Name)) continue;
                 if (!data.Effective.TryGetValue(spec.Name, out var val) || val == null) continue;
                 try
                 {
                     string panelKey = DecorationParams.PanelKey(manifest, spec.Name);
+                    if (EventManifest.IsReservedDecorationParam(panelKey)) continue;
                     PropertyInfo pi = null;
                     info?.propertiesInfo?.TryGetValue(panelKey, out pi);
                     row[panelKey] = ParamCoercion.Coerce(pi, val);
@@ -326,7 +588,11 @@ namespace PEV.Storage
             }
         }
 
-        /// <summary>Pulls edited action parameters back into EventInstanceData and bakes vanilla-safe EditorComments.</summary>
+        /// <summary>
+        /// Replaces virtual numeric custom action rows IN PLACE with vanilla-safe EditorComments,
+        /// preserving exact relative ordering with native events and never deleting unparsed EditorComments.
+        /// Throws if a virtual custom event has lost its backing data so saving never silently drops user work.
+        /// </summary>
         public static BakeSummary Bake(LevelData level, List<Dictionary<string, object>> encodedActions)
         {
             var summary = new BakeSummary();
@@ -334,45 +600,85 @@ namespace PEV.Storage
 
             EnsureUniqueIdentities(level);
 
-            // Drop any virtual numeric eventType dicts emitted by LevelData.EncodeToDictionary for our custom actions.
-            int before = encodedActions.Count;
-            encodedActions.RemoveAll(dict =>
+            // Group custom virtual actions by (floor, eventType) preserving exact author order within each bucket.
+            // ADOFAI's LevelData.EncodeToDictionary sorts actions by floor, so matching by (floor, type)
+            // guarantees exact 1-to-1 in-place replacement whether actions are floor-sorted or insertion-ordered.
+            var buckets = new Dictionary<(int Floor, int TypeNum), Queue<LevelEvent>>();
+            if (level.levelEvents != null)
             {
-                if (dict == null || !dict.TryGetValue("eventType", out var raw)) return false;
-                string name = raw?.ToString();
-                if (string.IsNullOrEmpty(name)) return false;
-                if (int.TryParse(name, out int num) && EventRegistry.TryGetByType((LevelEventType)num, out _))
-                    return true;
-                if (string.Equals(name, "EditorComment", StringComparison.Ordinal) &&
-                    dict.TryGetValue("comment", out var c) && EventInstanceData.IsPevComment(c?.ToString()))
-                    return true;
-                return false;
-            });
-            summary.RemovedStale = before - encodedActions.Count;
+                foreach (var ev in level.levelEvents)
+                {
+                    if (ev == null || ev.IsDecoration) continue;
+                    if (EventRegistry.TryGetByType(ev.eventType, out _) || TryGetData(ev, out _))
+                    {
+                        var key = (ev.floor, (int)ev.eventType);
+                        if (!buckets.TryGetValue(key, out var q))
+                            buckets[key] = q = new Queue<LevelEvent>();
+                        q.Enqueue(ev);
+                    }
+                }
+            }
 
-            if (level.levelEvents == null) return summary;
-            foreach (var ev in level.levelEvents)
+            for (int i = 0; i < encodedActions.Count; i++)
             {
-                if (ev == null || ev.IsDecoration) continue;
-                if (!TryGetData(ev, out var data)) continue;
+                var dict = encodedActions[i];
+                if (dict == null || !dict.TryGetValue("eventType", out var rawType)) continue;
+                string typeStr = rawType?.ToString();
+                if (string.IsNullOrEmpty(typeStr)) continue;
+
+                // Only replace virtual numeric event types belonging to PEV!
+                // Never delete unparsed/user EditorComments starting with @PEV2.
+                if (!int.TryParse(typeStr, out int num) || !EventRegistry.TryGetByType((LevelEventType)num, out _))
+                    continue;
+
+                int floor = 0;
+                if (dict.TryGetValue("floor", out var rawFloor) && rawFloor != null)
+                {
+                    try { floor = Convert.ToInt32(rawFloor, System.Globalization.CultureInfo.InvariantCulture); }
+                    catch { }
+                }
+
+                LevelEvent matched = null;
+                if (buckets.TryGetValue((floor, num), out var bucket) && bucket.Count > 0)
+                    matched = bucket.Dequeue();
+
+                if (matched == null || !TryGetData(matched, out var data))
+                {
+                    // Last-chance recovery from clipboard table if pasted across charts without CopyEventPatch.
+                    if (matched != null && TryGetClipboardData(matched, out var clipData))
+                    {
+                        data = clipData.Clone(StableId.NewUid());
+                        Attach(matched, data);
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            $"Cannot save chart: custom event type '{num}' at encoded index {i} is missing backing PEV data; aborting save to prevent silent data loss.");
+                    }
+                }
 
                 if (!data.IsPlaceholder && EventRegistry.TryGetById(data.Id, out var manifest) && !manifest.DecorationBacked)
-                    ReadBackParams(ev, manifest, data, isDecoration: false);
+                    ReadBackParams(matched, manifest, data, isDecoration: false);
 
                 var commentDict = new Dictionary<string, object>
                 {
-                    ["floor"] = ev.floor,
+                    ["floor"] = matched.floor,
                     ["eventType"] = "EditorComment",
                     ["comment"] = data.ToComment()
                 };
-                if (!ev.active) commentDict["active"] = false;
-                encodedActions.Add(commentDict);
+                if (!matched.active) commentDict["active"] = false;
+                if (!matched.visible) commentDict["visible"] = false;
+                if (matched.locked) commentDict["locked"] = true;
+
+                encodedActions[i] = commentDict;
+                summary.RemovedStale++;
                 summary.Written++;
             }
+
             return summary;
         }
 
-        /// <summary>Builds live read-only snapshots of all attached instances belonging to a package.</summary>
+        /// <summary>Builds immutable read-only snapshots of all attached instances belonging to a package.</summary>
         internal static List<IParamSnapshot> CollectSnapshots(LevelData level, string packageId = null)
         {
             var list = new List<IParamSnapshot>();
@@ -407,6 +713,17 @@ namespace PEV.Storage
             return true;
         }
 
+        internal static bool TryCreateSnapshot(LevelEvent ev, out IParamSnapshot snapshot, out EventManifest manifest)
+        {
+            snapshot = null;
+            manifest = null;
+            if (ev == null || !TryGetData(ev, out var data) || data.IsPlaceholder) return false;
+            if (!EventRegistry.TryGetById(data.Id, out manifest) || manifest.IsPlaceholder) return false;
+            ReadBackParams(ev, manifest, data, ev.IsDecoration);
+            snapshot = new ParamSnapshotImpl(ev, data, manifest);
+            return true;
+        }
+
         private static void ReadBackParams(LevelEvent ev, EventManifest manifest, EventInstanceData data, bool isDecoration)
         {
             var info = ev.info;
@@ -414,12 +731,19 @@ namespace PEV.Storage
             if (dict == null) return;
             foreach (var spec in manifest.Params)
             {
+                if (isDecoration && EventManifest.IsReservedDecorationParam(spec.Name)) continue;
                 string key = isDecoration ? DecorationParams.PanelKey(manifest, spec.Name) : spec.Name;
+                if (isDecoration && EventManifest.IsReservedDecorationParam(key)) continue;
                 if (!dict.TryGetValue(key, out var live)) continue;
                 PropertyInfo pi = null;
                 info?.propertiesInfo?.TryGetValue(key, out pi);
-                data.Raw[spec.Name] = StorageValue.Canonical(pi, live);
-                data.Effective[spec.Name] = EventInstanceData.Unwrap(data.Raw[spec.Name]);
+                var canonical = StorageValue.Canonical(pi, live);
+                if (!data.Raw.TryGetValue(spec.Name, out var prev) || !Newtonsoft.Json.Linq.JToken.DeepEquals(prev, canonical))
+                {
+                    data.Raw[spec.Name] = canonical;
+                    data.OriginalBody = null;
+                }
+                data.Effective[spec.Name] = EventInstanceData.Unwrap(canonical);
             }
         }
     }

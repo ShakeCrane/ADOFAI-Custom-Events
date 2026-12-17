@@ -9,16 +9,34 @@ using PEV.Model;
 
 namespace PEV.Loading
 {
+    /// <summary>
+    /// Immutable snapshot of one physical .event file/directory discovered during scanning.
+    /// Keeps each physical package isolated (preventing accidental cross-file merging) and pins
+    /// the exact verified runtime DLL bytes so TrustGate and Assembly.Load operate on identical bytes.
+    /// </summary>
+    public sealed class PackageSnapshot
+    {
+        public string PackageId;
+        public string Version;
+        public string SourcePath;
+        public string AssemblySha256;
+        public RuntimeTier Tier;
+        public readonly List<EventManifest> Events = new List<EventManifest>();
+        internal readonly Dictionary<string, byte[]> VerifiedRuntimeBytes =
+            new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+    }
+
     public sealed class LoadReport
     {
+        public readonly List<PackageSnapshot> Packages = new List<PackageSnapshot>();
         public readonly List<EventManifest> Loaded = new List<EventManifest>();
         public readonly List<string> Errors = new List<string>();
-        public string Summary() => $"loaded={Loaded.Count}, errors={Errors.Count}";
+        public string Summary() => $"packages={Packages.Count}, loaded={Loaded.Count}, errors={Errors.Count}";
     }
 
     /// <summary>
     /// Discovers strictly self-contained v2.0 .event packages in the current chart directory.
-    /// Computes deterministic combined SHA-256 over all runtime/*.dll entries for native packages.
+    /// Captures immutable runtime DLL bytes once and computes a deterministic combined SHA-256 over them.
     /// </summary>
     public static class EventLoader
     {
@@ -27,6 +45,7 @@ namespace PEV.Loading
         internal const int MaxScriptBytes = 4 * 1024 * 1024;
         internal const int MaxIconBytes = 8 * 1024 * 1024;
         internal const int MaxAssemblyBytes = 64 * 1024 * 1024;
+        internal const int MaxAssetBytes = 64 * 1024 * 1024;
 
         public static LoadReport ScanChartDirectory(string root)
         {
@@ -98,13 +117,22 @@ namespace PEV.Loading
                     .OrderBy(p => p, StringComparer.OrdinalIgnoreCase)
                     .ToList();
 
+                var snapshot = new PackageSnapshot
+                {
+                    PackageId = definitions[0].PackageId,
+                    Version = definitions[0].Version,
+                    SourcePath = path,
+                    Tier = definitions[0].Tier
+                };
+
                 string combinedSha = null;
                 var first = definitions[0];
                 if (first.Tier == RuntimeTier.Native || first.Tier == RuntimeTier.Hybrid)
                 {
                     if (!dllEntries.Any(p => string.Equals(p, first.AssemblyPath.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)))
                         throw new InvalidDataException("declared runtime.assembly missing from package: " + first.AssemblyPath);
-                    combinedSha = ComputeRuntimeSha256(path, dllEntries);
+                    combinedSha = CaptureAndHashRuntimeAssemblies(path, dllEntries, snapshot.VerifiedRuntimeBytes);
+                    snapshot.AssemblySha256 = combinedSha;
                 }
 
                 foreach (var def in definitions)
@@ -113,11 +141,18 @@ namespace PEV.Loading
                         ReadResource(path, def.ScriptEntry, MaxScriptBytes) == null)
                         throw new InvalidDataException("script entry missing or exceeds 4 MiB: " + def.ScriptEntry);
 
+                    if (!string.IsNullOrEmpty(def.Icon) &&
+                        !archivePaths.Any(p => p.Equals(def.Icon.Replace('\\', '/'), StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException("declared icon missing from package: " + def.Icon);
+
                     def.AssemblySha256 = combinedSha;
                     def.RuntimeAssemblies.Clear();
                     def.RuntimeAssemblies.AddRange(dllEntries);
+                    def.VerifiedRuntimeBytes = snapshot.VerifiedRuntimeBytes;
+                    snapshot.Events.Add(def);
                 }
 
+                report.Packages.Add(snapshot);
                 report.Loaded.AddRange(definitions);
             }
             catch (Exception e)
@@ -126,7 +161,10 @@ namespace PEV.Loading
             }
         }
 
-        private static string ComputeRuntimeSha256(string packagePath, List<string> sortedDllEntries)
+        private static string CaptureAndHashRuntimeAssemblies(
+            string packagePath,
+            List<string> sortedDllEntries,
+            Dictionary<string, byte[]> capturedBytes)
         {
             using (var sha = SHA256.Create())
             {
@@ -137,6 +175,7 @@ namespace PEV.Loading
                     byte[] content = ReadResource(packagePath, rel, MaxAssemblyBytes);
                     if (content == null)
                         throw new InvalidDataException("runtime assembly unreadable or exceeds 64 MiB: " + rel);
+                    capturedBytes[rel] = content;
                     sha.TransformBlock(content, 0, content.Length, null, 0);
                 }
                 sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
@@ -150,9 +189,10 @@ namespace PEV.Loading
         {
             if (string.IsNullOrWhiteSpace(relative)) return false;
             relative = relative.Replace('\\', '/');
-            return !relative.StartsWith("/", StringComparison.Ordinal) &&
-                   !relative.Contains(":") &&
-                   !relative.Split('/').Any(p => p == "..");
+            if (relative.StartsWith("/", StringComparison.Ordinal) || relative.Contains(":")) return false;
+            foreach (string seg in relative.Split('/'))
+                if (seg == ".." || seg == ".") return false;
+            return true;
         }
 
         public static bool HasResource(string packagePath, string relative)
@@ -171,7 +211,7 @@ namespace PEV.Loading
         }
 
         public static byte[] ReadResource(string packagePath, string relative) =>
-            ReadResource(packagePath, relative, int.MaxValue);
+            ReadResource(packagePath, relative, MaxAssetBytes);
 
         public static byte[] ReadResource(string packagePath, string relative, int maxBytes)
         {

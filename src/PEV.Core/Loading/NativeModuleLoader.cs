@@ -13,12 +13,15 @@ using UnityEngine;
 namespace PEV.Loading
 {
     /// <summary>
-    /// Loads and caches native .event managed assemblies keyed by (packageId, sha256)
-    /// so Unity Mono (.NET 4.8) never leaks duplicate assemblies across chart reloads,
-    /// while isolating sibling DLL resolution per package scope.
+    /// Thread-safe native .event assembly loader.
+    /// Loads strictly from immutable SHA-256-verified bytes captured during scanning (zero TOCTOU),
+    /// keys caches by (packageId, assemblyPath, sha256), and scopes sibling DLL resolution strictly
+    /// to the requesting assembly's package scope.
     /// </summary>
     internal static class NativeModuleLoader
     {
+        private static readonly object Sync = new object();
+
         private static readonly Dictionary<string, Assembly> AssemblyCache =
             new Dictionary<string, Assembly>(StringComparer.OrdinalIgnoreCase);
         private static readonly Dictionary<Assembly, string> ScopeByAssembly =
@@ -35,9 +38,12 @@ namespace PEV.Loading
 
         internal static void EnsureResolverInstalled()
         {
-            if (_resolverInstalled) return;
-            _resolverInstalled = true;
-            AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+            lock (Sync)
+            {
+                if (_resolverInstalled) return;
+                _resolverInstalled = true;
+                AppDomain.CurrentDomain.AssemblyResolve += OnAssemblyResolve;
+            }
         }
 
         private static Assembly OnAssemblyResolve(object sender, ResolveEventArgs args)
@@ -48,51 +54,42 @@ namespace PEV.Loading
             if (string.Equals(reqName, "PEV.Contracts", StringComparison.OrdinalIgnoreCase))
                 return typeof(IPevEventModule).Assembly;
 
-            // 1. Prefer the exact package scope of the requesting assembly (or active load scope).
             string scopeKey = null;
-            if (args.RequestingAssembly != null && ScopeByAssembly.TryGetValue(args.RequestingAssembly, out var reqScope))
-                scopeKey = reqScope;
-            else if (!string.IsNullOrEmpty(_activeLoadScope))
-                scopeKey = _activeLoadScope;
-
-            if (!string.IsNullOrEmpty(scopeKey))
-                return TryLoadSiblingFromScope(scopeKey, reqName);
-
-            // 2. If Mono passed null RequestingAssembly outside a scoped load, resolve ONLY when unambiguous.
-            string matchedScope = null;
-            int matches = 0;
-            foreach (var kv in SiblingDllsByScope)
+            lock (Sync)
             {
-                if (kv.Value.ContainsKey(reqName))
-                {
-                    matchedScope = kv.Key;
-                    matches++;
-                }
+                if (args.RequestingAssembly != null && ScopeByAssembly.TryGetValue(args.RequestingAssembly, out var reqScope))
+                    scopeKey = reqScope;
+                else if (!string.IsNullOrEmpty(_activeLoadScope))
+                    scopeKey = _activeLoadScope;
             }
-            if (matches == 1)
-                return TryLoadSiblingFromScope(matchedScope, reqName);
 
-            if (matches > 1)
-                Plugin.Log($"ambiguous sibling assembly '{reqName}' across {matches} packages with unknown requesting assembly; skipped");
-            return null;
+            // Never guess from unrelated historical scopes when RequestingAssembly is unknown!
+            if (string.IsNullOrEmpty(scopeKey)) return null;
+            return TryLoadSiblingFromScope(scopeKey, reqName);
         }
 
         private static Assembly TryLoadSiblingFromScope(string scopeKey, string reqName)
         {
-            if (!SiblingDllsByScope.TryGetValue(scopeKey, out var scope) || !scope.TryGetValue(reqName, out var bytes))
-                return null;
-
+            byte[] bytes;
             string siblingCacheKey = scopeKey + "|" + reqName;
-            if (LoadedSiblingCache.TryGetValue(siblingCacheKey, out var cached) && cached != null)
-                return cached;
+            lock (Sync)
+            {
+                if (LoadedSiblingCache.TryGetValue(siblingCacheKey, out var cached) && cached != null)
+                    return cached;
+                if (!SiblingDllsByScope.TryGetValue(scopeKey, out var scope) || !scope.TryGetValue(reqName, out bytes))
+                    return null;
+            }
 
             string prevScope = _activeLoadScope;
             _activeLoadScope = scopeKey;
             try
             {
                 var loaded = Assembly.Load(bytes);
-                LoadedSiblingCache[siblingCacheKey] = loaded;
-                ScopeByAssembly[loaded] = scopeKey;
+                lock (Sync)
+                {
+                    LoadedSiblingCache[siblingCacheKey] = loaded;
+                    ScopeByAssembly[loaded] = scopeKey;
+                }
                 return loaded;
             }
             catch (Exception e)
@@ -112,31 +109,51 @@ namespace PEV.Loading
             if (!Plugin.Trust.IsTrusted(manifest.AssemblySha256)) return null;
 
             EnsureResolverInstalled();
-            string cacheKey = $"{manifest.PackageId}|{manifest.AssemblySha256}";
+            string normAsmPath = (manifest.AssemblyPath ?? "").Replace('\\', '/');
+            string cacheKey = $"{manifest.PackageId}|{normAsmPath}|{manifest.AssemblySha256}";
 
             string prevScope = _activeLoadScope;
             _activeLoadScope = cacheKey;
             try
             {
-                if (!AssemblyCache.TryGetValue(cacheKey, out var assembly) || assembly == null)
+                Assembly assembly;
+                lock (Sync)
                 {
-                    var siblings = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
-                    foreach (string relPath in manifest.RuntimeAssemblies)
-                    {
-                        if (string.Equals(relPath, manifest.AssemblyPath, StringComparison.OrdinalIgnoreCase)) continue;
-                        byte[] sibBytes = EventLoader.ReadResource(manifest.SourcePath, relPath);
-                        if (sibBytes != null && sibBytes.Length > 0)
-                            siblings[Path.GetFileNameWithoutExtension(relPath)] = sibBytes;
-                    }
-                    if (siblings.Count > 0) SiblingDllsByScope[cacheKey] = siblings;
+                    AssemblyCache.TryGetValue(cacheKey, out assembly);
+                }
 
-                    byte[] mainBytes = EventLoader.ReadResource(manifest.SourcePath, manifest.AssemblyPath);
+                if (assembly == null)
+                {
+                    // Read strictly from immutable SHA-256-verified bytes captured during ScanChartDirectory!
+                    var verified = manifest.VerifiedRuntimeBytes;
+                    if (verified == null || verified.Count == 0)
+                        throw new InvalidDataException("verified runtime byte snapshot missing for " + manifest.PackageId);
+
+                    var siblings = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+                    byte[] mainBytes = null;
+                    foreach (var kv in verified)
+                    {
+                        string relNorm = kv.Key.Replace('\\', '/');
+                        if (string.Equals(relNorm, normAsmPath, StringComparison.OrdinalIgnoreCase))
+                            mainBytes = kv.Value;
+                        else
+                            siblings[Path.GetFileNameWithoutExtension(relNorm)] = kv.Value;
+                    }
+
                     if (mainBytes == null || mainBytes.Length == 0)
-                        throw new InvalidDataException("native assembly missing: " + manifest.AssemblyPath);
+                        throw new InvalidDataException("verified native assembly missing from snapshot: " + normAsmPath);
+
+                    lock (Sync)
+                    {
+                        if (siblings.Count > 0) SiblingDllsByScope[cacheKey] = siblings;
+                    }
 
                     assembly = Assembly.Load(mainBytes);
-                    AssemblyCache[cacheKey] = assembly;
-                    ScopeByAssembly[assembly] = cacheKey;
+                    lock (Sync)
+                    {
+                        AssemblyCache[cacheKey] = assembly;
+                        ScopeByAssembly[assembly] = cacheKey;
+                    }
                 }
 
                 Type entry = assembly.GetType(manifest.EntryType, throwOnError: false, ignoreCase: false);
@@ -148,6 +165,11 @@ namespace PEV.Loading
                 var module = (IPevEventModule)Activator.CreateInstance(entry);
                 var guarded = new FaultGuardedModule(manifest.PackageId, module);
                 guarded.Initialize(context, core);
+                if (guarded.Faulted)
+                {
+                    guarded.Dispose();
+                    return null;
+                }
                 return guarded;
             }
             finally
@@ -157,8 +179,8 @@ namespace PEV.Loading
         }
     }
 
-    /// <summary>Isolates uncaught module exceptions so one broken .event never crashes the host.</summary>
-    internal sealed class FaultGuardedModule : IPevEventModule
+    /// <summary>Isolates uncaught module exceptions and tracks optional contracts (IPackageMigrator, IExportAssetProvider).</summary>
+    internal sealed class FaultGuardedModule : IPevEventModule, IPackageMigrator, IExportAssetProvider
     {
         private readonly string _packageId;
         private readonly IPevEventModule _inner;
@@ -212,16 +234,40 @@ namespace PEV.Loading
             catch (Exception e) { Trip("CreateInspectorWidget", e); return null; }
         }
 
+        public bool CanMigrate(string eventId, string fromVersion, string toVersion)
+        {
+            if (_faulted || !(_inner is IPackageMigrator m)) return false;
+            try { return m.CanMigrate(eventId, fromVersion, toVersion); }
+            catch (Exception e) { Trip("CanMigrate", e); return false; }
+        }
+
+        public bool TryMigrate(string eventId, string fromVersion, string toVersion, IDictionary<string, object> parameters, out string error)
+        {
+            error = null;
+            if (_faulted || !(_inner is IPackageMigrator m)) { error = "migrator unavailable"; return false; }
+            try { return m.TryMigrate(eventId, fromVersion, toVersion, parameters, out error); }
+            catch (Exception e) { error = e.Message; Trip("TryMigrate", e); return false; }
+        }
+
+        public IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)
+        {
+            if (_faulted || !(_inner is IExportAssetProvider p)) return Array.Empty<ExportAssetRequest>();
+            try { return p.CollectExportAssets(instances) ?? Array.Empty<ExportAssetRequest>(); }
+            catch (Exception e) { Trip("CollectExportAssets", e); return Array.Empty<ExportAssetRequest>(); }
+        }
+
         public void Dispose()
         {
             try { _inner.Dispose(); }
             catch (Exception e) { Plugin.Log($"[{_packageId}] Dispose failed: {e.Message}"); }
+            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Plugin.Log($"[{_packageId}] module faulted in {stage}; isolated and disabled: {e}");
+            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
+            Plugin.Log($"[{_packageId}] module faulted in {stage}; isolated and resources cleaned: {e}");
         }
     }
 
@@ -230,6 +276,8 @@ namespace PEV.Loading
         private readonly string _packageId;
         private readonly IEventRuntime _inner;
         private bool _faulted;
+
+        internal bool Faulted => _faulted;
 
         internal FaultGuardedRuntime(string packageId, IEventRuntime inner)
         {
@@ -240,8 +288,18 @@ namespace PEV.Loading
         public void OnCompileChart(PEV.Contracts.Game.IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
         {
             if (_faulted) return;
-            try { _inner.OnCompileChart(compiler, instances); }
-            catch (Exception e) { Trip("OnCompileChart", e); }
+            var staging = compiler as Bridge.ChartCompilerHost;
+            int checkpoint = staging?.BeginPackageTransaction() ?? 0;
+            try
+            {
+                _inner.OnCompileChart(compiler, instances);
+                staging?.CommitPackageTransaction();
+            }
+            catch (Exception e)
+            {
+                staging?.RollbackPackageTransaction(checkpoint);
+                Trip("OnCompileChart", e);
+            }
         }
 
         public void OnSessionStart(IReadOnlyList<IParamSnapshot> instances)
@@ -290,12 +348,14 @@ namespace PEV.Loading
         {
             try { _inner.Dispose(); }
             catch (Exception e) { Plugin.Log($"[{_packageId}] runtime Dispose failed: {e.Message}"); }
+            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            Plugin.Log($"[{_packageId}] runtime faulted in {stage}; isolated and disabled: {e}");
+            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
+            Plugin.Log($"[{_packageId}] runtime faulted in {stage}; isolated and side-effects rolled back: {e}");
         }
     }
 
@@ -350,11 +410,13 @@ namespace PEV.Loading
         {
             try { _inner.Dispose(); }
             catch (Exception e) { Plugin.Log($"[{_packageId}] editor preview Dispose failed: {e.Message}"); }
+            finally { Core.ResourceScopeRegistry.CleanupOwner(_packageId); }
         }
 
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
+            Core.ResourceScopeRegistry.CleanupOwner(_packageId);
             Plugin.Log($"[{_packageId}] editor preview faulted in {stage}; isolated and disabled: {e}");
         }
     }

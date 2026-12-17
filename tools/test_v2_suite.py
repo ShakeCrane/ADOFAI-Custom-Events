@@ -97,6 +97,32 @@ class V2PurityAndPackagingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_event.validate_package(str(p))
 
+    def test_rejects_duplicate_params_and_reserved_decoration_fields(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "script").mkdir()
+            (p / "script" / "main.js").write_text("", encoding="utf-8")
+            (p / "manifest.json").write_text(json.dumps({
+                "schema": 2,
+                "id": "test.dup",
+                "version": "1.0.0",
+                "runtime": {"tier": "script", "script": "script/main.js"},
+                "params": [{"name": "same", "type": "Int"}, {"name": "same", "type": "String"}],
+            }), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                pack_event.validate_package(str(p))
+
+            (p / "manifest.json").write_text(json.dumps({
+                "schema": 2,
+                "id": "test.reserved",
+                "version": "1.0.0",
+                "kind": "decoration",
+                "runtime": {"tier": "script", "script": "script/main.js"},
+                "params": [{"name": "maskingTarget", "type": "String"}],
+            }), encoding="utf-8")
+            with self.assertRaises(ValueError):
+                pack_event.validate_package(str(p))
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

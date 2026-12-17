@@ -36,6 +36,18 @@ namespace PEV.Contracts.Editor
 
         /// <summary>Reports a user-facing diagnostic note in the editor report panel.</summary>
         void ReportDiagnostic(DiagnosticLevel level, string message);
+
+        /// <summary>Creates a new custom event or decoration instance on the target floor.</summary>
+        EventUid? CreateInstance(string eventId, int floor, IReadOnlyDictionary<string, object> initialParams = null);
+
+        /// <summary>Deletes a live custom event or decoration instance by UID.</summary>
+        bool DeleteInstance(EventUid uid);
+
+        /// <summary>Moves a live custom event or decoration instance to another floor.</summary>
+        bool MoveInstance(EventUid uid, int targetFloor);
+
+        /// <summary>Updates the editor's active selection to the specified instance UIDs.</summary>
+        void SelectInstances(IReadOnlyList<EventUid> uids);
     }
 
     /// <summary>Optional package-owned custom inspector/overlay UI mounted into the editor host slot.</summary>
