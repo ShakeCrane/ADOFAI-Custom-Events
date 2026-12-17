@@ -24,6 +24,7 @@ namespace PEV.Bridge
         public IDecorationQuery Decorations { get; } = new DecorationQueryImpl();
         public IInputQuery Input { get; } = new InputQueryImpl();
         public IGameSignals Signals => GameSignalsHost.Instance;
+        public IJudgmentInterceptor Judgment => GameJudgmentHost.Instance;
         public IGameMutator Mutator { get; } = new GameMutatorImpl();
 
         private sealed class ChartQueryImpl : IChartQuery
@@ -93,7 +94,21 @@ namespace PEV.Bridge
             public double VisualSongPositionSeconds => C != null ? C.songposition_minusv : 0.0;
             public double DspTime => AudioSettings.dspTime;
             public double Beat => C != null ? C.beatNumber : 0.0;
-            public float CurrentBpm => C != null ? C.bpm : 100f;
+            public float CurrentBpm
+            {
+                get
+                {
+                    var floors = ADOBase.lm?.listFloors;
+                    int cur = ADOBase.controller != null ? ADOBase.controller.currentSeqID : -1;
+                    if (floors != null && cur >= 0 && cur < floors.Count && floors[cur] != null)
+                    {
+                        float baseBpm = scnGame.instance?.levelData != null ? scnGame.instance.levelData.bpm : (C != null ? C.bpm : 100f);
+                        float speed = floors[cur].speed > 0f ? floors[cur].speed : 1f;
+                        return baseBpm * speed;
+                    }
+                    return C != null ? C.bpm : 100f;
+                }
+            }
             public float EffectivePitch => C?.song != null ? C.song.pitch : 1f;
             public bool HasSongStarted => C != null && C.hasSongStarted;
             public bool IsPaused => ADOBase.controller != null && ADOBase.controller.paused;
@@ -166,7 +181,7 @@ namespace PEV.Bridge
                 }
                 catch { }
                 return new PlayStatsSnapshot(
-                    cur, total, prog, GameSignalsHost.CurrentCombo, GameSignalsHost.MaxCombo, 0, acc, xacc, misses, overloads,
+                    cur, total, prog, GameSignalsHost.CurrentCombo, GameSignalsHost.MaxCombo, null, acc, xacc, misses, overloads,
                     RDC.auto, GCS.currentSpeedTrial);
             }
         }
@@ -223,7 +238,33 @@ namespace PEV.Bridge
         private sealed class InputQueryImpl : IInputQuery
         {
             public bool AnyKeyDown => UnityEngine.Input.anyKeyDown;
-            public int PressedKeyCount => UnityEngine.Input.anyKey ? 1 : 0;
+
+            public int PressedKeyCount
+            {
+                get
+                {
+                    int total = 0;
+                    var players = ADOBase.playerManager?.players;
+                    if (players != null)
+                    {
+                        foreach (var p in players)
+                        {
+                            if (p == null || !p.alive) continue;
+                            try { total += Math.Max(0, p.CountValidKeysPressed()); } catch { }
+                        }
+                        if (total > 0) return total;
+                    }
+                    if (!UnityEngine.Input.anyKey) return 0;
+                    for (int k = (int)KeyCode.A; k <= (int)KeyCode.Z; k++)
+                        if (UnityEngine.Input.GetKey((KeyCode)k)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Space)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.Return)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.LeftShift)) total++;
+                    if (UnityEngine.Input.GetKey(KeyCode.RightShift)) total++;
+                    return total > 0 ? total : 1;
+                }
+            }
+
             public bool IsKeyDown(KeyCode key) => UnityEngine.Input.GetKeyDown(key);
             public bool IsKeyHeld(KeyCode key) => UnityEngine.Input.GetKey(key);
         }

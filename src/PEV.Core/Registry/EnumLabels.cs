@@ -29,7 +29,26 @@ namespace PEV.Registry
     /// </summary>
     public static class EnumLabels
     {
-        /// <summary>Keys already written this session, so re-publishing does no work.</summary>
+        /// <summary>Snapshot of original localization values overwritten this chart session, restored on ClearChart.</summary>
+        private static readonly Dictionary<(SystemLanguage Lang, string Key), (bool HadPrev, string PrevValue)> Backups =
+            new Dictionary<(SystemLanguage, string), (bool, string)>();
+
+        internal static void ClearChart()
+        {
+            foreach (var kv in Backups)
+            {
+                try
+                {
+                    var section = Localization.Client.GetFullSectionLocalization(kv.Key.Lang);
+                    if (section == null) continue;
+                    if (kv.Value.HadPrev) section[kv.Key.Key] = kv.Value.PrevValue;
+                    else section.Remove(kv.Key.Key);
+                }
+                catch { }
+            }
+            Backups.Clear();
+            Written.Clear();
+        }
         private static readonly HashSet<string> Written = new HashSet<string>(StringComparer.Ordinal);
 
         /// <summary>
@@ -69,6 +88,12 @@ namespace PEV.Registry
                     {
                         var section = Localization.Client.GetFullSectionLocalization(lang);
                         if (section == null) { Written.Remove(stamp); continue; }
+                        var backupKey = (lang, key);
+                        if (!Backups.ContainsKey(backupKey))
+                        {
+                            bool had = section.TryGetValue(key, out var prev);
+                            Backups[backupKey] = (had, prev);
+                        }
                         section[key] = entry.Value;
                         written++;
                     }

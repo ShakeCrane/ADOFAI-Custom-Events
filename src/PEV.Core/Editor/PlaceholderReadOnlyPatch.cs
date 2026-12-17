@@ -29,8 +29,23 @@ namespace PEV.Editor
             try
             {
                 if (levelEvent == null) return;
-                if (!LevelStorage.TryGetData(levelEvent, out var data)) return;
-                if (!data.IsPlaceholder) return;
+                bool isPlaceholder = false;
+                if (LevelStorage.TryGetData(levelEvent, out var data) && data.IsPlaceholder)
+                {
+                    isPlaceholder = true;
+                }
+                else if (levelEvent.isFake && levelEvent.realEvents != null)
+                {
+                    foreach (var real in levelEvent.realEvents)
+                    {
+                        if (real != null && LevelStorage.TryGetData(real, out var rd) && rd.IsPlaceholder)
+                        {
+                            isPlaceholder = true;
+                            break;
+                        }
+                    }
+                }
+                if (!isPlaceholder) return;
 
                 foreach (var kv in __instance.properties)
                 {

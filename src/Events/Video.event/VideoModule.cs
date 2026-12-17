@@ -19,7 +19,7 @@ namespace PEV.Events.Video
     /// zero-delay DSP pause & hysteresis drift sync, editor preview frame, and transparent FFmpeg
     /// remux/transcode fallback for MKV/FLV/TS/OGV/incompatible codecs. Zero code in PEV.Core.
     /// </summary>
-    public sealed class VideoModule : IPevEventModule
+    public sealed class VideoModule : IPevEventModule, IExportAssetProvider
     {
         private IPackageContext _pkg;
         private ICoreServices _core;
@@ -35,6 +35,20 @@ namespace PEV.Events.Video
         public IEventRuntime CreateRuntime(IRuntimeSession session) => new VideoSessionDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new VideoSessionDriver(this, editorPreview: true);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
+
+        public IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)
+        {
+            var list = new List<ExportAssetRequest>();
+            if (instances == null) return list;
+            foreach (var inst in instances)
+            {
+                string file = inst?.GetString("file", "");
+                if (string.IsNullOrWhiteSpace(file)) file = inst?.GetString("videoFile", "");
+                if (!string.IsNullOrWhiteSpace(file))
+                    list.Add(new ExportAssetRequest(file.Trim(), required: true));
+            }
+            return list;
+        }
 
         public void Dispose()
         {

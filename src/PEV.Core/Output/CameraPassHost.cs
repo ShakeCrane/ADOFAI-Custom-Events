@@ -80,6 +80,9 @@ namespace PEV.Output
 
         internal static void EnsureRunners()
         {
+            var dead = Runners.Where(kv => kv.Key == null || kv.Value == null).Select(kv => kv.Key).ToList();
+            foreach (var k in dead) Runners.Remove(k);
+
             if (Passes.Count == 0) return;
             AttachTo(DecorationVisualHostImpl.Instance.MainCamera, CameraTargetKind.Main);
             AttachTo(DecorationVisualHostImpl.Instance.UiCamera, CameraTargetKind.Ui);
@@ -153,6 +156,7 @@ namespace PEV.Output
 
         private static void RunSingle(Registration reg, RenderTexture src, RenderTexture dst, CameraPassContext ctx)
         {
+            var prevActive = RenderTexture.active;
             try
             {
                 reg.Render(src, dst, ctx);
@@ -162,6 +166,10 @@ namespace PEV.Output
                 reg.Faulted = true;
                 Plugin.Log($"[{reg.Desc.OwnerId}] camera pass '{reg.Desc.PassName}' faulted; bypassed: {e.Message}");
                 Graphics.Blit(src, dst);
+            }
+            finally
+            {
+                RenderTexture.active = prevActive;
             }
         }
 

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using PEV.Contracts.Packages;
 using PEV.Core;
@@ -9,7 +10,7 @@ using UnityEngine;
 
 namespace PEV.Loading
 {
-    /// <summary>Read-only virtual filesystem backed by one self-contained .event package.</summary>
+    /// <summary>Read-only bounded virtual filesystem backed by one self-contained .event package.</summary>
     internal sealed class PackageVirtualAssets : IVirtualAssets, IDisposable
     {
         private readonly string _packagePath;
@@ -17,6 +18,7 @@ namespace PEV.Loading
             new Dictionary<string, AssetBundle>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Texture2D> _textures =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
+        private bool _disposed;
 
         internal PackageVirtualAssets(string packagePath)
         {
@@ -24,10 +26,10 @@ namespace PEV.Loading
         }
 
         public bool Exists(string packageRelativePath) =>
-            EventLoader.HasResource(_packagePath, packageRelativePath);
+            !_disposed && EventLoader.HasResource(_packagePath, packageRelativePath);
 
         public byte[] ReadAllBytes(string packageRelativePath) =>
-            EventLoader.ReadResource(_packagePath, packageRelativePath);
+            _disposed ? null : EventLoader.ReadResource(_packagePath, packageRelativePath, EventLoader.MaxAssetBytes);
 
         public string ReadAllText(string packageRelativePath)
         {
@@ -44,7 +46,7 @@ namespace PEV.Loading
 
         public AssetBundle LoadAssetBundle(string packageRelativePath)
         {
-            if (string.IsNullOrWhiteSpace(packageRelativePath)) return null;
+            if (_disposed || string.IsNullOrWhiteSpace(packageRelativePath)) return null;
             string key = packageRelativePath.Replace('\\', '/');
             if (_bundles.TryGetValue(key, out var cached) && cached != null) return cached;
 
@@ -58,7 +60,7 @@ namespace PEV.Loading
 
         public Texture2D LoadTexture(string packageRelativePath, TextureLoadOptions options = default)
         {
-            if (string.IsNullOrWhiteSpace(packageRelativePath)) return null;
+            if (_disposed || string.IsNullOrWhiteSpace(packageRelativePath)) return null;
             string norm = packageRelativePath.Replace('\\', '/');
             string key = $"{norm}|{(int)options.WrapMode}|{(int)options.FilterMode}|{options.Linear}|{options.FlipY}|{options.Readable}";
             if (_textures.TryGetValue(key, out var cached) && cached != null) return cached;
@@ -90,6 +92,8 @@ namespace PEV.Loading
 
         public void Dispose()
         {
+            if (_disposed) return;
+            _disposed = true;
             foreach (var tex in _textures.Values)
                 if (tex != null) UnityEngine.Object.Destroy(tex);
             _textures.Clear();
@@ -140,47 +144,87 @@ namespace PEV.Loading
             Plugin.Log(_prefix + "ERROR: " + message + (exception != null ? "\n" + exception : ""));
     }
 
+    /// <summary>
+    /// Session-scoped package context. Pins its ChartDirectory at creation time and refuses
+    /// asset/path queries after disposal so stale contexts never leak into subsequent charts.
+    /// </summary>
     internal sealed class PackageContextImpl : IPackageContext, IDisposable
     {
         private readonly PackageVirtualAssets _assets;
+        private readonly string _pinnedChartDirectory;
+        private bool _disposed;
 
         public string PackageId { get; }
         public string Version { get; }
         public string PackageFileName { get; }
         public string PackageFullPath { get; }
         public string AssemblySha256 { get; }
-        public string ChartDirectory => ChartPackages.CurrentChartDirectory;
+        public string ChartDirectory => _disposed ? null : _pinnedChartDirectory;
         public string CacheDirectory { get; }
         public IVirtualAssets Assets => _assets;
         public IModSettings Settings { get; }
         public IPackageLogger Log { get; }
 
-        internal PackageContextImpl(EventManifest manifest)
+        internal PackageContextImpl(EventManifest manifest, string chartDirectory = null)
         {
             PackageId = manifest.PackageId;
             Version = manifest.Version;
             PackageFullPath = manifest.SourcePath;
             PackageFileName = string.IsNullOrEmpty(manifest.SourcePath) ? "" : Path.GetFileName(manifest.SourcePath);
             AssemblySha256 = manifest.AssemblySha256 ?? "";
+            _pinnedChartDirectory = chartDirectory ?? ChartPackages.CurrentChartDirectory;
             string baseCache = Plugin.Mod != null ? Path.Combine(Plugin.Mod.Path, "package-cache") : Path.GetTempPath();
-            CacheDirectory = Path.Combine(baseCache, SanitizeSegment(PackageId));
+            CacheDirectory = BuildScopedCachePath(baseCache, PackageId);
             _assets = new PackageVirtualAssets(manifest.SourcePath);
             Settings = new PackageModSettings(manifest);
             Log = new PackageLogger(PackageId);
         }
 
-        public string ResolveChartFile(string relativePath) =>
-            ChartPackages.ResolveChartAsset(relativePath);
+        public string ResolveChartFile(string relativePath)
+        {
+            if (_disposed || string.IsNullOrEmpty(_pinnedChartDirectory)) return null;
+            return ChartPackages.ResolveChartAsset(relativePath, _pinnedChartDirectory);
+        }
 
-        public void Dispose() => _assets.Dispose();
+        public void Dispose()
+        {
+            if (_disposed) return;
+            _disposed = true;
+            _assets.Dispose();
+        }
+
+        private static string BuildScopedCachePath(string baseCache, string packageId)
+        {
+            string baseFull = Path.GetFullPath(baseCache).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            string slug = SanitizeSegment(packageId);
+            string shortHash = ShortSha8(packageId ?? "");
+            string candidate = Path.GetFullPath(Path.Combine(baseFull, $"{slug}_{shortHash}"));
+            if (!candidate.StartsWith(baseFull, StringComparison.OrdinalIgnoreCase))
+                candidate = Path.GetFullPath(Path.Combine(baseFull, "pkg_" + shortHash));
+            return candidate;
+        }
+
+        private static string ShortSha8(string value)
+        {
+            using (var sha = SHA256.Create())
+            {
+                byte[] hash = sha.ComputeHash(Encoding.UTF8.GetBytes(value));
+                return BitConverter.ToString(hash, 0, 4).Replace("-", "").ToLowerInvariant();
+            }
+        }
 
         private static string SanitizeSegment(string s)
         {
-            if (string.IsNullOrEmpty(s)) return "unknown";
+            if (string.IsNullOrEmpty(s)) return "pkg";
             var invalid = Path.GetInvalidFileNameChars();
             var sb = new StringBuilder(s.Length);
-            foreach (char c in s) sb.Append(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
-            return sb.ToString();
+            foreach (char c in s)
+            {
+                if (c == '.' || c == '/' || c == '\\' || Array.IndexOf(invalid, c) >= 0) sb.Append('_');
+                else sb.Append(c);
+            }
+            string res = sb.ToString().Trim('_');
+            return res.Length == 0 ? "pkg" : (res.Length > 48 ? res.Substring(0, 48) : res);
         }
     }
 }

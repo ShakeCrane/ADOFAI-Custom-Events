@@ -21,7 +21,7 @@ namespace PEV.Events.ColorGrading
     /// bundled & hot-reloading custom .cube LUTs, live Histogram/Parade/Waveform scopes, and
     /// full native Undo/Redo via PEV.Contracts. Zero code in PEV.Core.
     /// </summary>
-    public sealed class ColorGradingModule : IPevEventModule
+    public sealed class ColorGradingModule : IPevEventModule, IExportAssetProvider
     {
         private static readonly Dictionary<string, string> BundledLuts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
@@ -58,6 +58,19 @@ namespace PEV.Events.ColorGrading
 
         internal Shader Shader => _shader;
         internal IPackageContext Package => _pkg;
+
+        public IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)
+        {
+            var list = new List<ExportAssetRequest>();
+            if (instances == null) return list;
+            foreach (var inst in instances)
+            {
+                string lutFile = inst?.GetString("lutFile", "");
+                if (!string.IsNullOrWhiteSpace(lutFile))
+                    list.Add(new ExportAssetRequest(lutFile.Trim(), required: true));
+            }
+            return list;
+        }
         internal ICoreServices Core => _core;
 
         internal ParsedCubeLut LoadLut(string preset, string customFile)

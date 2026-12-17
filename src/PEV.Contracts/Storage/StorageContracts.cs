@@ -31,11 +31,13 @@ namespace PEV.Contracts.Storage
         Decoration = 1
     }
 
-    /// <summary>Read-only snapshot of one event or decoration instance's parameters and carrier metadata.</summary>
+    /// <summary>Immutable read-only snapshot of one event or decoration instance's parameters and carrier metadata.</summary>
     public interface IParamSnapshot
     {
         EventUid Uid { get; }
         string EventId { get; }
+        string PackageId { get; }
+        string Version { get; }
         EventKind Kind { get; }
         int? Floor { get; }
         bool Enabled { get; }
@@ -51,10 +53,41 @@ namespace PEV.Contracts.Storage
         bool GetBool(string name, bool fallback = false);
     }
 
-    /// <summary>Mutable view of one selected instance inside an editor session.</summary>
+    /// <summary>Mutable view of one live instance inside an editor session. Rejects stale or invalid writes.</summary>
     public interface IParamMutation : IParamSnapshot
     {
-        /// <summary>Updates a parameter value on the live instance and refreshes its carrier payload.</summary>
+        bool IsAlive { get; }
+
+        /// <summary>Updates a parameter value on the live instance and refreshes its carrier payload. Throws if stale or invalid.</summary>
         void Set(string name, object value);
+
+        /// <summary>Attempts to update a parameter value without throwing on validation failure.</summary>
+        bool TrySet(string name, object value, out string error);
+    }
+
+    /// <summary>Optional interface implemented by native modules that support explicit parameter schema migration across versions.</summary>
+    public interface IPackageMigrator
+    {
+        bool CanMigrate(string eventId, string fromVersion, string toVersion);
+        bool TryMigrate(string eventId, string fromVersion, string toVersion, IDictionary<string, object> parameters, out string error);
+    }
+
+    /// <summary>Describes an external chart-local asset explicitly requested for chart export by an event package.</summary>
+    public readonly struct ExportAssetRequest
+    {
+        public string RelativePath { get; }
+        public bool Required { get; }
+
+        public ExportAssetRequest(string relativePath, bool required = true)
+        {
+            RelativePath = relativePath ?? string.Empty;
+            Required = required;
+        }
+    }
+
+    /// <summary>Optional interface implemented by native modules to declare external chart assets required during export.</summary>
+    public interface IExportAssetProvider
+    {
+        IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances);
     }
 }

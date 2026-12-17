@@ -99,8 +99,9 @@ namespace PEV.Bridge
             private static void Prefix(scrPlayer __instance, out int __state) => __state = CurrentFloor(__instance);
             private static void Postfix(scrPlayer __instance, bool __result, int __state)
             {
+                if (!__result) return;
                 int floor = CurrentFloor(__instance);
-                Emit(GameSignalKind.Hit, floor, __result ? "advanced" : "stay");
+                Emit(GameSignalKind.Hit, floor, "hit", GameJudgmentHost.LastObservedMarginSeconds);
                 if (floor != __state) Emit(GameSignalKind.TileEnter, floor);
             }
         }
@@ -113,6 +114,7 @@ namespace PEV.Bridge
             {
                 if (__instance.paused == __state) return;
                 if (__instance.paused) AudioHostImpl.OnPauseAll();
+                else AudioHostImpl.OnResumeAll();
                 RuntimeHost.NotifyPauseChanged(__instance.paused);
                 Emit(__instance.paused ? GameSignalKind.Pause : GameSignalKind.Resume, __instance.currentSeqID);
             }
@@ -121,21 +123,24 @@ namespace PEV.Bridge
         [HarmonyPatch(typeof(scrController), nameof(scrController.Start_Rewind))]
         private static class RewindPatch
         {
-            private static void Postfix(int _currentSeqID)
+            private static void Postfix(scrController __instance, int _currentSeqID)
             {
                 _combo = 0;
                 _maxCombo = 0;
-                AudioHostImpl.OnRewindAll();
-                RuntimeHost.NotifyRewind(_currentSeqID, isRestart: true);
-                Emit(GameSignalKind.Rewind, _currentSeqID);
+                int resolvedFloor = _currentSeqID >= 0 ? _currentSeqID : (__instance != null ? Math.Max(0, __instance.currentSeqID) : 0);
+                RuntimeHost.NotifyRewind(resolvedFloor, isRestart: true);
+                Emit(GameSignalKind.Rewind, resolvedFloor);
             }
         }
 
         [HarmonyPatch(typeof(scrMistakesManager), nameof(scrMistakesManager.MarkCheckpoint))]
         private static class CheckpointPatch
         {
-            private static void Postfix(int checkpointTileOffset) =>
-                Emit(GameSignalKind.Checkpoint, checkpointTileOffset);
+            private static void Postfix(int checkpointTileOffset)
+            {
+                int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : checkpointTileOffset;
+                Emit(GameSignalKind.Checkpoint, floor, checkpointTileOffset.ToString());
+            }
         }
 
         [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.Die))]
@@ -168,7 +173,7 @@ namespace PEV.Bridge
                 {
                     _combo = 0;
                     int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
-                    Emit(GameSignalKind.Miss, floor, hit.ToString());
+                    Emit(GameSignalKind.Miss, floor, hit.ToString(), GameJudgmentHost.LastObservedMarginSeconds);
                 }
                 else if (hit != HitMargin.Auto && hit != HitMargin.Multipress)
                 {

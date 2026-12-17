@@ -76,11 +76,8 @@ namespace PEV.Editor
                     // on the tile: ShowEventIndicators skips any event whose data lacks that
                     // key. Native events all carry one, so authors expect the same.
                     EnsureAngleOffset(ev);
-
-                    // AddEvent has already drawn this tile's indicators by the time our
-                    // postfix runs, so that pass saw an event without angleOffset and drew
-                    // nothing. Redraw now that the data is complete.
                     RedrawIndicators(floorID);
+                    EditorPreviewHost.MarkDirty(new PEV.Contracts.Storage.EventUid(data.Uid));
 
                     Plugin.Log($"placed '{manifest.Id}' uid={data.Uid} at floor {floorID}");
                 }
@@ -110,9 +107,13 @@ namespace PEV.Editor
                 try
                 {
                     if (__result == null) return;
-                    if (!LevelStorage.TryGetData(eventToCopy, out var source)) return;
+                    if (!LevelStorage.TryGetClipboardData(eventToCopy, out var source)) return;
 
                     var clone = source.Clone(StableUid());
+                    clone.IsCopyPendingReUid = false;
+                    // If target chart doesn't have the event's provider, keep as lossless placeholder.
+                    if (!EventRegistry.TryGetById(clone.Id, out var manifest) || manifest.IsPlaceholder)
+                        clone.IsPlaceholder = true;
                     LevelStorage.Attach(__result, clone);
                     if (__result.IsDecoration)
                     {
@@ -125,10 +126,9 @@ namespace PEV.Editor
                     }
                     else
                     {
-                        // The clone copies the source's data, angleOffset included, but guard
-                        // anyway: a legacy event copied from an old chart may lack it.
                         EnsureAngleOffset(__result);
                     }
+                    EditorPreviewHost.MarkDirty(new PEV.Contracts.Storage.EventUid(clone.Uid));
                     Plugin.Log($"copied '{clone.Id}' -> uid={clone.Uid} at floor {__result.floor}");
                 }
                 catch (Exception e)
@@ -147,15 +147,18 @@ namespace PEV.Editor
                     new[] { typeof(LevelEvent), typeof(bool) });
             }
 
-            public static void Prefix(LevelEvent evnt)
+            /// <summary>
+            /// Detaches in Postfix (AFTER scnEditor.RemoveEvent's internal SaveStateScope clones LevelData
+            /// for Undo history) so Undo snapshots always retain EventInstanceData.
+            /// </summary>
+            public static void Postfix(LevelEvent evnt)
             {
                 try
                 {
-                    // Dropping the attachment is what makes the delete stick: Bake only
-                    // writes events that are still in levelEvents.
                     if (LevelStorage.TryGetData(evnt, out var data))
                     {
                         LevelStorage.Detach(evnt);
+                        EditorPreviewHost.MarkDirty(new PEV.Contracts.Storage.EventUid(data.Uid));
                         Plugin.Log($"removed '{data.Id}' uid={data.Uid}");
                     }
                 }

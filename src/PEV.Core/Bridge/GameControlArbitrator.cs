@@ -10,7 +10,7 @@ namespace PEV.Bridge
 {
     /// <summary>
     /// Surface 7: Priority-stacked gameplay/control override arbitrator with deterministic baseline
-    /// capture, live enforcement via Harmony/state sync, and guaranteed rollback on Dispose/Rewind/Unload.
+    /// capture, bounded per-owner script updates, valid-value fallback, and guaranteed rollback.
     /// </summary>
     internal sealed class GameControlArbitratorHost : IControlArbitrator
     {
@@ -55,13 +55,35 @@ namespace PEV.Bridge
             if (!Stacks.TryGetValue(key, out var list))
                 Stacks[key] = list = new List<OverrideHandle>();
             list.Add(h);
-            list.Sort((a, b) =>
-            {
-                int c = a.Priority.CompareTo(b.Priority);
-                return c != 0 ? c : a.Seq.CompareTo(b.Seq);
-            });
+            SortStack(list);
             SyncKey(key);
             return h;
+        }
+
+        /// <summary>
+        /// Updates an existing (ownerId, key) entry in place or inserts one, keeping per-frame
+        /// script updates O(1) bounded instead of growing the stack unboundedly.
+        /// </summary>
+        internal IDisposable SetOrReplaceOverride(string ownerId, string key, object value, int priority = 0)
+        {
+            if (string.IsNullOrEmpty(key)) throw new ArgumentNullException(nameof(key));
+            string owner = ownerId ?? "";
+            if (!Stacks.TryGetValue(key, out var list))
+                Stacks[key] = list = new List<OverrideHandle>();
+
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (string.Equals(list[i].OwnerId, owner, StringComparison.Ordinal))
+                {
+                    list[i].Value = value;
+                    list[i].Priority = priority;
+                    list[i].Seq = ++_nextSeq;
+                    SortStack(list);
+                    SyncKey(key);
+                    return list[i];
+                }
+            }
+            return SetOverride(owner, key, value, priority);
         }
 
         public bool TryGetEffective(string key, out object value)
@@ -77,11 +99,16 @@ namespace PEV.Bridge
         {
             if (string.IsNullOrEmpty(ownerId)) return;
             var touched = new List<string>();
+            var emptyKeys = new List<string>();
             foreach (var kv in Stacks)
             {
                 if (kv.Value.RemoveAll(h => string.Equals(h.OwnerId, ownerId, StringComparison.Ordinal)) > 0)
+                {
                     touched.Add(kv.Key);
+                    if (kv.Value.Count == 0) emptyKeys.Add(kv.Key);
+                }
             }
+            foreach (var ek in emptyKeys) Stacks.Remove(ek);
             foreach (var k in touched) SyncKey(k);
         }
 
@@ -96,25 +123,45 @@ namespace PEV.Bridge
         internal static bool TryGetEffectiveDouble(string key, out double result)
         {
             result = 0.0;
-            if (!Instance.TryGetEffective(key, out var raw) || raw == null) return false;
-            try
+            if (string.IsNullOrEmpty(key) || !Stacks.TryGetValue(key, out var list) || list.Count == 0)
+                return false;
+            // Walk top-down so an unconvertible top value falls back to the highest valid lower override.
+            for (int i = list.Count - 1; i >= 0; i--)
             {
-                double v = Convert.ToDouble(raw, CultureInfo.InvariantCulture);
-                if (double.IsNaN(v) || double.IsInfinity(v)) return false;
-                result = v;
-                return true;
+                var raw = list[i].Value;
+                if (raw == null) continue;
+                try
+                {
+                    double v = Convert.ToDouble(raw, CultureInfo.InvariantCulture);
+                    if (!double.IsNaN(v) && !double.IsInfinity(v))
+                    {
+                        result = v;
+                        return true;
+                    }
+                }
+                catch { }
             }
-            catch { return false; }
+            return false;
         }
 
         internal static bool TryGetEffectiveBool(string key, out bool result)
         {
             result = false;
-            if (!Instance.TryGetEffective(key, out var raw) || raw == null) return false;
-            if (raw is bool b) { result = b; return true; }
-            if (raw is string s && bool.TryParse(s, out b)) { result = b; return true; }
-            try { result = Convert.ToDouble(raw, CultureInfo.InvariantCulture) != 0.0; return true; }
-            catch { return false; }
+            if (string.IsNullOrEmpty(key) || !Stacks.TryGetValue(key, out var list) || list.Count == 0)
+                return false;
+            for (int i = list.Count - 1; i >= 0; i--)
+            {
+                var raw = list[i].Value;
+                if (raw == null) continue;
+                if (raw is bool b) { result = b; return true; }
+                if (raw is string s && bool.TryParse(s, out b)) { result = b; return true; }
+                if (raw is IConvertible && !(raw is string))
+                {
+                    try { result = Convert.ToDouble(raw, CultureInfo.InvariantCulture) != 0.0; return true; }
+                    catch { }
+                }
+            }
+            return false;
         }
 
         internal static bool IsInputLocked() =>
@@ -126,7 +173,6 @@ namespace PEV.Bridge
             return Mathf.Clamp((float)z, 0.05f, 20f);
         }
 
-        /// <summary>Re-asserts active stateful overrides each gameplay frame if the game mutates them.</summary>
         internal static void SyncActiveFrame()
         {
             if (Stacks.Count == 0) return;
@@ -136,10 +182,22 @@ namespace PEV.Bridge
             }
         }
 
+        private static void SortStack(List<OverrideHandle> list)
+        {
+            list.Sort((a, b) =>
+            {
+                int c = a.Priority.CompareTo(b.Priority);
+                return c != 0 ? c : a.Seq.CompareTo(b.Seq);
+            });
+        }
+
         private static void Remove(OverrideHandle handle)
         {
             if (Stacks.TryGetValue(handle.Key, out var list) && list.Remove(handle))
+            {
+                if (list.Count == 0) Stacks.Remove(handle.Key);
                 SyncKey(handle.Key);
+            }
         }
 
         private static void SyncKey(string key)

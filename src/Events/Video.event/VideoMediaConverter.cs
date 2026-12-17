@@ -188,13 +188,11 @@ namespace PEV.Events.Video
         private string FindFfmpeg()
         {
             if (!string.IsNullOrEmpty(_ffmpegPath) && File.Exists(_ffmpegPath)) return _ffmpegPath;
-            string[] candidates =
-            {
-                !string.IsNullOrEmpty(_pkg.ChartDirectory) ? Path.Combine(_pkg.ChartDirectory, "ffmpeg.exe") : null,
-                Path.Combine(_pkg.CacheDirectory, "ffmpeg.exe")
-            };
-            foreach (var c in candidates)
-                if (!string.IsNullOrEmpty(c) && File.Exists(c)) return _ffmpegPath = c;
+
+            // Security: NEVER execute an untrusted ffmpeg.exe dropped inside a chart directory!
+            // Only search system PATH (or user's explicit package cache directory).
+            string cacheCandidate = Path.Combine(_pkg.CacheDirectory, "ffmpeg.exe");
+            if (File.Exists(cacheCandidate)) return _ffmpegPath = cacheCandidate;
 
             string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (string dir in pathEnv.Split(Path.PathSeparator))

@@ -113,6 +113,7 @@ namespace PEV.Output
                     zoom *= d.ZoomMultiplier;
             }
 
+            zoom = Mathf.Clamp(zoom, 0.05f, 20f);
             if (pos.sqrMagnitude < 1e-10f && Mathf.Abs(rot) < 1e-5f && Mathf.Abs(zoom - 1f) < 1e-5f)
                 return;
 

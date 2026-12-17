@@ -23,6 +23,9 @@ namespace PEV.Registry
         private static readonly Dictionary<string, EventManifest> ById =
             new Dictionary<string, EventManifest>(StringComparer.Ordinal);
 
+        private static readonly Dictionary<string, LevelEventType> TypeById =
+            new Dictionary<string, LevelEventType>(StringComparer.Ordinal);
+
         private static readonly Dictionary<LevelEventType, EventManifest> ByType =
             new Dictionary<LevelEventType, EventManifest>();
 
@@ -41,6 +44,13 @@ namespace PEV.Registry
         public static bool TryGetInfo(LevelEventType type, out LevelEventInfo info) =>
             InfoByType.TryGetValue(type, out info);
 
+        public static LevelEventType GetVirtualType(string eventId)
+        {
+            if (!string.IsNullOrEmpty(eventId) && TypeById.TryGetValue(eventId, out var assigned))
+                return assigned;
+            return (LevelEventType)StableId.FromEventId(eventId ?? "");
+        }
+
         /// <summary>Remove only metadata published by the previously open chart.</summary>
         internal static void ClearChart()
         {
@@ -56,7 +66,8 @@ namespace PEV.Registry
             }
             foreach (var sprite in OwnedIcons.Values)
                 if (sprite != null) { var texture = sprite.texture; UnityEngine.Object.Destroy(sprite); if (texture != null) UnityEngine.Object.Destroy(texture); }
-            OwnedIcons.Clear(); ById.Clear(); ByType.Clear(); InfoByType.Clear();
+            OwnedIcons.Clear(); ById.Clear(); TypeById.Clear(); ByType.Clear(); InfoByType.Clear();
+            EnumLabels.ClearChart();
         }
 
         /// <summary>
@@ -100,15 +111,9 @@ namespace PEV.Registry
                 return;
             }
 
-            foreach (var m in ById.Values)
+            foreach (var m in ById.Values.OrderBy(x => x.Id, StringComparer.Ordinal))
             {
-                LevelEventType type = (LevelEventType)StableId.FromEventId(m.Id);
-                if (ByType.ContainsKey(type) && ByType[type].Id != m.Id)
-                {
-                    log?.Invoke($"type id collision: '{m.Id}' vs '{ByType[type].Id}'");
-                    continue;
-                }
-
+                LevelEventType type = AllocateCollisionFreeType(m.Id, log);
                 LevelEventInfo info = BuildInfo(m, type, log);
                 string key = ((int)type).ToString();
 
@@ -116,11 +121,35 @@ namespace PEV.Registry
                 GCS.levelEventTypeString[type] = key;
                 EnsureIcon(type, m);
 
+                TypeById[m.Id] = type;
                 ByType[type] = m;
                 InfoByType[type] = info;
             }
 
             log?.Invoke($"published {ByType.Count} event types to the editor");
+        }
+
+        private static LevelEventType AllocateCollisionFreeType(string eventId, Action<string> log)
+        {
+            if (TypeById.TryGetValue(eventId, out var existing))
+                return existing;
+
+            int candidate = StableId.FromEventId(eventId);
+            const int minVirtual = 0x40000000;
+            const int maxVirtual = 0x7FFFFFFE;
+            for (int probe = 0; probe < 1024; probe++)
+            {
+                var t = (LevelEventType)candidate;
+                bool ownedByOther = ByType.TryGetValue(t, out var owner) && !string.Equals(owner.Id, eventId, StringComparison.Ordinal);
+                if (!ownedByOther)
+                {
+                    if (probe > 0)
+                        log?.Invoke($"resolved virtual type id collision for '{eventId}': assigned {candidate} after {probe} probe(s)");
+                    return t;
+                }
+                candidate = candidate >= maxVirtual ? minVirtual : candidate + 1;
+            }
+            throw new InvalidOperationException($"unable to allocate collision-free virtual type id for '{eventId}'");
         }
 
         private static LevelEventInfo BuildInfo(EventManifest m, LevelEventType type, Action<string> log)
@@ -190,19 +219,36 @@ namespace PEV.Registry
         private static List<LevelEventInfo.Group> BuildGroups(EventManifest m)
         {
             var groups = new List<LevelEventInfo.Group>();
+            var declared = new Dictionary<string, GroupSpec>(StringComparer.Ordinal);
+            if (m.Groups != null)
+            {
+                foreach (var g in m.Groups)
+                    if (!string.IsNullOrEmpty(g.Name) && !declared.ContainsKey(g.Name))
+                        declared[g.Name] = g;
+            }
+
             var names = new List<string>();
+            if (m.Groups != null)
+            {
+                foreach (var g in m.Groups)
+                    if (!string.IsNullOrEmpty(g.Name) && !names.Contains(g.Name))
+                        names.Add(g.Name);
+            }
             foreach (var p in m.Params)
             {
                 if (string.IsNullOrEmpty(p.Group) || names.Contains(p.Group)) continue;
                 names.Add(p.Group);
             }
+
+            bool hasExplicitDefault = names.Any(n => declared.TryGetValue(n, out var gs) && gs.IsDefault);
             for (int i = 0; i < names.Count; i++)
             {
+                declared.TryGetValue(names[i], out var spec);
                 groups.Add(new LevelEventInfo.Group
                 {
                     name = names[i],
-                    icon = "",
-                    isDefault = i == 0
+                    icon = spec?.Icon ?? "",
+                    isDefault = hasExplicitDefault ? (spec != null && spec.IsDefault) : (i == 0)
                 });
             }
             return groups;

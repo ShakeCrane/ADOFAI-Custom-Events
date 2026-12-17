@@ -33,6 +33,7 @@ namespace PEV.Editor
         private static InspectorSlotHost _instance;
         private static readonly List<MountedWidget> Widgets = new List<MountedWidget>();
         private static string _lastSelectionFingerprint = "";
+        private static bool _selectionDirty = true;
 
         private static void EnsureHost()
         {
@@ -52,6 +53,7 @@ namespace PEV.Editor
             }
             Widgets.Clear();
             _lastSelectionFingerprint = "";
+            _selectionDirty = true;
         }
 
         internal static void RebuildFromActivePackages()
@@ -67,7 +69,7 @@ namespace PEV.Editor
             }
         }
 
-        internal static void InvalidateSelection() => _lastSelectionFingerprint = "";
+        internal static void InvalidateSelection() => _selectionDirty = true;
 
         internal static void BroadcastTransaction(EditorTransactionKind kind)
         {
@@ -77,7 +79,7 @@ namespace PEV.Editor
                 try { w.Widget.OnTransactionApplied(kind); }
                 catch (Exception e) { Trip(w, "OnTransactionApplied", e); }
             }
-            _lastSelectionFingerprint = "";
+            _selectionDirty = true;
         }
 
         private void Update()
@@ -128,7 +130,7 @@ namespace PEV.Editor
             catch { }
 
             string fp = string.Join("|", fpParts);
-            bool selectionChanged = fp != _lastSelectionFingerprint;
+            bool selectionChanged = _selectionDirty || fp != _lastSelectionFingerprint;
             if (!selectionChanged)
             {
                 // Retry lazy UGUI slot mounting if ADOFAI built the PropertiesPanel after initial selection.
@@ -140,6 +142,7 @@ namespace PEV.Editor
                 }
                 return;
             }
+            _selectionDirty = false;
             _lastSelectionFingerprint = fp;
 
             foreach (var w in Widgets)

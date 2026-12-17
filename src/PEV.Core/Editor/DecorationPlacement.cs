@@ -74,7 +74,11 @@ namespace PEV.Editor
 
             public static void Postfix()
             {
-                try { EnsureUniqueUids(); }
+                try
+                {
+                    EnsureUniqueUids();
+                    EditorPreviewHost.MarkDirty(null);
+                }
                 catch (Exception e) { Plugin.Log("decoration add fixup failed: " + e.Message); }
             }
         }
@@ -90,7 +94,11 @@ namespace PEV.Editor
 
             public static void Postfix()
             {
-                try { EnsureUniqueUids(); }
+                try
+                {
+                    EnsureUniqueUids();
+                    EditorPreviewHost.MarkDirty(null);
+                }
                 catch (Exception e) { Plugin.Log("decoration paste fixup failed: " + e.Message); }
             }
         }
@@ -106,7 +114,11 @@ namespace PEV.Editor
 
             public static void Postfix()
             {
-                try { EnsureUniqueUids(); }
+                try
+                {
+                    EnsureUniqueUids();
+                    EditorPreviewHost.MarkDirty(null);
+                }
                 catch (Exception e) { Plugin.Log("undo/redo identity fixup failed: " + e.Message); }
             }
         }
@@ -139,6 +151,7 @@ namespace PEV.Editor
 
                     var level = ADOBase.editor != null ? ADOBase.editor.levelData : null;
                     if (level != null) LevelStorage.SyncDecorations(level);
+                    EditorPreviewHost.MarkDirty(null);
                 }
                 catch (Exception ex)
                 {

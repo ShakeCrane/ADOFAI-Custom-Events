@@ -15,25 +15,18 @@ using UnityEngine;
 namespace PEV.Runtime
 {
     /// <summary>
-    /// Surface 4: Deterministic dual-tier gameplay timeline driver.
-    /// Drives both native IPevEventModule runtimes and ScriptSandbox runtimes uniformly across
-    /// Compile -> SessionStart -> FloorTrigger -> FrameUpdate -> LateUpdate -> Pause -> Rewind -> Dispose.
+    /// Surface 4: Unified lifecycle host driving both Native (IEventRuntime) and Light Tier (ScriptSandbox)
+    /// packages across CompileChart, SessionStart, deterministic stable-ordered Trigger, FrameUpdate,
+    /// LateUpdate, Pause, and Rewind. Never instantiates idle packages with zero instances on the chart.
     /// </summary>
     internal sealed class RuntimeHost : MonoBehaviour
     {
-        private sealed class ActivePackageRuntime : IDisposable
+        private sealed class ActivePackageRuntime
         {
             internal string PackageId;
             internal IEventRuntime Runtime;
             internal List<IParamSnapshot> Instances;
             internal List<(int Floor, double TriggerTime, IParamSnapshot Snapshot, bool Fired)> ActionQueue;
-
-            public void Dispose()
-            {
-                try { Runtime?.Dispose(); }
-                catch (Exception e) { Plugin.Log($"[{PackageId}] runtime dispose error: {e.Message}"); }
-                Runtime = null;
-            }
         }
 
         private sealed class SessionInfo : IRuntimeSession
@@ -60,13 +53,16 @@ namespace PEV.Runtime
 
         internal static void Shutdown()
         {
-            foreach (var rt in ActiveRuntimes) rt.Dispose();
+            for (int i = 0; i < ActiveRuntimes.Count; i++)
+            {
+                try { ActiveRuntimes[i].Runtime?.Dispose(); }
+                catch (Exception e) { Plugin.Log($"[{ActiveRuntimes[i].PackageId}] runtime dispose failed: {e.Message}"); }
+            }
             ActiveRuntimes.Clear();
             _sessionArmed = false;
             _wasPlaying = false;
             _lastFloor = -1;
             CameraArbitratorHost.ClearAll();
-            AudioHostImpl.OnRewindAll();
             Bridge.GameControlArbitratorHost.ClearAll();
         }
 
@@ -75,7 +71,10 @@ namespace PEV.Runtime
             if (compiler == null || level == null) return;
             foreach (var pkg in ChartPackages.Active)
             {
-                var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId);
+                // Compile only enabled instances, and skip idle packages with zero instances.
+                var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId)
+                    .Where(s => s.Enabled)
+                    .ToList();
                 if (instances.Count == 0) continue;
 
                 if (pkg.NativeModule != null)
@@ -95,11 +94,18 @@ namespace PEV.Runtime
                 {
                     foreach (var group in GroupScriptSlices(pkg, instances))
                     {
+                        if (group.Instances.Count == 0) continue;
                         string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
                         if (!string.IsNullOrEmpty(js))
                         {
+                            var staging = compiler as Bridge.ChartCompilerHost;
+                            int cp = staging?.BeginPackageTransaction() ?? 0;
                             using (var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance))
+                            {
                                 sb.OnCompileChart(compiler, group.Instances);
+                                if (sb.IsFaulted) staging?.RollbackPackageTransaction(cp);
+                                else staging?.CommitPackageTransaction();
+                            }
                         }
                     }
                 }
@@ -111,12 +117,13 @@ namespace PEV.Runtime
             Shutdown();
             if (level == null || ChartPackages.Active.Count == 0) return;
 
-            int startFloor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
+            int startFloor = ResolveStartFloor();
             bool isEditor = ADOBase.isLevelEditor;
 
             foreach (var pkg in ChartPackages.Active)
             {
                 var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId);
+                if (instances.Count == 0) continue;
 
                 if (pkg.NativeModule != null)
                 {
@@ -142,6 +149,7 @@ namespace PEV.Runtime
                 {
                     foreach (var group in GroupScriptSlices(pkg, instances))
                     {
+                        if (group.Instances.Count == 0) continue;
                         string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
                         if (string.IsNullOrEmpty(js)) continue;
                         var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance);
@@ -159,6 +167,14 @@ namespace PEV.Runtime
             _sessionArmed = ActiveRuntimes.Count > 0;
             _wasPlaying = false;
             _lastFloor = -1;
+        }
+
+        private static int ResolveStartFloor()
+        {
+            var editor = ADOBase.editor;
+            if (editor != null && editor.selectedFloors != null && editor.selectedFloors.Count > 0 && editor.selectedFloors[0] != null)
+                return editor.selectedFloors[0].seqID;
+            return ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
         }
 
         private static List<(string OwnerId, string ScriptPath, List<IParamSnapshot> Instances)> GroupScriptSlices(
@@ -201,9 +217,10 @@ namespace PEV.Runtime
 
         internal static void NotifyRewind(int targetFloor, bool isRestart)
         {
+            AudioHostImpl.OnRewindAll();
             CameraArbitratorHost.ClearAll();
             Bridge.GameControlArbitratorHost.ClearAll();
-            var ctx = new RewindContext(targetFloor, isRestart);
+            var ctx = new RewindContext(Math.Max(0, targetFloor), isRestart);
             for (int i = 0; i < ActiveRuntimes.Count; i++)
             {
                 var rt = ActiveRuntimes[i];
@@ -260,6 +277,9 @@ namespace PEV.Runtime
 
         private static void DispatchTriggers(FrameContext frame)
         {
+            // Never dispatch gameplay triggers while paused!
+            if (frame.IsPaused) return;
+
             int curFloor = frame.CurrentFloor;
             double songPos = frame.SongPositionSeconds;
 
@@ -270,9 +290,14 @@ namespace PEV.Runtime
                 {
                     var item = rt.ActionQueue[j];
                     if (item.Fired || !item.Snapshot.Enabled) continue;
-                    bool floorReached = curFloor >= item.Floor;
-                    bool timeReached = item.TriggerTime > 0 && songPos >= item.TriggerTime;
-                    if (!floorReached && !timeReached) continue;
+
+                    // When a scheduled TriggerTime > 0 exists, require BOTH time reached and not prematurely
+                    // firing ahead of scheduled time (even if curFloor is already on that tile with positive angleOffset,
+                    // or songPos slightly overshot before reaching the tile).
+                    bool ready = item.TriggerTime > 0.0
+                        ? (curFloor >= item.Floor && songPos >= item.TriggerTime)
+                        : (curFloor >= item.Floor);
+                    if (!ready) continue;
 
                     rt.ActionQueue[j] = (item.Floor, item.TriggerTime, item.Snapshot, true);
                     var tCtx = new TriggerContext(
@@ -288,16 +313,28 @@ namespace PEV.Runtime
             }
         }
 
+        /// <summary>Builds a deterministically stable-sorted action queue preserving exact author order within each floor.</summary>
         private static List<(int Floor, double TriggerTime, IParamSnapshot Snapshot, bool Fired)> BuildActionQueue(List<IParamSnapshot> instances)
         {
-            var q = new List<(int, double, IParamSnapshot, bool)>();
-            if (instances == null) return q;
-            foreach (var inst in instances)
+            var indexed = new List<(int Floor, int Order, IParamSnapshot Snapshot)>();
+            if (instances != null)
             {
-                if (inst.Kind != EventKind.Action || !inst.Floor.HasValue) continue;
-                q.Add((inst.Floor.Value, 0.0, inst, false));
+                for (int i = 0; i < instances.Count; i++)
+                {
+                    var inst = instances[i];
+                    if (inst == null || inst.Kind != EventKind.Action || !inst.Floor.HasValue) continue;
+                    indexed.Add((inst.Floor.Value, i, inst));
+                }
             }
-            q.Sort((a, b) => a.Item1.CompareTo(b.Item1));
+            indexed.Sort((a, b) =>
+            {
+                int c = a.Floor.CompareTo(b.Floor);
+                return c != 0 ? c : a.Order.CompareTo(b.Order);
+            });
+
+            var q = new List<(int, double, IParamSnapshot, bool)>(indexed.Count);
+            for (int i = 0; i < indexed.Count; i++)
+                q.Add((indexed[i].Floor, 0.0, indexed[i].Snapshot, false));
             return q;
         }
 
@@ -311,6 +348,9 @@ namespace PEV.Runtime
                 {
                     var item = q[j];
                     double t = chart.FloorToSeconds(item.Floor);
+                    double angleOffset = item.Snapshot.GetDouble("angleOffset", 0.0);
+                    if (Math.Abs(angleOffset) > 1e-6)
+                        t += chart.BeatsToSeconds(angleOffset / 180.0, item.Floor);
                     q[j] = (item.Floor, t, item.Snapshot, false);
                 }
             }

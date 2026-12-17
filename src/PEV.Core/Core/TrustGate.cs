@@ -12,8 +12,8 @@ namespace PEV.Core
 {
     /// <summary>
     /// SHA-256 trust gate for native (.dll) .event packages.
-    /// Players and authors follow the exact same rule: first sight of an unknown native SHA-256
-    /// prompts once with the event name and fingerprint; approval records the SHA-256 permanently.
+    /// Atomic load/save with explicit error feedback, mixed approve/deny reload tracking,
+    /// unsaved-changes protection in editor, and live play-mode pause/reload.
     /// </summary>
     internal sealed class TrustGate
     {
@@ -48,6 +48,8 @@ namespace PEV.Core
         internal IReadOnlyCollection<TrustedRecord> TrustedRecords => _permanent.Values;
         internal IReadOnlyList<PendingRequest> Pending => _pending;
         internal bool HasPending => _pending.Count > 0;
+        internal string LastError { get; private set; }
+        internal bool HasRevokedActiveWarning { get; private set; }
 
         internal void Load(string path)
         {
@@ -56,10 +58,12 @@ namespace PEV.Core
             _sessionDenied.Clear();
             _pending.Clear();
             _loadFailed = false;
+            LastError = null;
             if (string.IsNullOrEmpty(path) || !File.Exists(path)) return;
             try
             {
                 var root = JObject.Parse(File.ReadAllText(path));
+                var staged = new Dictionary<string, TrustedRecord>(StringComparer.OrdinalIgnoreCase);
                 if (root["trusted"] is JObject obj)
                 {
                     foreach (var prop in obj.Properties())
@@ -67,7 +71,7 @@ namespace PEV.Core
                         if (!(prop.Value is JObject rec)) continue;
                         string sha = prop.Name?.Trim();
                         if (string.IsNullOrEmpty(sha)) continue;
-                        _permanent[sha] = new TrustedRecord
+                        staged[sha] = new TrustedRecord
                         {
                             Sha256 = sha,
                             PackageId = rec.Value<string>("packageId") ?? "",
@@ -77,10 +81,12 @@ namespace PEV.Core
                         };
                     }
                 }
+                foreach (var kv in staged) _permanent[kv.Key] = kv.Value;
             }
             catch (Exception e)
             {
                 _loadFailed = true;
+                LastError = "信任记录读取失败（原文件已保留，未覆盖）：" + e.Message;
                 Plugin.Log("trust store load failed; existing file preserved: " + e.Message);
             }
         }
@@ -115,9 +121,9 @@ namespace PEV.Core
             TrustPromptOverlay.EnsureVisible();
         }
 
-        internal void ApprovePermanently(PendingRequest req)
+        internal bool ApprovePermanently(PendingRequest req)
         {
-            if (req == null || string.IsNullOrEmpty(req.Sha256)) return;
+            if (req == null || string.IsNullOrEmpty(req.Sha256)) return false;
             _sessionDenied.Remove(req.Sha256);
             _permanent[req.Sha256] = new TrustedRecord
             {
@@ -128,8 +134,9 @@ namespace PEV.Core
                 TrustedAtUtc = DateTime.UtcNow.ToString("O")
             };
             _pending.RemoveAll(p => string.Equals(p.Sha256, req.Sha256, StringComparison.OrdinalIgnoreCase));
-            Save();
-            Plugin.Log($"trusted native event '{req.EventName}' ({req.FileName}) sha256={req.Sha256}");
+            bool saved = Save();
+            Plugin.Log($"trusted native event '{req.EventName}' ({req.FileName}) sha256={req.Sha256} persisted={saved}");
+            return saved;
         }
 
         internal void DenyForSession(PendingRequest req)
@@ -140,15 +147,30 @@ namespace PEV.Core
             Plugin.Log($"kept native event '{req.EventName}' ({req.FileName}) in read-only placeholder mode");
         }
 
-        internal void Revoke(string sha256)
+        internal bool Revoke(string sha256)
         {
-            if (string.IsNullOrEmpty(sha256)) return;
-            if (_permanent.Remove(sha256)) Save();
+            if (string.IsNullOrEmpty(sha256)) return false;
+            if (!_permanent.TryGetValue(sha256, out var prev)) return false;
+            _permanent.Remove(sha256);
+            if (!Save())
+            {
+                _permanent[sha256] = prev;
+                return false;
+            }
+            if (ChartPackages.Active.Any(p => string.Equals(p.Primary?.AssemblySha256, sha256, StringComparison.OrdinalIgnoreCase)))
+                HasRevokedActiveWarning = true;
+            return true;
         }
 
-        internal void Save()
+        internal bool Save()
         {
-            if (_loadFailed || string.IsNullOrEmpty(_storePath)) return;
+            if (_loadFailed)
+            {
+                LastError = "信任记录因加载错误处于只读保护态，未写入磁盘。";
+                return false;
+            }
+            if (string.IsNullOrEmpty(_storePath)) return true;
+
             var trusted = new JObject();
             foreach (var rec in _permanent.Values.OrderBy(r => r.EventName, StringComparer.OrdinalIgnoreCase))
             {
@@ -167,19 +189,27 @@ namespace PEV.Core
                 File.WriteAllText(tmp, root.ToString(Formatting.Indented));
                 if (File.Exists(_storePath)) File.Replace(tmp, _storePath, null);
                 else File.Move(tmp, _storePath);
+                LastError = null;
+                return true;
             }
-            catch (Exception e) { Plugin.Log("trust store save failed: " + e.Message); }
+            catch (Exception e)
+            {
+                LastError = "信任记录保存失败：" + e.Message;
+                Plugin.Log("trust store save failed: " + e.Message);
+                return false;
+            }
             finally { if (File.Exists(tmp)) try { File.Delete(tmp); } catch { } }
         }
     }
 
-    /// <summary>Minimal non-destructive IMGUI dialog for first-time SHA-256 confirmation.</summary>
+    /// <summary>Non-destructive IMGUI dialog for first-time SHA-256 confirmation.</summary>
     internal sealed class TrustPromptOverlay : MonoBehaviour
     {
         private static TrustPromptOverlay _instance;
-        private Rect _windowRect = new Rect(0, 0, 560, 290);
+        private Rect _windowRect = new Rect(0, 0, 580, 330);
         private bool _positioned;
         private bool _pausedPlayMode;
+        private bool _approvedAnyInBatch;
 
         internal static void EnsureVisible()
         {
@@ -189,12 +219,16 @@ namespace PEV.Core
             _instance = go.AddComponent<TrustPromptOverlay>();
         }
 
+        internal static void ResetBatchState()
+        {
+            if (_instance != null) _instance._approvedAnyInBatch = false;
+        }
+
         private void Update()
         {
             var gate = Plugin.Trust;
             bool hasPending = gate != null && gate.HasPending;
 
-            // Pause live non-editor play mode while waiting for SHA-256 trust confirmation.
             var ctrl = ADOBase.controller;
             bool inLivePlayMode = ADOBase.editor == null && ctrl != null && ctrl.gameworld;
             if (hasPending && inLivePlayMode && !ctrl.paused && !_pausedPlayMode)
@@ -238,38 +272,54 @@ namespace PEV.Core
             if (gate == null || gate.Pending.Count == 0) return;
             var req = gate.Pending[0];
 
+            bool hasUnsaved = Editor.EditorHostImpl.HasUnsavedChanges(ADOBase.editor);
+
             GUILayout.Space(6);
-            GUILayout.Label($"检测到包含原生代码模块的新事件包（剩余 {gate.Pending.Count} 项）：");
-            GUILayout.Space(4);
+            GUILayout.Label($"检测到包含原生 C# 模块的新事件包（剩余 {gate.Pending.Count} 项）：");
             GUILayout.Label($"事件名称：{req.EventName}");
             GUILayout.Label($"文件名称：{req.FileName}  ({req.PackageId})");
-            GUILayout.Label("SHA-256 指纹：");
+            GUILayout.Label("SHA-256 指纹（覆盖 runtime/*.dll 全部字节）：");
             GUILayout.TextField(req.Sha256);
             if (req.Assemblies.Count > 0)
                 GUILayout.Label("包含模块：" + string.Join(", ", req.Assemblies));
 
-            GUILayout.Space(8);
-            GUILayout.Label("同意后将永久记住该 SHA-256 指纹，以后不再询问；拒绝则保持安全只读占位，不执行任何代码。");
+            GUILayout.Space(4);
+            GUILayout.Label("提示：受信任的原生模块拥有与游戏进程同等的完整权限。同意后永久记住指纹；拒绝则保持只读占位。");
+            if (hasUnsaved)
+                GUILayout.Label("⚠ 当前编辑器存在未保存修改：重载会先保存当前谱面，不会丢弃未保存内容。");
+            if (!string.IsNullOrEmpty(gate.LastError))
+                GUILayout.Label("错误：" + gate.LastError);
+
             GUILayout.FlexibleSpace();
 
             GUILayout.BeginHorizontal();
-            if (GUILayout.Button("信任并加载（不再询问）", GUILayout.Height(30)))
+            string approveLabel = hasUnsaved ? "保存并信任加载" : "信任并加载（不再询问）";
+            if (GUILayout.Button(approveLabel, GUILayout.Height(30)))
             {
                 gate.ApprovePermanently(req);
-                if (!gate.HasPending)
-                {
-                    _pausedPlayMode = false;
-                    ChartPackages.ReloadCurrentChartAfterTrustChange();
-                }
+                _approvedAnyInBatch = true;
+                CompleteIfQueueEmpty(gate);
             }
             GUILayout.Space(12);
             if (GUILayout.Button("拒绝（仅只读占位）", GUILayout.Height(30)))
             {
                 gate.DenyForSession(req);
+                CompleteIfQueueEmpty(gate);
             }
             GUILayout.EndHorizontal();
 
             GUI.DragWindow(new Rect(0, 0, 10000, 24));
+        }
+
+        private void CompleteIfQueueEmpty(TrustGate gate)
+        {
+            if (gate.HasPending) return;
+            if (_approvedAnyInBatch)
+            {
+                _approvedAnyInBatch = false;
+                _pausedPlayMode = false;
+                ChartPackages.ReloadCurrentChartAfterTrustChange();
+            }
         }
     }
 }

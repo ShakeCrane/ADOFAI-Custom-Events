@@ -15,6 +15,17 @@ import sys
 import zipfile
 
 
+RESERVED_DECORATION_PARAMS = {
+    "maskingtarget", "decorationimage", "eventtype", "floor", "active", "visible", "locked", "__pevuid"
+}
+
+
+def is_valid_package_id(pkg_id: str) -> bool:
+    if not pkg_id or pkg_id in (".", "..") or ".." in pkg_id:
+        return False
+    return not any(c.isspace() or ord(c) < 32 or c in '/\\:*?"<>|' for c in pkg_id)
+
+
 def norm_rel(path: str) -> str:
     return path.replace("\\", "/").lstrip("/")
 
@@ -48,8 +59,8 @@ def validate_package(src_dir: str) -> tuple[dict, dict[str, str], str]:
 
     pkg_id = (manifest.get("packageId") or manifest.get("id") or "").strip()
     version = (manifest.get("version") or "").strip()
-    if not pkg_id:
-        raise ValueError("manifest.json missing packageId or id")
+    if not is_valid_package_id(pkg_id):
+        raise ValueError(f"manifest.json invalid packageId/id: {pkg_id!r}")
     if not version:
         raise ValueError("manifest.json missing version")
 
@@ -109,6 +120,18 @@ def validate_package(src_dir: str) -> tuple[dict, dict[str, str], str]:
         deco = ev.get("decoration")
         if isinstance(deco, dict) and deco.get("defaultTag", "") != "":
             raise ValueError(f"{eid}: decoration.defaultTag must be empty string")
+        seen_params: set[str] = set()
+        for param in ev.get("params") or []:
+            if not isinstance(param, dict):
+                raise ValueError(f"{eid}: param entry must be an object")
+            pname = (param.get("name") or "").strip()
+            if not pname:
+                raise ValueError(f"{eid}: param missing name")
+            if pname in seen_params:
+                raise ValueError(f"{eid}: duplicate param name: {pname}")
+            seen_params.add(pname)
+            if kind == "decoration" and pname.lower() in RESERVED_DECORATION_PARAMS:
+                raise ValueError(f"{eid}: param name {pname!r} is reserved by decoration carrier")
 
     return manifest, files, sha_hex
 

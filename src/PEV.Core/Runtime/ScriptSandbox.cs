@@ -30,9 +30,15 @@ namespace PEV.Runtime
         private const int MaxStatementsPerCall = 200_000;
         private const int ColdStartBudgetMs = 250;
         private const int LifecycleBudgetMs = 150;
+        private const int WarmupCallBudgetMs = 200;
         private const int FrameBudgetMs = 25;
         private const int MaxJsonBytes = 1024 * 1024;
         private const int MaxJsonDepth = 32;
+        private const int MaxOverlayBoxes = 64;
+        private const int MaxDecoQuads = 256;
+        private const int MaxCompileEmits = 512;
+
+        private static long _nextScopeSeq;
 
         private sealed class BudgetedTimeoutConstraint : Constraint
         {
@@ -60,6 +66,7 @@ namespace PEV.Runtime
         }
 
         private readonly string _packageId;
+        private readonly string _scopeOwnerId;
         private readonly string _scriptSource;
         private readonly IPackageContext _package;
         private readonly ICoreServices _core;
@@ -71,14 +78,19 @@ namespace PEV.Runtime
         private readonly Dictionary<string, (GameObject Quad, Material Mat)> _decoQuads = new Dictionary<string, (GameObject, Material)>(StringComparer.Ordinal);
         private readonly Dictionary<string, Shader> _shaderCache = new Dictionary<string, Shader>(StringComparer.OrdinalIgnoreCase);
         private static Sprite _whiteSprite;
+        private bool _warmedUp;
         private bool _faulted;
         private bool _disposed;
 
         internal bool IsFaulted => _faulted;
+        internal bool HasHandler(string name) => !_faulted && !_disposed && HasFunction(name);
 
         internal ScriptSandbox(string packageId, string scriptSource, IPackageContext package, ICoreServices core)
         {
             _packageId = packageId;
+            // Unique per-instance owner scope prevents short-lived compile/preview sandboxes from
+            // clearing live runtime overrides owned by the same package!
+            _scopeOwnerId = $"{packageId}@sb{System.Threading.Interlocked.Increment(ref _nextScopeSeq)}";
             _scriptSource = scriptSource ?? "";
             _package = package;
             _core = core;
@@ -237,21 +249,27 @@ namespace PEV.Runtime
         {
             if (_disposed) return;
             _disposed = true;
-            if (!_faulted && HasFunction("onDispose"))
+            try
             {
-                try { InvokeJs("onDispose", FrameBudgetMs); } catch { }
+                if (!_faulted && HasFunction("onDispose"))
+                    InvokeJs("onDispose", FrameBudgetMs);
             }
-            ClearVisualResources();
-            _shaderCache.Clear();
-            _engine?.Dispose();
-            _engine = null;
+            catch { }
+            finally
+            {
+                ClearVisualResources();
+                _shaderCache.Clear();
+                _engine?.Dispose();
+                _engine = null;
+            }
         }
 
         private void ClearVisualResources()
         {
             _cameraChannel?.Dispose();
             _cameraChannel = null;
-            _core.Controls.ClearOwner(_packageId);
+            _core.Controls.ClearOwner(_scopeOwnerId);
+            Core.ResourceScopeRegistry.CleanupOwner(_scopeOwnerId);
 
             foreach (var go in _overlaySprites.Values)
                 if (go != null) UnityEngine.Object.Destroy(go);
@@ -267,21 +285,27 @@ namespace PEV.Runtime
 
         private bool HasFunction(string name)
         {
-            if (_engine == null) return false;
-            var val = _engine.GetValue(name);
-            return val != null && !val.IsUndefined() && !val.IsNull() && val.IsCallable();
+            if (_engine == null || _faulted) return false;
+            try
+            {
+                var val = _engine.GetValue(name);
+                return val != null && !val.IsUndefined() && !val.IsNull() && val.IsCallable();
+            }
+            catch { return false; }
         }
 
         private void InvokeJs(string fnName, int budgetMs, params string[] jsonArgs)
         {
             if (_engine == null || _faulted) return;
-            _timeoutConstraint.SetBudgetMs(budgetMs);
+            int effectiveBudget = !_warmedUp && budgetMs < WarmupCallBudgetMs ? WarmupCallBudgetMs : budgetMs;
+            _timeoutConstraint.SetBudgetMs(effectiveBudget);
             _engine.Constraints.Reset();
             var fn = _engine.GetValue("__pevInvoke");
             var args = new JsValue[jsonArgs.Length + 1];
             args[0] = fnName;
             for (int i = 0; i < jsonArgs.Length; i++) args[i + 1] = jsonArgs[i] ?? "null";
             _engine.Invoke(fn, args);
+            _warmedUp = true;
         }
 
         private void Trip(string stage, Exception e)
@@ -352,7 +376,7 @@ namespace PEV.Runtime
             public void setCameraDelta(double dx, double dy, double rotDeg, double zoomMul)
             {
                 if (_owner._cameraChannel == null)
-                    _owner._cameraChannel = _owner._core.CameraArbitrator.AcquireAdditiveChannel(_owner._packageId);
+                    _owner._cameraChannel = _owner._core.CameraArbitrator.AcquireAdditiveChannel(_owner._scopeOwnerId);
                 _owner._core.CameraArbitrator.SetAdditiveDelta(_owner._cameraChannel, new CameraTransformDelta
                 {
                     PositionOffset = new Vector2((float)SafeNum(dx), (float)SafeNum(dy)),
@@ -375,7 +399,7 @@ namespace PEV.Runtime
 
             public void emitCompile(int floor, string eventType, string propsJson)
             {
-                if (_owner._activeCompilerList == null) return;
+                if (_owner._activeCompilerList == null || _owner._activeCompilerList.Count >= MaxCompileEmits) return;
                 _owner._activeCompilerList.Add((floor, eventType, ParseShallowDict(propsJson)));
             }
 
@@ -387,7 +411,8 @@ namespace PEV.Runtime
 
                 if (!_owner._overlaySprites.TryGetValue(key, out var go) || go == null)
                 {
-                    go = _owner._core.Overlays.CreateOverlayRoot(_owner._packageId, "Overlay_" + key, 100);
+                    if (_owner._overlaySprites.Count >= MaxOverlayBoxes) return;
+                    go = _owner._core.Overlays.CreateOverlayRoot(_owner._scopeOwnerId, "Overlay_" + key, 100);
                     var img = go.AddComponent<Image>();
                     img.sprite = GetWhiteSprite();
                     img.raycastTarget = false;
@@ -441,6 +466,7 @@ namespace PEV.Runtime
 
                 if (!_owner._decoQuads.TryGetValue(uid, out var entry) || entry.Quad == null || entry.Mat == null || entry.Mat.shader != shader)
                 {
+                    if (!_owner._decoQuads.ContainsKey(uid) && _owner._decoQuads.Count >= MaxDecoQuads) return;
                     if (entry.Quad != null) UnityEngine.Object.Destroy(entry.Quad);
                     if (entry.Mat != null) UnityEngine.Object.Destroy(entry.Mat);
 
@@ -515,7 +541,7 @@ namespace PEV.Runtime
                     try { val = Storage.EventInstanceData.Unwrap(JToken.Parse(valueJson)); }
                     catch { return; }
                 }
-                _owner._core.Controls.SetOverride(_owner._packageId, key, val, priority);
+                Bridge.GameControlArbitratorHost.Instance.SetOrReplaceOverride(_owner._scopeOwnerId, key, val, priority);
             }
 
             public string getControl(string key)
@@ -525,7 +551,7 @@ namespace PEV.Runtime
                 return JsonConvert.SerializeObject(val);
             }
 
-            public void clearControls() => _owner._core.Controls.ClearOwner(_owner._packageId);
+            public void clearControls() => _owner._core.Controls.ClearOwner(_owner._scopeOwnerId);
         }
 
         private static void ApplyUniforms(Material mat, JObject uniforms)

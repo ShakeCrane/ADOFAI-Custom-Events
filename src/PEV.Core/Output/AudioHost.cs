@@ -94,9 +94,34 @@ namespace PEV.Output
                     Source.time = Mathf.Clamp((float)clipTimeSeconds, 0f, Mathf.Max(0f, len - 0.01f));
             }
 
+            private bool _pausedByHost;
+
             internal void Pause()
             {
-                if (!_disposed && Source != null && Source.isPlaying) Source.Pause();
+                if (!_disposed && Source != null && Source.isPlaying)
+                {
+                    Source.Pause();
+                    _pausedByHost = true;
+                }
+            }
+
+            internal void Resume()
+            {
+                if (!_disposed && _pausedByHost && Source != null)
+                {
+                    _pausedByHost = false;
+                    Source.UnPause();
+                }
+            }
+
+            internal void Rewind()
+            {
+                _pausedByHost = false;
+                if (!_disposed && Source != null)
+                {
+                    Source.Stop();
+                    Source.time = 0f;
+                }
             }
 
             public void Dispose()
@@ -111,7 +136,7 @@ namespace PEV.Output
 
         private static readonly List<ManagedChannel> Channels = new List<ManagedChannel>();
         private static readonly List<DuckRequest> Ducks = new List<DuckRequest>();
-        private static bool _hasSavedVolume;
+        private static AudioSource _baseVolumeSource;
         private static float _baseSongVolume = 1f;
 
         private static scrConductor Conductor => ADOBase.conductor;
@@ -167,9 +192,14 @@ namespace PEV.Output
             foreach (var ch in Channels) ch.Pause();
         }
 
+        internal static void OnResumeAll()
+        {
+            foreach (var ch in Channels) ch.Resume();
+        }
+
         internal static void OnRewindAll()
         {
-            foreach (var ch in Channels) ch.Pause();
+            foreach (var ch in Channels) ch.Rewind();
             ApplySongDuck();
         }
 
@@ -194,15 +224,18 @@ namespace PEV.Output
         {
             var song = Conductor?.song;
             if (song == null) return;
+            if (_baseVolumeSource != null && !ReferenceEquals(_baseVolumeSource, song))
+                RestoreBaseVolume();
+
             if (Ducks.Count == 0)
             {
                 RestoreBaseVolume();
                 return;
             }
-            if (!_hasSavedVolume)
+            if (_baseVolumeSource == null)
             {
+                _baseVolumeSource = song;
                 _baseSongVolume = song.volume;
-                _hasSavedVolume = true;
             }
             float minGain = 1f;
             for (int i = 0; i < Ducks.Count; i++)
@@ -212,10 +245,9 @@ namespace PEV.Output
 
         private static void RestoreBaseVolume()
         {
-            if (!_hasSavedVolume) return;
-            var song = Conductor?.song;
-            if (song != null) song.volume = _baseSongVolume;
-            _hasSavedVolume = false;
+            if (_baseVolumeSource == null) return;
+            try { _baseVolumeSource.volume = _baseSongVolume; } catch { }
+            _baseVolumeSource = null;
         }
     }
 }
