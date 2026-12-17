@@ -166,7 +166,7 @@ namespace PEV.Bridge
                 }
                 catch { }
                 return new PlayStatsSnapshot(
-                    cur, total, prog, 0, 0, 0, acc, xacc, misses, overloads,
+                    cur, total, prog, GameSignalsHost.CurrentCombo, GameSignalsHost.MaxCombo, 0, acc, xacc, misses, overloads,
                     RDC.auto, GCS.currentSpeedTrial);
             }
         }

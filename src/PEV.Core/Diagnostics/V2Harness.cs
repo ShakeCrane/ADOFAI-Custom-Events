@@ -221,6 +221,7 @@ namespace PEV.Diagnostics
                 editor.Redo();
                 yield return null;
                 var afterRedoEv = editor.levelData.levelEvents.LastOrDefault(e => e.eventType == cgType);
+                if (afterRedoEv != null) cgEv = afterRedoEv;
                 float afterRedo = afterRedoEv != null ? afterRedoEv.GetFloat("exposure") : -999f;
                 undoRedoOk = Mathf.Abs(initialExp) < 0.01f && Mathf.Abs(afterSet - 2.25f) < 0.01f &&
                              Mathf.Abs(afterUndo) < 0.01f && Mathf.Abs(afterRedo - 2.25f) < 0.01f;
@@ -285,7 +286,7 @@ namespace PEV.Diagnostics
             }
             Record("V2-AUDIO-DUCK-ARBITRATION", audioDuckOk, audioDetail);
 
-            // 10. Control arbitration stack test
+            // 10. Control arbitration stack + real Harmony/gameplay enforcement test
             var cLow = CoreServices.Instance.Controls.SetOverride("o1", "test.key", "low", priority: 1);
             var cHigh = CoreServices.Instance.Controls.SetOverride("o2", "test.key", "high", priority: 10);
             CoreServices.Instance.Controls.TryGetEffective("test.key", out var eff1);
@@ -296,6 +297,176 @@ namespace PEV.Diagnostics
             Record("V2-CONTROL-ARBITRATION",
                 Equals(eff1, "high") && Equals(eff2, "low") && !anyLeft,
                 $"eff1={eff1} eff2={eff2} cleared={!anyLeft}");
+
+            // 10b. Live enforcement of ControlKeys (JudgeScale, NoFail, CameraZoom, HitsoundVolume, InputLocked)
+            var baseMargin = scrMisc.GetHitMarginInSec(Difficulty.Normal, 0.14, 120f, 1f, 1.0);
+            var hJudge = CoreServices.Instance.Controls.SetOverride("enf", ControlKeys.JudgeScale, 4.0);
+            var wideMargin = scrMisc.GetHitMarginInSec(Difficulty.Normal, 0.14, 120f, 1f, 1.0);
+            hJudge.Dispose();
+            var restoredMargin = scrMisc.GetHitMarginInSec(Difficulty.Normal, 0.14, 120f, 1f, 1.0);
+            bool judgeEnforced = wideMargin != baseMargin && restoredMargin == baseMargin;
+
+            bool origNoFail = ADOBase.controller != null && ADOBase.controller.noFail;
+            var hNoFail = CoreServices.Instance.Controls.SetOverride("enf", ControlKeys.NoFail, !origNoFail);
+            bool flippedNoFail = ADOBase.controller != null && ADOBase.controller.noFail == !origNoFail;
+            hNoFail.Dispose();
+            bool restoredNoFail = ADOBase.controller != null && ADOBase.controller.noFail == origNoFail;
+
+            float origHsVol = ADOBase.conductor != null ? ADOBase.conductor.hitSoundVolume : -1f;
+            var hHsVol = CoreServices.Instance.Controls.SetOverride("enf", ControlKeys.HitsoundVolume, 0.25f);
+            bool setHsVol = ADOBase.conductor != null && Mathf.Abs(ADOBase.conductor.hitSoundVolume - 0.25f) < 0.01f;
+            hHsVol.Dispose();
+            bool restoredHsVol = ADOBase.conductor != null && Mathf.Abs(ADOBase.conductor.hitSoundVolume - origHsVol) < 0.01f;
+
+            float origOrtho = cam != null && cam.orthographic ? cam.orthographicSize : 0f;
+            var hZoom = CoreServices.Instance.Controls.SetOverride("enf", ControlKeys.CameraZoom, 1.5f);
+            yield return new WaitForEndOfFrame();
+            float zoomedOrtho = cam != null && cam.orthographic ? cam.orthographicSize : 0f;
+            hZoom.Dispose();
+            yield return new WaitForEndOfFrame();
+            float restoredOrtho = cam != null && cam.orthographic ? cam.orthographicSize : 0f;
+            bool zoomEnforced = origOrtho > 0f && Mathf.Abs(zoomedOrtho - origOrtho * 1.5f) < 0.05f &&
+                                Mathf.Abs(restoredOrtho - origOrtho) < 0.05f;
+
+            var hLock = CoreServices.Instance.Controls.SetOverride("enf", ControlKeys.InputLocked, true);
+            bool lockOn = PEV.Bridge.GameControlArbitratorHost.IsInputLocked();
+            hLock.Dispose();
+            bool lockOff = !PEV.Bridge.GameControlArbitratorHost.IsInputLocked();
+
+            Record("V2-CONTROL-ENFORCE-LIVE",
+                judgeEnforced && flippedNoFail && restoredNoFail && setHsVol && restoredHsVol && zoomEnforced && lockOn && lockOff,
+                $"judge=({baseMargin}->{wideMargin}->{restoredMargin}) noFail={flippedNoFail}/{restoredNoFail} hsVol={setHsVol}/{restoredHsVol} zoom={zoomEnforced}({origOrtho:F2}->{zoomedOrtho:F2}->{restoredOrtho:F2}) lock={lockOn}/{lockOff}");
+
+            // 10c. InspectorSlotHost MountUnityUi UGUI slot wiring test
+            bool uguiMounted = false;
+            bool uguiParentedInPanel = false;
+            bool uguiActiveOnSelect = false;
+            bool uguiHiddenOnDeselect = false;
+            {
+                var probeWidget = new ProbeUguiWidget();
+                var widgetsField = AccessTools.Field(typeof(InspectorSlotHost), "Widgets");
+                var mountedType = typeof(InspectorSlotHost).GetNestedType("MountedWidget", System.Reflection.BindingFlags.NonPublic);
+                var widgetsList = widgetsField?.GetValue(null) as System.Collections.IList;
+                if (widgetsList != null && mountedType != null && cgEv != null)
+                {
+                    var mw = Activator.CreateInstance(mountedType);
+                    AccessTools.Field(mountedType, "PackageId").SetValue(mw, "pev.color-grading");
+                    AccessTools.Field(mountedType, "Widget").SetValue(mw, probeWidget);
+                    widgetsList.Add(mw);
+                    InspectorSlotHost.InvalidateSelection();
+
+                    if (editor.floors != null && editor.floors.Count > 1)
+                        editor.SelectFloor(editor.floors[1]);
+                    editor.levelEventsPanel.ShowInspector(true, true);
+                    editor.levelEventsPanel.ShowPanelOfEvent(cgEv);
+                    yield return null;
+                    yield return null;
+                    uguiMounted = probeWidget.MountedContainer != null;
+                    uguiParentedInPanel = probeWidget.MountedContainer != null && probeWidget.MountedContainer.parent != null;
+                    uguiActiveOnSelect = probeWidget.MountedContainer != null && probeWidget.MountedContainer.gameObject.activeSelf;
+
+                    var selCheck = editor.levelEventsPanel?.selectedEvent;
+                    bool showInspectorCheck = editor.levelEventsPanel != null && editor.levelEventsPanel.showInspector;
+                    bool ipActive = editor.levelEventsPanel != null && editor.levelEventsPanel.gameObject.activeInHierarchy;
+                    var panelCheck = selCheck != null ? editor.levelEventsPanel?.GetPanelOfType(selCheck) : null;
+                    bool panelActive = panelCheck != null && panelCheck.gameObject.activeInHierarchy;
+                    EventManifest selMan = null;
+                    bool tryMut = selCheck != null && LevelStorage.TryCreateMutation(selCheck, out _, out selMan);
+                    string selPkg = selMan?.PackageId ?? "null";
+
+                    editor.levelEventsPanel.ShowInspector(false, true);
+                    yield return null;
+                    yield return null;
+                    uguiHiddenOnDeselect = probeWidget.MountedContainer != null && !probeWidget.MountedContainer.gameObject.activeSelf;
+
+                    widgetsList.Remove(mw);
+                    if (probeWidget.MountedContainer != null) UnityEngine.Object.Destroy(probeWidget.MountedContainer.gameObject);
+                    Record("V2-INSPECTOR-UGUI-SLOT",
+                        uguiMounted && uguiParentedInPanel && uguiActiveOnSelect && uguiHiddenOnDeselect,
+                        $"mounted={uguiMounted} parented={uguiParentedInPanel} activeOnSel={uguiActiveOnSelect} hiddenOnDesel={uguiHiddenOnDeselect} (sel={(selCheck != null)} showInsp={showInspectorCheck} ipAct={ipActive} panAct={panelActive} mut={tryMut} pkg={selPkg} editing={EditorHostImpl.IsEditing(editor)})");
+                }
+                else
+                {
+                    Record("V2-INSPECTOR-UGUI-SLOT", false, "inspector probe setup failed");
+                }
+            }
+
+            // 10d. ScriptSandbox sustained multi-frame execution + infinite-loop & OOM fault isolation
+            bool sbSustainedOk = false;
+            bool sbInfLoopIsolated = false;
+            long sbInfLoopMs = -1;
+            bool sbMemBombIsolated = false;
+            {
+                var pkgCtx = ChartPackages.Active.First().Context;
+                // Healthy script running across >320ms wall clock & 40 frames (proves Constraints.Reset() works)
+                using (var healthy = new ScriptSandbox("test.healthy", "var ticks = 0; function onUpdate(c){ ticks++; pev.controls.set('test.ticks', ticks, 1); }", pkgCtx, CoreServices.Instance))
+                {
+                    var fctx = new PEV.Contracts.Lifecycle.FrameContext(0.1, 1.0, 0.2, 0.016f, 0.016f, 0, 120f, 1f, false);
+                    for (int i = 0; i < 40; i++)
+                    {
+                        healthy.OnFrameUpdate(fctx);
+                        if (i == 20) yield return new WaitForSecondsRealtime(0.32f);
+                    }
+                    CoreServices.Instance.Controls.TryGetEffective("test.ticks", out var tickVal);
+                    sbSustainedOk = !healthy.IsFaulted && tickVal != null && Convert.ToInt32(tickVal) == 40;
+                }
+                CoreServices.Instance.Controls.ClearOwner("test.healthy");
+
+                // Infinite loop in onUpdate must trip within per-frame budget (~25ms), never freeze
+                using (var infLoop = new ScriptSandbox("test.infloop", "function onUpdate(){ while(true){} }", pkgCtx, CoreServices.Instance))
+                {
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    infLoop.OnFrameUpdate(new PEV.Contracts.Lifecycle.FrameContext(0.1, 1.0, 0.2, 0.016f, 0.016f, 0, 120f, 1f, false));
+                    sw.Stop();
+                    sbInfLoopMs = sw.ElapsedMilliseconds;
+                    sbInfLoopIsolated = infLoop.IsFaulted && sbInfLoopMs < 180;
+                }
+
+                // Memory/statement bomb must trip cleanly without throwing out
+                using (var memBomb = new ScriptSandbox("test.membomb", "function onUpdate(){ var a=[]; for(var i=0;i<100000;i++) a.push(new Array(2048)); }", pkgCtx, CoreServices.Instance))
+                {
+                    memBomb.OnFrameUpdate(new PEV.Contracts.Lifecycle.FrameContext(0.1, 1.0, 0.2, 0.016f, 0.016f, 0, 120f, 1f, false));
+                    sbMemBombIsolated = memBomb.IsFaulted;
+                }
+            }
+            Record("V2-JS-SANDBOX-BUDGET-ISOLATION",
+                sbSustainedOk && sbInfLoopIsolated && sbMemBombIsolated,
+                $"sustained={sbSustainedOk} infLoop={sbInfLoopIsolated}({sbInfLoopMs}ms) memBomb={sbMemBombIsolated}");
+
+            // 10e. ChartExport multi-event PackageId match + String file sidecar + virtual carrier filtering
+            string tempLutPath = Path.Combine(Path.GetDirectoryName(_chartPath), "v2_export_test.cube");
+            string tempExportDir = Path.Combine(Path.GetDirectoryName(_chartPath), "_v2_export_tmp");
+            bool exportOk = false;
+            string exportDetail = "";
+            if (cgEv != null && LevelStorage.TryCreateMutation(cgEv, out var cgExportMut, out _))
+                cgExportMut.Set("lutFile", "v2_export_test.cube");
+            var nfsExportType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.noise-field-state");
+            addEventMethod?.Invoke(editor, new object[] { 2, nfsExportType });
+            yield return null;
+            try
+            {
+                File.WriteAllText(tempLutPath, "LUT_3D_SIZE 2\n0 0 0\n1 0 0\n0 1 0\n1 1 0\n0 0 1\n1 0 1\n0 1 1\n1 1 1\n");
+                Directory.CreateDirectory(tempExportDir);
+                if (!string.IsNullOrEmpty(scnGame.instance?.levelPath))
+                    File.WriteAllText(scnGame.instance.levelPath, editor.levelData.Encode());
+                var getExport = AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles",
+                    new[] { typeof(string), typeof(bool).MakeByRefType(), typeof(DLCManager[]).MakeByRefType() });
+                object[] invokeArgs = { tempExportDir, false, null };
+                var files = getExport?.Invoke(editor, invokeArgs) as List<string>;
+                bool hasNoisePkg = files != null && files.Any(f => f.EndsWith("NoiseField.event", StringComparison.OrdinalIgnoreCase));
+                bool hasCgPkg = files != null && files.Any(f => f.EndsWith("ColorGrading.event", StringComparison.OrdinalIgnoreCase));
+                bool hasLutSidecar = files != null && files.Any(f => f.EndsWith("v2_export_test.cube", StringComparison.OrdinalIgnoreCase));
+                bool noVirtualCarrier = files != null && !files.Any(f => f.Replace('\\', '/').Contains("pev/"));
+                exportOk = hasNoisePkg && hasCgPkg && hasLutSidecar && noVirtualCarrier;
+                exportDetail = $"noisePkg={hasNoisePkg} cgPkg={hasCgPkg} lut={hasLutSidecar} noVirtual={noVirtualCarrier} count={files?.Count ?? -1}";
+            }
+            catch (Exception e) { exportDetail = (e.InnerException ?? e).Message; }
+            finally
+            {
+                try { if (File.Exists(tempLutPath)) File.Delete(tempLutPath); } catch { }
+                try { if (Directory.Exists(tempExportDir)) Directory.Delete(tempExportDir, true); } catch { }
+            }
+            Record("V2-CHART-EXPORT-DISCOVERY", exportOk, exportDetail);
 
             // 11. Live playback with all 7 events + BlackHole + Video + NoiseFieldState + Rewind
             var bhType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.black-hole");
@@ -322,6 +493,37 @@ namespace PEV.Diagnostics
 
             Record("V2-ALL7-LIVE-PLAY-AND-REWIND", playOk, playErr);
 
+            // 11b. Non-editor play-mode (scnGame) TrustGate block -> approve -> live reload test
+            bool playModeTrustOk = false;
+            string playModeDetail = "";
+            {
+                foreach (var rec in Plugin.Trust.TrustedRecords.ToList())
+                    Plugin.Trust.Revoke(rec.Sha256);
+
+                GCS.customLevelPaths = new[] { _chartPath };
+                GCS.customLevelIndex = 0;
+                GCS.loadCustomFromBundle = false;
+                UnityEngine.SceneManagement.SceneManager.LoadScene("scnGame");
+                float t0 = Time.unscaledTime;
+                while ((scnGame.instance == null || ADOBase.editor != null) && Time.unscaledTime - t0 < 20f)
+                    yield return null;
+                yield return new WaitForSecondsRealtime(1.0f);
+
+                bool inPlayScene = scnGame.instance != null && ADOBase.editor == null;
+                int pendingInPlay = Plugin.Trust.Pending.Count;
+                int nativeBeforeApprove = ChartPackages.Active.Count(p => p.NativeModule != null);
+
+                foreach (var req in Plugin.Trust.Pending.ToList())
+                    Plugin.Trust.ApprovePermanently(req);
+                ChartPackages.ReloadCurrentChartAfterTrustChange();
+                yield return new WaitForSecondsRealtime(1.2f);
+
+                int nativeAfterApprove = ChartPackages.Active.Count(p => p.NativeModule != null);
+                playModeTrustOk = inPlayScene && pendingInPlay == 4 && nativeBeforeApprove == 0 && nativeAfterApprove == 4;
+                playModeDetail = $"inPlay={inPlayScene} pending={pendingInPlay} nativeBefore={nativeBeforeApprove} nativeAfter={nativeAfterApprove}";
+            }
+            Record("V2-PLAYMODE-SCNGAME-TRUST-RELOAD", playModeTrustOk, playModeDetail);
+
             // 12. Clean unload verification
             ChartPackages.Unload();
             LevelStorage.Clear();
@@ -331,6 +533,21 @@ namespace PEV.Diagnostics
 
             try { if (File.Exists(savedPath)) File.Delete(savedPath); } catch { }
             FinishAndQuit();
+        }
+
+        private sealed class ProbeUguiWidget : IInspectorWidget
+        {
+            internal RectTransform MountedContainer;
+            public void OnSelectionChanged(IReadOnlyList<PEV.Contracts.Storage.IParamMutation> selection) { }
+            public void OnTransactionApplied(EditorTransactionKind kind) { }
+            public void OnDrawOverlayGui(Rect safeArea) { }
+            public void MountUnityUi(RectTransform hostContainer)
+            {
+                MountedContainer = hostContainer;
+                var child = new GameObject("ProbeChild", typeof(RectTransform));
+                child.transform.SetParent(hostContainer, worldPositionStays: false);
+            }
+            public void Dispose() { }
         }
 
         private IEnumerator WaitEditorReady(scnEditor editor)
@@ -355,7 +572,8 @@ namespace PEV.Diagnostics
                 File.WriteAllLines(_reportPath, lines);
             }
             catch (Exception e) { Plugin.Log("failed writing harness report: " + e); }
-            Environment.Exit(fail == 0 ? 0 : 1);
+            try { System.Diagnostics.Process.GetCurrentProcess().Kill(); }
+            catch { Environment.Exit(fail == 0 ? 0 : 1); }
         }
     }
 }

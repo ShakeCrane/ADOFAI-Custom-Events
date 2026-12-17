@@ -11,6 +11,7 @@ function onDispose() {
 }
 
 function onTrigger(inst, ctx) {
+  if (ctx.isStartReplay) return;
   var p = inst.params || {};
   var strength = Math.max(0, Number(p.strength != null ? p.strength : 0.8));
   var beats = Math.max(0, Number(p.duration != null ? p.duration : 2));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
 using System.Linq;
 using Jint;
@@ -26,8 +27,37 @@ namespace PEV.Runtime
     {
         private const int MaxMemoryBytes = 32 * 1024 * 1024;
         private const uint MaxArraySize = 65536;
+        private const int MaxStatementsPerCall = 200_000;
+        private const int ColdStartBudgetMs = 250;
+        private const int LifecycleBudgetMs = 150;
+        private const int FrameBudgetMs = 25;
         private const int MaxJsonBytes = 1024 * 1024;
         private const int MaxJsonDepth = 32;
+
+        private sealed class BudgetedTimeoutConstraint : Constraint
+        {
+            private readonly Stopwatch _sw = new Stopwatch();
+            private long _budgetTicks;
+            private int _budgetMs;
+
+            internal BudgetedTimeoutConstraint(int initialBudgetMs) => SetBudgetMs(initialBudgetMs);
+
+            internal void SetBudgetMs(int ms)
+            {
+                _budgetMs = Math.Max(1, ms);
+                _budgetTicks = (long)(Stopwatch.Frequency * (_budgetMs / 1000.0));
+            }
+
+            public override bool IsAmortizable => true;
+
+            public override void Reset() => _sw.Restart();
+
+            public override void Check()
+            {
+                if (_sw.ElapsedTicks > _budgetTicks)
+                    throw new TimeoutException($"script execution exceeded {_budgetMs}ms budget");
+            }
+        }
 
         private readonly string _packageId;
         private readonly string _scriptSource;
@@ -35,6 +65,7 @@ namespace PEV.Runtime
         private readonly ICoreServices _core;
 
         private Engine _engine;
+        private BudgetedTimeoutConstraint _timeoutConstraint;
         private IDisposable _cameraChannel;
         private readonly Dictionary<string, GameObject> _overlaySprites = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private readonly Dictionary<string, (GameObject Quad, Material Mat)> _decoQuads = new Dictionary<string, (GameObject, Material)>(StringComparer.Ordinal);
@@ -43,31 +74,46 @@ namespace PEV.Runtime
         private bool _faulted;
         private bool _disposed;
 
+        internal bool IsFaulted => _faulted;
+
         internal ScriptSandbox(string packageId, string scriptSource, IPackageContext package, ICoreServices core)
         {
             _packageId = packageId;
             _scriptSource = scriptSource ?? "";
             _package = package;
             _core = core;
-            BuildEngine(coldTimeoutMs: 250);
+            try
+            {
+                BuildEngine(ColdStartBudgetMs);
+            }
+            catch (Exception e)
+            {
+                Trip("init", e);
+            }
         }
 
         private void BuildEngine(int coldTimeoutMs)
         {
             _engine?.Dispose();
+            _timeoutConstraint = new BudgetedTimeoutConstraint(coldTimeoutMs);
             _engine = new Engine(opts =>
             {
                 opts.LimitMemory(MaxMemoryBytes);
                 opts.MaxArraySize(MaxArraySize);
-                opts.TimeoutInterval(TimeSpan.FromMilliseconds(coldTimeoutMs));
+                opts.MaxStatements(MaxStatementsPerCall);
                 opts.RegexTimeoutInterval(TimeSpan.FromMilliseconds(200));
                 opts.LimitRecursion(64);
                 opts.Strict(false);
+                opts.Constraints.Constraints.Add(_timeoutConstraint);
             });
 
             var host = new JsHostBridge(this);
             _engine.SetValue("__pevHost", host);
+            _timeoutConstraint.SetBudgetMs(coldTimeoutMs);
+            _engine.Constraints.Reset();
             _engine.Execute(BootstrapJs);
+            _timeoutConstraint.SetBudgetMs(coldTimeoutMs);
+            _engine.Constraints.Reset();
             _engine.Execute(_scriptSource);
         }
 
@@ -81,7 +127,7 @@ namespace PEV.Runtime
             try
             {
                 string json = SerializeInstances(instances);
-                InvokeJs("onCompile", json);
+                InvokeJs("onCompile", LifecycleBudgetMs, json);
                 foreach (var item in emitted)
                 {
                     if (!compiler.EmitNativeEvent(item.floor, item.type, item.values, out string err))
@@ -95,7 +141,7 @@ namespace PEV.Runtime
         public void OnSessionStart(IReadOnlyList<IParamSnapshot> instances)
         {
             if (_faulted || _disposed || !HasFunction("onStart")) return;
-            try { InvokeJs("onStart", SerializeInstances(instances)); }
+            try { InvokeJs("onStart", LifecycleBudgetMs, SerializeInstances(instances)); }
             catch (Exception e) { Trip("onStart", e); }
         }
 
@@ -115,7 +161,7 @@ namespace PEV.Runtime
                     pitch = SafeNum(ctx.EffectivePitch),
                     isStartReplay = ctx.IsStartReplay
                 });
-                InvokeJs("onTrigger", instJson, ctxJson);
+                InvokeJs("onTrigger", FrameBudgetMs, instJson, ctxJson);
             }
             catch (Exception e) { Trip("onTrigger", e); }
         }
@@ -137,7 +183,7 @@ namespace PEV.Runtime
                     pitch = SafeNum(ctx.EffectivePitch),
                     paused = ctx.IsPaused
                 });
-                InvokeJs("onUpdate", ctxJson);
+                InvokeJs("onUpdate", FrameBudgetMs, ctxJson);
             }
             catch (Exception e) { Trip("onUpdate", e); }
         }
@@ -157,7 +203,7 @@ namespace PEV.Runtime
                     pitch = SafeNum(ctx.EffectivePitch),
                     paused = ctx.IsPaused
                 });
-                InvokeJs("onLateUpdate", ctxJson);
+                InvokeJs("onLateUpdate", FrameBudgetMs, ctxJson);
             }
             catch (Exception e) { Trip("onLateUpdate", e); }
         }
@@ -165,7 +211,7 @@ namespace PEV.Runtime
         public void OnPauseChanged(bool paused)
         {
             if (_faulted || _disposed || !HasFunction("onPause")) return;
-            try { InvokeJs("onPause", paused ? "true" : "false"); }
+            try { InvokeJs("onPause", FrameBudgetMs, paused ? "true" : "false"); }
             catch (Exception e) { Trip("onPause", e); }
         }
 
@@ -175,7 +221,7 @@ namespace PEV.Runtime
             if (_faulted || _disposed) return;
             if (HasFunction("onRewind"))
             {
-                try { InvokeJs("onRewind", JsonConvert.SerializeObject(new { floor = ctx.TargetFloor, isRestart = ctx.IsRestart })); }
+                try { InvokeJs("onRewind", FrameBudgetMs, JsonConvert.SerializeObject(new { floor = ctx.TargetFloor, isRestart = ctx.IsRestart })); }
                 catch (Exception e) { Trip("onRewind", e); }
             }
         }
@@ -183,7 +229,7 @@ namespace PEV.Runtime
         internal void RunEditorPreview(IReadOnlyList<IParamSnapshot> instances, float dt)
         {
             if (_faulted || _disposed || !HasFunction("onEditorPreview")) return;
-            try { InvokeJs("onEditorPreview", SerializeInstances(instances), SafeNum(dt).ToString(CultureInfo.InvariantCulture)); }
+            try { InvokeJs("onEditorPreview", FrameBudgetMs, SerializeInstances(instances), SafeNum(dt).ToString(CultureInfo.InvariantCulture)); }
             catch (Exception e) { Trip("onEditorPreview", e); }
         }
 
@@ -193,7 +239,7 @@ namespace PEV.Runtime
             _disposed = true;
             if (!_faulted && HasFunction("onDispose"))
             {
-                try { InvokeJs("onDispose"); } catch { }
+                try { InvokeJs("onDispose", FrameBudgetMs); } catch { }
             }
             ClearVisualResources();
             _shaderCache.Clear();
@@ -226,8 +272,11 @@ namespace PEV.Runtime
             return val != null && !val.IsUndefined() && !val.IsNull() && val.IsCallable();
         }
 
-        private void InvokeJs(string fnName, params string[] jsonArgs)
+        private void InvokeJs(string fnName, int budgetMs, params string[] jsonArgs)
         {
+            if (_engine == null || _faulted) return;
+            _timeoutConstraint.SetBudgetMs(budgetMs);
+            _engine.Constraints.Reset();
             var fn = _engine.GetValue("__pevInvoke");
             var args = new JsValue[jsonArgs.Length + 1];
             args[0] = fnName;
@@ -456,6 +505,27 @@ namespace PEV.Runtime
                 _owner._core.Audio.GetSongSpectrum(buf);
                 return JsonConvert.SerializeObject(buf);
             }
+
+            public void setControl(string key, string valueJson, int priority)
+            {
+                if (string.IsNullOrEmpty(key)) return;
+                object val = null;
+                if (!string.IsNullOrEmpty(valueJson) && valueJson != "null")
+                {
+                    try { val = Storage.EventInstanceData.Unwrap(JToken.Parse(valueJson)); }
+                    catch { return; }
+                }
+                _owner._core.Controls.SetOverride(_owner._packageId, key, val, priority);
+            }
+
+            public string getControl(string key)
+            {
+                if (string.IsNullOrEmpty(key) || !_owner._core.Controls.TryGetEffective(key, out var val))
+                    return "null";
+                return JsonConvert.SerializeObject(val);
+            }
+
+            public void clearControls() => _owner._core.Controls.ClearOwner(_owner._packageId);
         }
 
         private static void ApplyUniforms(Material mat, JObject uniforms)
@@ -610,6 +680,11 @@ var pev = (function(h) {
     },
     audio: {
       spectrum: function(bins) { return parse(h.getAudioSpectrum(bins | 0)); }
+    },
+    controls: {
+      set: function(key, val, priority) { h.setControl(String(key), JSON.stringify(val), priority | 0); },
+      get: function(key) { return parse(h.getControl(String(key))); },
+      clear: function() { h.clearControls(); }
     }
   };
 })(__pevHost);

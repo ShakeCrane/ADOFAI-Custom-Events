@@ -42,17 +42,30 @@ namespace PEV.Editor
                         if (definitions == null)
                             definitions = EventLoader.ScanChartDirectory(directory).Loaded
                                 .ToLookup(manifest => manifest.Id, StringComparer.Ordinal);
-                        string package = state.Entries.FirstOrDefault(item => item.PackageId == data.Id)?.File;
-                        var candidates = definitions[data.Id].Where(manifest => string.IsNullOrEmpty(package) ||
-                            string.Equals(Path.GetFileName(manifest.SourcePath), package, StringComparison.OrdinalIgnoreCase));
+                        var allForEvent = definitions[data.Id].ToList();
+                        if (allForEvent.Count == 0) continue;
+
+                        // Match declared chart package filename by the manifest's PackageId (not EventId)
+                        // so multi-event packages resolve secondary event IDs accurately.
+                        var candidates = allForEvent.Where(manifest =>
+                        {
+                            string declaredFile = state.Entries.FirstOrDefault(item =>
+                                string.Equals(item.PackageId, manifest.PackageId, StringComparison.Ordinal))?.File;
+                            return string.IsNullOrEmpty(declaredFile) ||
+                                string.Equals(Path.GetFileName(manifest.SourcePath), declaredFile, StringComparison.OrdinalIgnoreCase);
+                        });
                         var matches = candidates.Take(2).ToList();
                         if (matches.Count != 1) continue;
-                        // Legacy and subsidiary charts may have carriers but no pevEvents filename yet.
+                        // Legacy and subsidiary charts may have carriers but no pev filename yet.
                         string source = matches[0].SourcePath;
                         if (known.Add(source)) __result.Add(source);
                         foreach (var param in matches[0].Params)
                         {
-                            if (param.Type != "File") continue;
+                            bool isExplicitFile = string.Equals(param.Type, "File", StringComparison.Ordinal) ||
+                                !string.IsNullOrEmpty(param.FileKind);
+                            bool isPossibleFileString = string.Equals(param.Type, "String", StringComparison.Ordinal);
+                            if (!isExplicitFile && !isPossibleFileString) continue;
+
                             string value = data.Raw.TryGetValue(param.Name, out var stored)
                                 ? stored.Type == JTokenType.String ? stored.Value<string>() : null
                                 : param.Default as string;
@@ -61,8 +74,10 @@ namespace PEV.Editor
                             // The game's ZIP writer stores basenames. A path with a directory
                             // component needs to be shipped in a directory-preserving archive.
                             if (value.IndexOfAny(new[] { '/', '\\' }) >= 0) continue;
+                            if (!isExplicitFile && !Path.HasExtension(value)) continue;
+
                             string path = ChartPackages.ResolveChartAsset(value, directory);
-                            if (path != null && known.Add(path)) __result.Add(path);
+                            if (path != null && File.Exists(path) && known.Add(path)) __result.Add(path);
                         }
                     }
                 }

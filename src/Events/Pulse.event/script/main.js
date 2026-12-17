@@ -14,6 +14,8 @@ function onDispose() { clearAll(); }
 function onTrigger(inst, ctx) {
   var p = inst.params || {};
   var duration = Math.max(0.05, Number(p.duration != null ? p.duration : 4));
+  var startTime = ctx.isStartReplay && ctx.triggerTime > 0 ? ctx.triggerTime : ctx.songPosition;
+  if (ctx.isStartReplay && ctx.songPosition >= startTime + duration) return;
   var cycles = Math.max(0.25, Number(p.cycles != null ? p.cycles : 2));
   var size = Math.max(0.01, Number(p.size != null ? p.size : 0.8));
   var drift = Math.max(0, Number(p.drift != null ? p.drift : 0.25));
@@ -21,7 +23,7 @@ function onTrigger(inst, ctx) {
 
   activePulses.push({
     key: "pulse_" + inst.uid,
-    startTime: ctx.songPosition,
+    startTime: startTime,
     duration: duration,
     cycles: cycles,
     size: size,

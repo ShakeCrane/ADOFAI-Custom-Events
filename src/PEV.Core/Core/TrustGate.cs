@@ -179,6 +179,7 @@ namespace PEV.Core
         private static TrustPromptOverlay _instance;
         private Rect _windowRect = new Rect(0, 0, 560, 290);
         private bool _positioned;
+        private bool _pausedPlayMode;
 
         internal static void EnsureVisible()
         {
@@ -186,6 +187,33 @@ namespace PEV.Core
             var go = new GameObject("PEV.TrustPromptOverlay");
             DontDestroyOnLoad(go);
             _instance = go.AddComponent<TrustPromptOverlay>();
+        }
+
+        private void Update()
+        {
+            var gate = Plugin.Trust;
+            bool hasPending = gate != null && gate.HasPending;
+
+            // Pause live non-editor play mode while waiting for SHA-256 trust confirmation.
+            var ctrl = ADOBase.controller;
+            bool inLivePlayMode = ADOBase.editor == null && ctrl != null && ctrl.gameworld;
+            if (hasPending && inLivePlayMode && !ctrl.paused && !_pausedPlayMode)
+            {
+                try
+                {
+                    ctrl.TogglePauseGame();
+                    _pausedPlayMode = ctrl.paused;
+                }
+                catch { }
+            }
+            else if (!hasPending && _pausedPlayMode)
+            {
+                _pausedPlayMode = false;
+                if (inLivePlayMode && ctrl.paused)
+                {
+                    try { ctrl.TogglePauseGame(); } catch { }
+                }
+            }
         }
 
         private void OnGUI()
@@ -228,7 +256,11 @@ namespace PEV.Core
             if (GUILayout.Button("信任并加载（不再询问）", GUILayout.Height(30)))
             {
                 gate.ApprovePermanently(req);
-                if (!gate.HasPending) ChartPackages.ReloadCurrentChartAfterTrustChange();
+                if (!gate.HasPending)
+                {
+                    _pausedPlayMode = false;
+                    ChartPackages.ReloadCurrentChartAfterTrustChange();
+                }
             }
             GUILayout.Space(12);
             if (GUILayout.Button("拒绝（仅只读占位）", GUILayout.Height(30)))

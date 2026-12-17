@@ -90,13 +90,17 @@ namespace PEV.Runtime
                         tempRt?.OnCompileChart(compiler, instances);
                     }
                 }
-                else if (pkg.Primary.Tier == RuntimeTier.Script)
+
+                if (pkg.Primary.Tier == RuntimeTier.Script || pkg.Primary.Tier == RuntimeTier.Hybrid)
                 {
-                    string js = pkg.Context.Assets.ReadAllText(pkg.Primary.ScriptEntry);
-                    if (!string.IsNullOrEmpty(js))
+                    foreach (var group in GroupScriptSlices(pkg, instances))
                     {
-                        using (var sb = new ScriptSandbox(pkg.PackageId, js, pkg.Context, CoreServices.Instance))
-                            sb.OnCompileChart(compiler, instances);
+                        string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
+                        if (!string.IsNullOrEmpty(js))
+                        {
+                            using (var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance))
+                                sb.OnCompileChart(compiler, group.Instances);
+                        }
                     }
                 }
             }
@@ -113,38 +117,73 @@ namespace PEV.Runtime
             foreach (var pkg in ChartPackages.Active)
             {
                 var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId);
-                IEventRuntime runtime = null;
 
                 if (pkg.NativeModule != null)
                 {
-                    runtime = pkg.NativeModule.CreateRuntime(new SessionInfo
+                    var nativeRt = pkg.NativeModule.CreateRuntime(new SessionInfo
                     {
                         IsEditorPlaytest = isEditor,
                         StartFloor = startFloor,
                         PackageInstances = instances
                     });
-                }
-                else if (pkg.Primary.Tier == RuntimeTier.Script)
-                {
-                    string js = pkg.Context.Assets.ReadAllText(pkg.Primary.ScriptEntry);
-                    if (!string.IsNullOrEmpty(js))
-                        runtime = new ScriptSandbox(pkg.PackageId, js, pkg.Context, CoreServices.Instance);
+                    if (nativeRt != null)
+                    {
+                        ActiveRuntimes.Add(new ActivePackageRuntime
+                        {
+                            PackageId = pkg.PackageId,
+                            Runtime = nativeRt,
+                            Instances = instances,
+                            ActionQueue = BuildActionQueue(instances)
+                        });
+                    }
                 }
 
-                if (runtime == null) continue;
-                var entry = new ActivePackageRuntime
+                if (pkg.Primary.Tier == RuntimeTier.Script || pkg.Primary.Tier == RuntimeTier.Hybrid)
                 {
-                    PackageId = pkg.PackageId,
-                    Runtime = runtime,
-                    Instances = instances,
-                    ActionQueue = BuildActionQueue(instances)
-                };
-                ActiveRuntimes.Add(entry);
+                    foreach (var group in GroupScriptSlices(pkg, instances))
+                    {
+                        string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
+                        if (string.IsNullOrEmpty(js)) continue;
+                        var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance);
+                        ActiveRuntimes.Add(new ActivePackageRuntime
+                        {
+                            PackageId = group.OwnerId,
+                            Runtime = sb,
+                            Instances = group.Instances,
+                            ActionQueue = BuildActionQueue(group.Instances)
+                        });
+                    }
+                }
             }
 
             _sessionArmed = ActiveRuntimes.Count > 0;
             _wasPlaying = false;
             _lastFloor = -1;
+        }
+
+        private static List<(string OwnerId, string ScriptPath, List<IParamSnapshot> Instances)> GroupScriptSlices(
+            ChartPackages.LoadedPackage pkg, List<IParamSnapshot> allInstances)
+        {
+            var byScript = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+            foreach (var ev in pkg.Events)
+            {
+                if (string.IsNullOrWhiteSpace(ev.ScriptEntry)) continue;
+                if (!byScript.TryGetValue(ev.ScriptEntry, out var ids))
+                    byScript[ev.ScriptEntry] = ids = new HashSet<string>(StringComparer.Ordinal);
+                ids.Add(ev.Id);
+            }
+
+            var slices = new List<(string, string, List<IParamSnapshot>)>(byScript.Count);
+            bool multi = byScript.Count > 1 || pkg.Primary.Tier == RuntimeTier.Hybrid;
+            foreach (var kv in byScript)
+            {
+                var matched = byScript.Count == 1
+                    ? allInstances
+                    : allInstances.Where(i => kv.Value.Contains(i.EventId)).ToList();
+                string ownerId = multi ? $"{pkg.PackageId}#{kv.Key}" : pkg.PackageId;
+                slices.Add((ownerId, kv.Key, matched));
+            }
+            return slices;
         }
 
         internal static void RebuildFromEditor()
@@ -185,7 +224,7 @@ namespace PEV.Runtime
 
             var ctrl = ADOBase.controller;
             var editor = ADOBase.editor;
-            bool playing = ctrl != null && ctrl.gameworld && (editor == null || !editor.inStrictlyEditingMode);
+            bool playing = ctrl != null && ctrl.gameworld && (editor == null || Editor.EditorHostImpl.IsEditorPlayMode(editor));
             if (!playing)
             {
                 if (_wasPlaying) NotifyRewind(0, isRestart: false);
@@ -207,6 +246,7 @@ namespace PEV.Runtime
             for (int i = 0; i < ActiveRuntimes.Count; i++)
                 ActiveRuntimes[i].Runtime.OnFrameUpdate(frame);
 
+            Bridge.GameControlArbitratorHost.SyncActiveFrame();
             _lastFloor = frame.CurrentFloor;
         }
 

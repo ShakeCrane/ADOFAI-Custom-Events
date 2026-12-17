@@ -28,6 +28,11 @@ namespace PEV.Bridge
         }
 
         private static readonly List<Subscription> Subscriptions = new List<Subscription>();
+        private static int _combo;
+        private static int _maxCombo;
+
+        internal static int CurrentCombo => _combo;
+        internal static int MaxCombo => _maxCombo;
 
         public IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler)
         {
@@ -45,7 +50,12 @@ namespace PEV.Bridge
             return sub;
         }
 
-        internal static void ClearAll() => Subscriptions.Clear();
+        internal static void ClearAll()
+        {
+            Subscriptions.Clear();
+            _combo = 0;
+            _maxCombo = 0;
+        }
 
         internal static void Emit(GameSignalKind kind, int floor, string detail = null, double margin = 0.0)
         {
@@ -113,6 +123,8 @@ namespace PEV.Bridge
         {
             private static void Postfix(int _currentSeqID)
             {
+                _combo = 0;
+                _maxCombo = 0;
                 AudioHostImpl.OnRewindAll();
                 RuntimeHost.NotifyRewind(_currentSeqID, isRestart: true);
                 Emit(GameSignalKind.Rewind, _currentSeqID);
@@ -133,7 +145,10 @@ namespace PEV.Bridge
             private static void Postfix(scrPlayer __instance, bool __state)
             {
                 if (__state && !__instance.alive)
+                {
+                    _combo = 0;
                     Emit(GameSignalKind.Fail, CurrentFloor(__instance));
+                }
             }
         }
 
@@ -151,9 +166,25 @@ namespace PEV.Bridge
             {
                 if (hit == HitMargin.FailMiss || hit == HitMargin.FailOverload || hit == HitMargin.TooEarly || hit == HitMargin.TooLate)
                 {
+                    _combo = 0;
                     int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
                     Emit(GameSignalKind.Miss, floor, hit.ToString());
                 }
+                else if (hit != HitMargin.Auto && hit != HitMargin.Multipress)
+                {
+                    _combo++;
+                    if (_combo > _maxCombo) _maxCombo = _combo;
+                }
+            }
+        }
+
+        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.HitInputEvent))]
+        private static class KeyPressPatch
+        {
+            private static void Postfix(scrPlayer __instance, bool isAuto, InputEventState state)
+            {
+                if (isAuto || GameControlArbitratorHost.IsInputLocked()) return;
+                Emit(GameSignalKind.KeyPress, CurrentFloor(__instance), state.ToString());
             }
         }
     }

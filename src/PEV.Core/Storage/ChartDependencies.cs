@@ -87,32 +87,49 @@ namespace PEV.Storage
         internal static IEnumerable<EventInstanceData> UsedEvents(Dictionary<string, object> root)
         {
             if (root == null) yield break;
-            if (root.TryGetValue("actions", out var rawActions) && rawActions is IEnumerable<object> actions)
+            if (root.TryGetValue("actions", out var rawActions) && rawActions is System.Collections.IEnumerable actions)
             {
                 foreach (var obj in actions)
                 {
-                    if (!(obj is Dictionary<string, object> dict)) continue;
-                    if (!dict.TryGetValue("eventType", out var et) || !string.Equals(et?.ToString(), "EditorComment", StringComparison.Ordinal))
+                    if (!TryGetStringField(obj, "eventType", out string et) ||
+                        !string.Equals(et, "EditorComment", StringComparison.Ordinal))
                         continue;
-                    if (!dict.TryGetValue("comment", out var cObj)) continue;
-                    string comment = cObj?.ToString();
+                    if (!TryGetStringField(obj, "comment", out string comment)) continue;
                     if (!EventInstanceData.IsPevComment(comment)) continue;
                     var parsed = EventInstanceData.ParseComment(comment, out _);
                     if (parsed != null && !string.IsNullOrEmpty(parsed.Id)) yield return parsed;
                 }
             }
-            if (root.TryGetValue("decorations", out var rawDecos) && rawDecos is IEnumerable<object> decos)
+            if (root.TryGetValue("decorations", out var rawDecos) && rawDecos is System.Collections.IEnumerable decos)
             {
                 foreach (var obj in decos)
                 {
-                    if (!(obj is Dictionary<string, object> dict)) continue;
-                    if (!dict.TryGetValue("decorationImage", out var img) || !DecorationCarrier.IsOurs(img?.ToString()))
+                    if (!TryGetStringField(obj, "decorationImage", out string img) || !DecorationCarrier.IsOurs(img))
                         continue;
-                    if (!dict.TryGetValue("maskingTarget", out var mt)) continue;
-                    if (DecorationCarrier.TryUnpack(mt?.ToString(), out var parsed) && !string.IsNullOrEmpty(parsed.Id))
+                    if (!TryGetStringField(obj, "maskingTarget", out string mt)) continue;
+                    if (DecorationCarrier.TryUnpack(mt, out var parsed) && !string.IsNullOrEmpty(parsed.Id))
                         yield return parsed;
                 }
             }
+        }
+
+        private static bool TryGetStringField(object container, string key, out string value)
+        {
+            value = null;
+            if (container is IDictionary<string, object> dict)
+            {
+                if (!dict.TryGetValue(key, out var raw) || raw == null) return false;
+                value = raw is JToken jt ? jt.Value<string>() : raw.ToString();
+                return true;
+            }
+            if (container is JObject jobj)
+            {
+                if (!jobj.TryGetValue(key, StringComparison.Ordinal, out var tok) || tok == null || tok.Type == JTokenType.Null)
+                    return false;
+                value = tok.Type == JTokenType.String ? tok.Value<string>() : tok.ToString();
+                return true;
+            }
+            return false;
         }
 
         internal static void Write(LevelData level, Dictionary<string, object> root)
