@@ -184,6 +184,7 @@ namespace PEV.Events.NoiseField
             internal bool HasActiveOrReady;
             internal bool HasDisabled;
             internal bool Colored;
+            internal int IdleFrames;
 
             internal DepthLayerState(int sortingLayerId, int sortingOrder)
             {
@@ -351,15 +352,22 @@ namespace PEV.Events.NoiseField
                 string tag = instance.GetString("tag", "").Trim();
                 string action = instance.GetString("action", "Active");
                 double warnDur = Math.Max(0.0, instance.GetDouble("warningDuration", 0.5));
+                double eventTime = (!double.IsNaN(ctx.TriggerTimeSeconds) && !double.IsInfinity(ctx.TriggerTimeSeconds))
+                    ? ctx.TriggerTimeSeconds
+                    : ctx.SongPositionSeconds;
 
                 if (string.Equals(action, "Disabled", StringComparison.OrdinalIgnoreCase))
                     _tagStates[tag] = (FieldPhase.Disabled, double.PositiveInfinity);
                 else if (string.Equals(action, "Ready", StringComparison.OrdinalIgnoreCase))
                     _tagStates[tag] = (FieldPhase.Ready, double.PositiveInfinity);
                 else if (string.Equals(action, "WarnThenActive", StringComparison.OrdinalIgnoreCase))
-                    _tagStates[tag] = warnDur <= 1e-4 ? (FieldPhase.Active, ctx.SongPositionSeconds) : (FieldPhase.Ready, ctx.SongPositionSeconds + warnDur);
+                {
+                    double activateAt = eventTime + warnDur;
+                    bool alreadyActive = warnDur <= 1e-4 || ctx.SongPositionSeconds >= activateAt;
+                    _tagStates[tag] = alreadyActive ? (FieldPhase.Active, activateAt) : (FieldPhase.Ready, activateAt);
+                }
                 else
-                    _tagStates[tag] = (FieldPhase.Active, ctx.SongPositionSeconds);
+                    _tagStates[tag] = (FieldPhase.Active, eventTime);
             }
 
             public void OnFrameUpdate(FrameContext ctx) => _time = ctx.SongPositionSeconds;
@@ -497,10 +505,27 @@ namespace PEV.Events.NoiseField
                 var planets = _editorPreview ? Array.Empty<PlanetSnapshot>() : _mod._core.Game.Planets.GetPlanets();
                 bool captureScene = _mod._pkg.Settings.GetBool("captureScene", true);
 
-                foreach (var layer in _layers.Values)
+                List<long> staleKeys = null;
+                foreach (var kv in _layers)
                 {
-                    if (layer.Areas.Count == 0) { layer.Hide(); continue; }
+                    var layer = kv.Value;
+                    if (layer.Areas.Count == 0)
+                    {
+                        layer.Hide();
+                        if (++layer.IdleFrames > 120)
+                            (staleKeys ?? (staleKeys = new List<long>())).Add(kv.Key);
+                        continue;
+                    }
+                    layer.IdleFrames = 0;
                     RenderLayer(layer, cam, aspect, screenAspect, worldHeight, planets, captureScene);
+                }
+                if (staleKeys != null)
+                {
+                    for (int i = 0; i < staleKeys.Count; i++)
+                    {
+                        _layers[staleKeys[i]].Dispose();
+                        _layers.Remove(staleKeys[i]);
+                    }
                 }
             }
 

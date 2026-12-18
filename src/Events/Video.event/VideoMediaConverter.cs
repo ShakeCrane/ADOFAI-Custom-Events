@@ -29,6 +29,7 @@ namespace PEV.Events.Video
         private readonly object _lock = new object();
         private readonly Dictionary<string, ConversionState> _jobs = new Dictionary<string, ConversionState>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<Process> _activeProcs = new HashSet<Process>();
+        private volatile bool _disposed;
         private string _ffmpegPath;
 
         internal VideoMediaConverter(IPackageContext pkg)
@@ -72,10 +73,29 @@ namespace PEV.Events.Video
 
         internal ConversionState EnsureConverted(string sourcePath, bool forceTranscode)
         {
-            string key = sourcePath + (forceTranscode ? "|transcode" : "|auto");
+            if (_disposed)
+                return new ConversionState { Failed = true, Error = "converter disposed", Done = true };
+
+            string stamp = "";
+            try
+            {
+                var fi = new FileInfo(sourcePath);
+                if (fi.Exists) stamp = $"|{fi.Length}|{fi.LastWriteTimeUtc.Ticks}";
+            }
+            catch { }
+
+            string key = sourcePath + stamp + (forceTranscode ? "|transcode" : "|auto");
             lock (_lock)
             {
-                if (_jobs.TryGetValue(key, out var existing)) return existing;
+                if (_disposed)
+                    return new ConversionState { Failed = true, Error = "converter disposed", Done = true };
+                if (_jobs.TryGetValue(key, out var existing))
+                {
+                    // Allow retry after failure (e.g. user installed FFmpeg or unlocked file) instead of caching failure forever.
+                    if (!(existing.Done && existing.Failed))
+                        return existing;
+                    _jobs.Remove(key);
+                }
                 var job = new ConversionState();
                 _jobs[key] = job;
                 ThreadPool.QueueUserWorkItem(_ => RunConversion(sourcePath, forceTranscode, job));
@@ -85,9 +105,23 @@ namespace PEV.Events.Video
 
         private void RunConversion(string sourcePath, bool forceTranscode, ConversionState job)
         {
+            if (_disposed)
+            {
+                job.Failed = true;
+                job.Error = "converter disposed";
+                job.Done = true;
+                return;
+            }
             try
             {
                 string cacheDir = _pkg.CacheDirectory;
+                if (string.IsNullOrEmpty(cacheDir) || _disposed)
+                {
+                    job.Failed = true;
+                    job.Error = "converter disposed";
+                    job.Done = true;
+                    return;
+                }
                 Directory.CreateDirectory(cacheDir);
                 string hash = ComputeFingerprint(sourcePath, forceTranscode);
                 string target = Path.Combine(cacheDir, hash + ".mp4");
@@ -102,7 +136,7 @@ namespace PEV.Events.Video
                 if (string.IsNullOrEmpty(ffmpeg))
                 {
                     job.Failed = true;
-                    job.Error = "ffmpeg not found on PATH or chart directory";
+                    job.Error = "ffmpeg not found on system PATH or package cache";
                     job.Done = true;
                     return;
                 }
@@ -111,26 +145,26 @@ namespace PEV.Events.Video
                 try
                 {
                     bool ok = false;
-                    if (!forceTranscode)
+                    if (!forceTranscode && !_disposed)
                     {
                         // Fast lossless remux first
-                        string remuxArgs = Quote("-y", "-v", "error", "-i", sourcePath, "-c", "copy", "-movflags", "+faststart", tmp);
+                        string remuxArgs = Quote("-nostdin", "-y", "-v", "error", "-i", sourcePath, "-c", "copy", "-movflags", "+faststart", tmp);
                         ok = RunFfmpeg(ffmpeg, remuxArgs) && File.Exists(tmp) && new FileInfo(tmp).Length > 1024;
                     }
-                    if (!ok)
+                    if (!ok && !_disposed)
                     {
                         if (File.Exists(tmp)) try { File.Delete(tmp); } catch { }
                         string transcodeArgs = Quote(
-                            "-y", "-v", "error", "-i", sourcePath,
+                            "-nostdin", "-y", "-v", "error", "-i", sourcePath,
                             "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
                             "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", tmp);
                         ok = RunFfmpeg(ffmpeg, transcodeArgs) && File.Exists(tmp) && new FileInfo(tmp).Length > 1024;
                     }
 
-                    if (!ok)
+                    if (!ok || _disposed)
                     {
                         job.Failed = true;
-                        job.Error = "ffmpeg conversion failed for " + Path.GetFileName(sourcePath);
+                        job.Error = _disposed ? "conversion cancelled" : ("ffmpeg conversion failed for " + Path.GetFileName(sourcePath));
                         job.Done = true;
                         return;
                     }
@@ -155,6 +189,7 @@ namespace PEV.Events.Video
 
         private bool RunFfmpeg(string ffmpeg, string args)
         {
+            if (_disposed) return false;
             Process proc = null;
             try
             {
@@ -167,11 +202,26 @@ namespace PEV.Events.Video
                     RedirectStandardError = true,
                     RedirectStandardOutput = true
                 };
-                proc = Process.Start(psi);
-                if (proc == null) return false;
-                lock (_lock) _activeProcs.Add(proc);
+                proc = new Process { StartInfo = psi };
+                // Drain stdout/stderr asynchronously so FFmpeg can never deadlock on a full pipe buffer!
+                proc.OutputDataReceived += (_, __) => { };
+                proc.ErrorDataReceived += (_, __) => { };
+                if (!proc.Start()) return false;
+                proc.BeginOutputReadLine();
+                proc.BeginErrorReadLine();
+
+                lock (_lock)
+                {
+                    if (_disposed)
+                    {
+                        try { if (!proc.HasExited) proc.Kill(); } catch { }
+                        return false;
+                    }
+                    _activeProcs.Add(proc);
+                }
+
                 proc.WaitForExit(180000);
-                return proc.HasExited && proc.ExitCode == 0;
+                return !_disposed && proc.HasExited && proc.ExitCode == 0;
             }
             catch { return false; }
             finally
@@ -266,8 +316,10 @@ namespace PEV.Events.Video
 
         public void Dispose()
         {
+            _disposed = true;
             try { Application.quitting -= CancelAll; } catch { }
             CancelAll();
+            lock (_lock) _jobs.Clear();
         }
     }
 }
