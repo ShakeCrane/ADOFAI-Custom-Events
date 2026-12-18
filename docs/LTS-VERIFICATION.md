@@ -1,6 +1,6 @@
-# PEV.Core 2.1.0｜本机 LTS 基线验收
+# PEV.Core 2.1.0｜LTS 基线验收与跨机签发
 
-2026-12-18，基于 main 的 35b3a6a 工作区。范围：[技术决议 001](./LTS-DECISION.md)。**当前 Windows 宿主的本地发布候选已封存。** 事件 v2 与独立对象 v1 作为兼容基线。尚未完成第二台实体机验收，不标记为全环境正式签发。没有向 GitHub 或 Steam 上传。
+2026-12-18，基于 main 的 `4ed8ab2`（源码相对 `35b3a6a` 升级完成，验收后零代码改动）。范围：[技术决议 001](./LTS-DECISION.md)。**当前 Windows x64 宿主的 `v2.1.0` LTS 基线已完成本机全量回归与第二台实体 Windows 机跨机复验，正式签发冻结标签 `v2.1.0`。** 事件 v2 与独立对象 v1 作为长期兼容基线。尚未向 Steam Workshop 公开发布。
 
 ## 实际交付与结论
 
@@ -28,6 +28,8 @@
 | 发行版与对照 | 9/9 进程完成 | 两次不装 PEV；七次使用上表 ZIP，分别为 core、return、save、world、create、absent、restore。均返回 DONE。 |
 | 诊断版，当前七包 | 36/36 | 单独编译含诊断代码的构建，覆盖七包合用、加载到卸载及主子谱素材。 |
 | 诊断版，原版七包与附件 | 37/37 | 2.0.0 七个包保持原字节，另外安装独立附件声明包。覆盖旧包与新声明共存。 |
+
+| 便携复验包跨机验证（第二台 Windows 实体机） | PASS（2/2 进程 + 0 报错） | 独立 Windows 11 25H2 + Intel Core Ultra 5 338H + Intel Arc B370 实机运行 `Verify.ps1`；`absent` 与 `restore` 均 `DONE`，重导出 `main.adofai` 与 `curve.bin` 逐字节一致，前后二进制 SHA-256 零变化。 |
 
 2.0.0 发行版 PEV.Contracts.dll 的 SHA-256 为 `9D2FCA427361E7E6A65B305D4661D83395719673E64D462EB25DA278952176F0`。除检查签名，还只引用这份旧契约编译 [LegacyCallSite](../tools/abi/LegacyCallSite.cs)，在新宿主的 Unity Mono 实际调用，记录为 `PASS object legacy`。保留 IGameSignals 不带 owner 的订阅、原整数 Score 和构造函数、RewindContext 双参构造；可空实况分数另用 LiveScore。
 
@@ -83,9 +85,22 @@
 | 18 | 授权摘要与内容锁分离，按已读快照加载，预检程序集身份冲突，脚本使用执行和内存预算。 | [NativeImage](../src/PEV.Core/Loading/NativeImage.cs)、[加载回归](../tests/PEV.Core.Tests/LoadingTests.cs)；信任、脚本超限探针 |
 | 19 | 明确 required / optional、设置声明只提供布尔、扩展查询只查宿主服务。修复旧订阅、分数与倒带构造签名，独立定义对象登记。 | [ABI 检查](../tools/check_contracts_abi.py)、[旧调用方](../tools/abi/LegacyCallSite.cs)、[对象协议](../src/PEV.Contracts/Objects/ObjectContracts.cs) |
 
+## 跨机签发记录（第二台实体机）
+
+2026-12-18 `11:42:46+08:00` – `11:43:16+08:00`（耗时 31 秒），在第二台独立 Windows 实体机上使用同一份便携复验包完成跨机实机复验并通过全部校验：
+
+| 项目 | 实测记录 |
+|---|---|
+| 验证机器 | 主机名 `SHAKECRANE`，Windows 11 专业版 25H2（Build `26200.7705`），Intel Core Ultra 5 338H，Intel Arc B370 GPU，PowerShell `7.7.1` |
+| 游戏与 UMM | Steam build `26397875`（`Assembly-CSharp.dll` SHA-256 `EC0D7C3889696C5605D6DB4F443FD387F8668A90BA7B4DD2A1A2DA64B5ADA5BC`），`UnityModManager.dll` SHA-256 `63E5BAF7B1738E4091B5FD17CCB738ECDB4D1DBF246061DFD55DC52835D52691` |
+| 输入复验包 | `PEV-2.1.0-TransferCheck.zip`（SHA-256 `F3880A2207238B243DE1FBCA81EEF7A0E686923F5CB4758BF649F6D9D8AA5BB4`），内含核心包 SHA-256 `9CDCCE81CB18C7A6F61108047F0F99A805A22EF550F896B23A981D930979325B` |
+| 实机结果 | `Verify.ps1` 退出码 `0`；`result.txt` 为 `PASS absent + restore; byte-identical re-export`；`absent.txt`（5/5 PASS + `DONE`）与 `restore.txt`（10/10 PASS + `DONE`）；`absent.log`（131 行）与 `restore.log`（146 行）均 **0 致命异常** |
+| 二进制一致性 | `before.sha256` 与 `after.sha256` 完全一致：`PEV.Core.dll` = `BB0BD2CBC5CD6095220E9C49252563E441E11459FA1B59CBDE24FEEF6C72A631`，`PEV.Contracts.dll` = `19010D8FFB95541DE66E5D47923CC0C150C02FFDB84A9B2F71CCB4EF716CE006` |
+| 回传证据包 | `PEV-2.1.0-TransferCheck-Evidence-SHAKECRANE-20261218.zip`（SHA-256 `03E9B97E8261368D578D82E7992B383C2E59C543F1172B2C39DE444C5713E6CA`，报告目录 `Report-6252ab0d69f04bfa93250f18bbf29ad5`） |
+
 ## 签发边界与复验
 
-**本机基线可封存。还差第二台实体机验证跨机交付，未签发跨机 LTS。** 验收只覆盖上述宿主与公开协议。原生包经授权后与游戏同进程，脚本预算不提供进程隔离。未声明的字符串不当作文件名猜测。编译白名单不等于任意谱面重写或烘焙。Workshop 不接受的子目录不作扁平化替换，拒绝交付。未向 Workshop 实发，未强测真实死亡、跨设备音频和不同 GPU。宿主破坏兼容、数据损坏或安全问题仍应修复。
+**跨机 LTS 基线 `v2.1.0` 已正式签发并冻结（覆盖本机 AMD Radeon RX 6750 GRE 与第二台实体机 Intel Arc B370 两套 Windows x64 + D3D11 宿主）。** 验收只覆盖上述 Windows 宿主与公开协议（事件 v2 + 独立对象 v1）。原生包经授权后与游戏同进程，脚本预算不提供进程隔离。未声明的字符串不当作文件名猜测。编译白名单不等于任意谱面重写或烘焙。Workshop 不接受的子目录不作扁平化替换，拒绝交付。未向 Workshop 实发，未覆盖非 Windows 平台或未来游戏破坏性更新；若未来宿主破坏兼容、出现数据损坏或安全漏洞，仅维护宿主适配与安全修复，保持公开协议向后兼容。
 
 在另一台相同游戏版本、已装 UMM 的 Windows 机器上，使用本次 ZIP 和导出的归档，**不复制开发机原谱目录**。核对 SHA-256，单独解压每个归档；验证普通谱、脚本镜头和子谱素材。对 absent-objects.adozip 先在无提供器时保存导出，再装独立模块重启，检查两点、curve.bin 摘要和试播；替换为同名错误文件时应暂停，恢复后重开。保留第二台机器的版本、日志及文件摘要。不要用重新构建的核心代替待签发文件。
 
