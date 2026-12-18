@@ -9,6 +9,7 @@ using PEV.Contracts.Packages;
 using PEV.Contracts.Storage;
 using PEV.EventSDK.Visual;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace PEV.Events.NoiseField
 {
@@ -152,8 +153,39 @@ namespace PEV.Events.NoiseField
         public IEventRuntime CreateRuntime(IRuntimeSession session) =>
             (session != null && session.IsCompileOnly) ? null : new NoiseFieldDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new NoiseFieldDriver(this, editorPreview: true);
-        public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
+        public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => new NoiseFieldAnchorWidget(editor);
         public void Dispose() { _compute = null; _shaders.Clear(); }
+
+        /// <summary>
+        /// Anchor semantics: the chosen anchor point sits on vis.Transform.position so scaling
+        /// expands outward from that anchor (e.g., TopLeft shifts the center right and down).
+        /// </summary>
+        internal static Vector2 ResolveAnchorSign(string anchor)
+        {
+            if (string.IsNullOrEmpty(anchor)) return Vector2.zero;
+            if (anchor.Equals("TopLeft", StringComparison.OrdinalIgnoreCase)) return new Vector2(1f, -1f);
+            if (anchor.Equals("Top", StringComparison.OrdinalIgnoreCase)) return new Vector2(0f, -1f);
+            if (anchor.Equals("TopRight", StringComparison.OrdinalIgnoreCase)) return new Vector2(-1f, -1f);
+            if (anchor.Equals("Left", StringComparison.OrdinalIgnoreCase)) return new Vector2(1f, 0f);
+            if (anchor.Equals("Right", StringComparison.OrdinalIgnoreCase)) return new Vector2(-1f, 0f);
+            if (anchor.Equals("BottomLeft", StringComparison.OrdinalIgnoreCase)) return new Vector2(1f, 1f);
+            if (anchor.Equals("Bottom", StringComparison.OrdinalIgnoreCase)) return new Vector2(0f, 1f);
+            if (anchor.Equals("BottomRight", StringComparison.OrdinalIgnoreCase)) return new Vector2(-1f, 1f);
+            return Vector2.zero;
+        }
+
+        private static bool IsShiftedBoxVisible(Camera cam, Vector3 cWorld, Vector3 right, Vector3 up)
+        {
+            Vector3 p0 = cam.WorldToViewportPoint(cWorld - right - up);
+            Vector3 p1 = cam.WorldToViewportPoint(cWorld + right - up);
+            Vector3 p2 = cam.WorldToViewportPoint(cWorld - right + up);
+            Vector3 p3 = cam.WorldToViewportPoint(cWorld + right + up);
+            float minX = Mathf.Min(Mathf.Min(p0.x, p1.x), Mathf.Min(p2.x, p3.x));
+            float maxX = Mathf.Max(Mathf.Max(p0.x, p1.x), Mathf.Max(p2.x, p3.x));
+            float minY = Mathf.Min(Mathf.Min(p0.y, p1.y), Mathf.Min(p2.y, p3.y));
+            float maxY = Mathf.Max(Mathf.Max(p0.y, p1.y), Mathf.Max(p2.y, p3.y));
+            return maxX > 0f && minX < 1f && maxY > 0f && minY < 1f;
+        }
 
         private sealed class DepthLayerState : IDisposable
         {
@@ -436,8 +468,20 @@ namespace PEV.Events.NoiseField
                 {
                     var inst = _instances[i];
                     if (inst == null || !inst.Enabled || inst.Kind != EventKind.Decoration) continue;
-                    if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible) continue;
-                    if (!_mod._core.DecorationVisuals.TryProjectViewportRect(inst.Uid, cam, out var rect)) continue;
+                    if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible || vis.Transform == null) continue;
+
+                    // Compute exact oriented box shifted by the 9-grid expansion anchor in world space
+                    float halfWorldX = 0.5f * Mathf.Abs(vis.Transform.lossyScale.x);
+                    float halfWorldY = 0.5f * Mathf.Abs(vis.Transform.lossyScale.y);
+                    if (halfWorldX <= 1e-5f || halfWorldY <= 1e-5f) continue;
+
+                    Vector3 worldRight = vis.Transform.right * halfWorldX;
+                    Vector3 worldUp = vis.Transform.up * halfWorldY;
+                    Vector2 anchorSign = ResolveAnchorSign(inst.GetString("anchor", "Center"));
+                    Vector3 cWorld = vis.Transform.position + worldRight * anchorSign.x + worldUp * anchorSign.y;
+
+                    // Cull against the shifted box (not the unshifted pivot) so edge-anchored fields stay visible.
+                    if (!IsShiftedBoxVisible(cam, cWorld, worldRight, worldUp)) continue;
 
                     long key = ((long)vis.SortingLayerId << 32) | (uint)vis.SortingOrder;
                     if (!_layers.TryGetValue(key, out var layer))
@@ -467,13 +511,9 @@ namespace PEV.Events.NoiseField
                         layer.Colored = true;
                     }
 
-                    // Compute exact oriented box in normalized aspect space
-                    Vector3 cWorld = vis.Transform.position;
                     Vector3 cVp = cam.WorldToViewportPoint(cWorld);
                     float cx = cVp.x * 2f - 1f;
                     float cy = (cVp.y * 2f - 1f) / aspect;
-                    float halfWorldX = 0.5f * Mathf.Abs(vis.Transform.lossyScale.x);
-                    float halfWorldY = 0.5f * Mathf.Abs(vis.Transform.lossyScale.y);
                     float worldWidth = worldHeight * screenAspect;
                     float hx = (halfWorldX / Math.Max(0.1f, worldWidth)) * 2f;
                     float hy = (halfWorldY / Math.Max(0.1f, worldHeight)) * 2f / aspect;
@@ -913,6 +953,265 @@ namespace PEV.Events.NoiseField
             {
                 foreach (var l in _layers.Values) l.Dispose();
                 _layers.Clear();
+            }
+        }
+
+        /// <summary>
+        /// Embedded native UGUI 3x3 nine-grid expansion anchor picker mounted inside ADOFAI's
+        /// AddDecoration inspector panel whenever one or more pev.noise-field decorations are selected.
+        /// </summary>
+        private sealed class NoiseFieldAnchorWidget : IInspectorWidget
+        {
+            private static readonly (string Value, string Glyph, string ZhLabel)[] GridCells =
+            {
+                ("TopLeft",     "↖", "左上"),
+                ("Top",         "↑", "上"),
+                ("TopRight",    "↗", "右上"),
+                ("Left",        "←", "左"),
+                ("Center",      "●", "中"),
+                ("Right",       "→", "右"),
+                ("BottomLeft",  "↙", "左下"),
+                ("Bottom",      "↓", "下"),
+                ("BottomRight", "↘", "右下")
+            };
+
+            private static readonly Color PanelBg = new Color(0.11f, 0.12f, 0.16f, 0.92f);
+            private static readonly Color CellIdleBg = new Color(0.19f, 0.21f, 0.27f, 1f);
+            private static readonly Color CellActiveBg = new Color(1f, 0.33f, 0.33f, 1f);
+            private static readonly Color CellIdleFg = new Color(0.84f, 0.86f, 0.92f, 1f);
+            private static readonly Color CellActiveFg = Color.white;
+            private static readonly Color HeaderFg = new Color(0.95f, 0.96f, 0.99f, 1f);
+            private static readonly Color SubFg = new Color(0.68f, 0.71f, 0.78f, 1f);
+
+            private readonly IEditorHost _editor;
+            private readonly List<IParamMutation> _selected = new List<IParamMutation>();
+            private readonly Image[] _cellBgs = new Image[9];
+            private readonly Text[] _cellTexts = new Text[9];
+            private GameObject _root;
+            private Text _statusText;
+            private Font _font;
+
+            internal NoiseFieldAnchorWidget(IEditorHost editor)
+            {
+                _editor = editor;
+            }
+
+            public void MountUnityUi(RectTransform hostContainer)
+            {
+                if (hostContainer == null) return;
+                _font = ResolveUiFont();
+
+                _root = new GameObject("NoiseFieldAnchorGrid", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
+                var rootRt = _root.GetComponent<RectTransform>();
+                rootRt.SetParent(hostContainer, worldPositionStays: false);
+
+                var bg = _root.GetComponent<Image>();
+                bg.color = PanelBg;
+
+                var rootLe = _root.GetComponent<LayoutElement>();
+                rootLe.minHeight = 166f;
+                rootLe.preferredHeight = 166f;
+
+                var vlg = _root.GetComponent<VerticalLayoutGroup>();
+                vlg.padding = new RectOffset(10, 10, 8, 8);
+                vlg.spacing = 6f;
+                vlg.childAlignment = TextAnchor.UpperCenter;
+                vlg.childControlWidth = true;
+                vlg.childControlHeight = false;
+                vlg.childForceExpandWidth = true;
+                vlg.childForceExpandHeight = false;
+
+                // Header row: title + active anchor readout
+                var headerGo = new GameObject("Header", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+                headerGo.transform.SetParent(rootRt, worldPositionStays: false);
+                headerGo.GetComponent<LayoutElement>().preferredHeight = 20f;
+                var hlg = headerGo.GetComponent<HorizontalLayoutGroup>();
+                hlg.childControlWidth = true;
+                hlg.childControlHeight = true;
+                hlg.childForceExpandWidth = true;
+
+                CreateText(headerGo.transform, "Title", "展开锚点 / Anchor", 13, FontStyle.Bold, HeaderFg, TextAnchor.MiddleLeft);
+                _statusText = CreateText(headerGo.transform, "Value", "中 · Center", 12, FontStyle.Normal, CellActiveBg, TextAnchor.MiddleRight);
+
+                // Centering wrapper around the 3x3 grid
+                var gridWrap = new GameObject("GridWrap", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
+                gridWrap.transform.SetParent(rootRt, worldPositionStays: false);
+                gridWrap.GetComponent<LayoutElement>().preferredHeight = 116f;
+                var wrapLayout = gridWrap.GetComponent<HorizontalLayoutGroup>();
+                wrapLayout.childAlignment = TextAnchor.MiddleCenter;
+                wrapLayout.childControlWidth = false;
+                wrapLayout.childControlHeight = false;
+                wrapLayout.childForceExpandWidth = false;
+                wrapLayout.childForceExpandHeight = false;
+
+                var gridGo = new GameObject("Grid3x3", typeof(RectTransform), typeof(GridLayoutGroup), typeof(LayoutElement));
+                gridGo.transform.SetParent(gridWrap.transform, worldPositionStays: false);
+                var gridLe = gridGo.GetComponent<LayoutElement>();
+                gridLe.preferredWidth = 116f;
+                gridLe.preferredHeight = 116f;
+                var gridRt = gridGo.GetComponent<RectTransform>();
+                gridRt.sizeDelta = new Vector2(116f, 116f);
+
+                var grid = gridGo.GetComponent<GridLayoutGroup>();
+                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
+                grid.constraintCount = 3;
+                grid.cellSize = new Vector2(36f, 36f);
+                grid.spacing = new Vector2(4f, 4f);
+                grid.childAlignment = TextAnchor.MiddleCenter;
+
+                for (int i = 0; i < GridCells.Length; i++)
+                {
+                    int idx = i;
+                    var cell = GridCells[i];
+                    var btnGo = new GameObject("Cell_" + cell.Value, typeof(RectTransform), typeof(Image), typeof(Button));
+                    btnGo.transform.SetParent(gridRt, worldPositionStays: false);
+
+                    var img = btnGo.GetComponent<Image>();
+                    img.color = CellIdleBg;
+                    _cellBgs[i] = img;
+
+                    var btn = btnGo.GetComponent<Button>();
+                    btn.targetGraphic = img;
+                    var colors = btn.colors;
+                    colors.normalColor = Color.white;
+                    colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
+                    colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
+                    btn.colors = colors;
+                    btn.onClick.AddListener(() => OnSelectAnchor(GridCells[idx].Value));
+
+                    var txt = CreateText(btnGo.transform, "Glyph", cell.Glyph, 16, FontStyle.Bold, CellIdleFg, TextAnchor.MiddleCenter);
+                    var txtRt = txt.rectTransform;
+                    txtRt.anchorMin = Vector2.zero;
+                    txtRt.anchorMax = Vector2.one;
+                    txtRt.offsetMin = Vector2.zero;
+                    txtRt.offsetMax = Vector2.zero;
+                    _cellTexts[i] = txt;
+                }
+
+                // Subtle hint row
+                var hint = CreateText(rootRt, "Hint", "噪域缩放与旋转将围绕所选九宫格锚点展开", 11, FontStyle.Normal, SubFg, TextAnchor.MiddleCenter);
+                var hintLe = hint.gameObject.AddComponent<LayoutElement>();
+                hintLe.preferredHeight = 16f;
+
+                RefreshVisuals();
+            }
+
+            public void OnSelectionChanged(IReadOnlyList<IParamMutation> selection)
+            {
+                _selected.Clear();
+                if (selection != null)
+                {
+                    for (int i = 0; i < selection.Count; i++)
+                    {
+                        var m = selection[i];
+                        if (m != null && m.IsAlive && string.Equals(m.EventId, "pev.noise-field", StringComparison.Ordinal))
+                            _selected.Add(m);
+                    }
+                }
+                RefreshVisuals();
+            }
+
+            public void OnTransactionApplied(EditorTransactionKind kind) => RefreshVisuals();
+            public void OnDrawOverlayGui(Rect safeArea) { }
+
+            private void OnSelectAnchor(string value)
+            {
+                if (_selected.Count == 0 || _editor == null) return;
+                bool anyChanged = false;
+                using (_editor.BeginTransaction("NoiseField.Anchor"))
+                {
+                    for (int i = 0; i < _selected.Count; i++)
+                    {
+                        var m = _selected[i];
+                        if (m == null || !m.IsAlive) continue;
+                        if (m.TrySet("anchor", value, out _))
+                            anyChanged = true;
+                    }
+                }
+                if (anyChanged) _editor.NotifyPreviewDirty();
+                RefreshVisuals();
+            }
+
+            private void RefreshVisuals()
+            {
+                if (_root == null) return;
+                bool show = _selected.Count > 0;
+                if (_root.activeSelf != show) _root.SetActive(show);
+                if (!show) return;
+
+                string common = null;
+                bool mixed = false;
+                for (int i = 0; i < _selected.Count; i++)
+                {
+                    var m = _selected[i];
+                    if (m == null || !m.IsAlive) continue;
+                    string cur = m.GetString("anchor", "Center");
+                    if (string.IsNullOrEmpty(cur)) cur = "Center";
+                    if (common == null) common = cur;
+                    else if (!string.Equals(common, cur, StringComparison.OrdinalIgnoreCase))
+                    {
+                        mixed = true;
+                        break;
+                    }
+                }
+                if (common == null) common = "Center";
+
+                string zh = "中";
+                for (int i = 0; i < GridCells.Length; i++)
+                {
+                    bool isSelected = !mixed && string.Equals(GridCells[i].Value, common, StringComparison.OrdinalIgnoreCase);
+                    if (isSelected) zh = GridCells[i].ZhLabel;
+                    if (_cellBgs[i] != null) _cellBgs[i].color = isSelected ? CellActiveBg : CellIdleBg;
+                    if (_cellTexts[i] != null) _cellTexts[i].color = isSelected ? CellActiveFg : CellIdleFg;
+                }
+
+                if (_statusText != null)
+                    _statusText.text = mixed ? "混合 · Mixed" : $"{zh} · {common}";
+            }
+
+            private Text CreateText(Transform parent, string name, string content, int size, FontStyle style, Color color, TextAnchor align)
+            {
+                var go = new GameObject(name, typeof(RectTransform), typeof(Text));
+                go.transform.SetParent(parent, worldPositionStays: false);
+                var t = go.GetComponent<Text>();
+                if (_font != null) t.font = _font;
+                t.text = content;
+                t.fontSize = size;
+                t.fontStyle = style;
+                t.color = color;
+                t.alignment = align;
+                t.horizontalOverflow = HorizontalWrapMode.Overflow;
+                t.verticalOverflow = VerticalWrapMode.Overflow;
+                t.raycastTarget = false;
+                return t;
+            }
+
+            private static Font ResolveUiFont()
+            {
+                try
+                {
+                    var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+                    if (f != null) return f;
+                }
+                catch { }
+                try
+                {
+                    var f = Resources.GetBuiltinResource<Font>("Arial.ttf");
+                    if (f != null) return f;
+                }
+                catch { }
+                try { return Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "Segoe UI", "Arial" }, 14); }
+                catch { return null; }
+            }
+
+            public void Dispose()
+            {
+                _selected.Clear();
+                if (_root != null)
+                {
+                    UnityEngine.Object.Destroy(_root);
+                    _root = null;
+                }
             }
         }
     }
