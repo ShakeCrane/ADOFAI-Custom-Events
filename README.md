@@ -1,5 +1,7 @@
 # ADOFAI Custom Events (`PEV.Core 2.1.0`)
 
+[PEV Studio](studio/README.md) · Optional in-game event authoring mod and MCP tools for agents.
+
 <p align="center">
   <strong>English</strong> |
   <a href="./README.zh-CN.md">简体中文</a> |

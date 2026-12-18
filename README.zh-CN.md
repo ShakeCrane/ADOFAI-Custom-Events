@@ -1,5 +1,7 @@
 # ADOFAI Custom Events（`PEV.Core 2.1.0`）
 
+[PEV Studio 事件工坊](studio/README.md) · 独立的游戏内可视化创建器与 Agent MCP 工具。
+
 <p align="center">
   <a href="./README.md">English</a> |
   <strong>简体中文</strong> |
