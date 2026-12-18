@@ -32,10 +32,31 @@ namespace PEV.Bridge
         private static int _combo;
         private static int _maxCombo;
         private static bool _clearEmitted;
+        private static int _attempt;
+
+        private struct HitObservation
+        {
+            internal scrPlayer Player;
+            internal int Attempt, StartFloor;
+            internal double Seconds;
+            internal HitMargin? Grade;
+        }
+
+        [ThreadStatic] private static HitObservation _hit;
+
+        internal static int? RecordTiming(double seconds)
+        {
+            if (ReferenceEquals(_hit.Player, null)) return null;
+            _hit.Seconds = seconds;
+            return _hit.StartFloor;
+        }
 
         internal static int CurrentCombo => _combo;
         internal static int MaxCombo => _maxCombo;
         internal static int ActiveSubscriptionCount => Subscriptions.Count;
+
+        public IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler) => Subscribe(null, kind, handler);
+        public IDisposable SubscribeAll(Action<GameSignal> handler) => SubscribeAll(null, handler);
 
         public IDisposable Subscribe(string ownerId, GameSignalKind kind, Action<GameSignal> handler)
         {
@@ -68,7 +89,14 @@ namespace PEV.Bridge
 
         internal static void ClearAll()
         {
+            foreach (var s in Subscriptions) s.Disposed = true;
             Subscriptions.Clear();
+            ResetAttempt();
+        }
+
+        private static void ResetAttempt()
+        {
+            _attempt++;
             _combo = 0;
             _maxCombo = 0;
             _clearEmitted = false;
@@ -91,7 +119,7 @@ namespace PEV.Bridge
                 var conductor = scrConductor.instance;
                 if (!ReferenceEquals(conductor, null) && conductor != null)
                 {
-                    pos = conductor.songposition_minusv;
+                    pos = conductor.songposition_minusi;
                     beat = conductor.beatNumber;
                 }
             }
@@ -106,7 +134,7 @@ namespace PEV.Bridge
                 if (sub.Disposed) continue;
                 if (sub.Kind.HasValue && sub.Kind.Value != kind) continue;
                 try { sub.Handler(signal); }
-                catch (Exception e) { Plugin.Log($"signal handler ({kind}) faulted: {e.Message}"); }
+                catch (Exception e) { Plugin.Log($"signal handler ({kind}) faulted: {e.GetType().Name}"); }
             }
         }
 
@@ -129,14 +157,42 @@ namespace PEV.Bridge
         [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.Hit))]
         private static class HitPatch
         {
-            private static void Prefix(scrPlayer __instance, out int __state) => __state = CurrentFloor(__instance);
-            private static void Postfix(scrPlayer __instance, bool __result, int __state)
+            private static void Prefix(scrPlayer __instance, out HitObservation __state)
             {
-                if (!__result) return;
-                int floor = CurrentFloor(__instance);
-                Emit(GameSignalKind.Hit, floor, "hit", GameJudgmentHost.LastObservedMarginSeconds);
-                if (floor != __state) Emit(GameSignalKind.TileEnter, floor);
+                __state = _hit;
+                _hit = new HitObservation { Player = __instance, StartFloor = CurrentFloor(__instance), Attempt = _attempt };
             }
+
+            private static void Postfix(scrPlayer __instance, bool __result, bool __runOriginal)
+            {
+                var hit = _hit;
+                if (!__runOriginal || hit.Attempt != _attempt || !ReferenceEquals(hit.Player, __instance)) return;
+                int floor = CurrentFloor(__instance);
+                SettleHit(hit.Grade, __result, __instance.alive, hit.StartFloor, floor, hit.Seconds);
+            }
+
+            private static void Finalizer(HitObservation __state) => _hit = __state;
+        }
+
+        // Hit returns whether the chosen planet changed. Only the tracker knows the
+        // recorded grade. A NoFail advance is a Miss and TileEnter, never also Hit.
+        internal static void SettleHit(HitMargin? grade, bool advanced, bool alive, int from, int to, double seconds)
+        {
+            int attempt = _attempt;
+            if (grade.HasValue && HitMarginHelper.IsPlayerHitMargin(grade.Value))
+            {
+                if (advanced && alive && HitMarginHelper.IsCounted(grade.Value, GCS.hitMarginLimit))
+                {
+                    _maxCombo = Math.Max(_maxCombo, ++_combo);
+                    Emit(GameSignalKind.Hit, to, "hit", seconds);
+                }
+                else
+                {
+                    _combo = 0;
+                    Emit(GameSignalKind.Miss, from, grade.Value.ToString(), seconds);
+                }
+            }
+            if (advanced && from != to && _attempt == attempt) Emit(GameSignalKind.TileEnter, to);
         }
 
         [HarmonyPatch(typeof(scrController), nameof(scrController.TogglePauseGame))]
@@ -156,15 +212,13 @@ namespace PEV.Bridge
         [HarmonyPatch(typeof(scrController), nameof(scrController.Start_Rewind))]
         private static class RewindPatch
         {
-            private static void Postfix(scrController __instance, int _currentSeqID)
+            private static void Postfix()
             {
-                _combo = 0;
-                _maxCombo = 0;
-                _clearEmitted = false;
-                // Only classify as CheckpointRewind when an explicit positive checkpoint tile is targeted
-                // (prevents full restart from death on floor N with _currentSeqID=-1 from being misclassified).
-                int resolvedFloor = _currentSeqID >= 0 ? _currentSeqID : 0;
-                var reason = _currentSeqID > 0
+                ResetAttempt();
+                // Start_Rewind(-1) preserves GCS.checkpointNum, not the death tile.
+                // Read the host's final target after its midspin correction, too.
+                int resolvedFloor = Math.Max(0, GCS.checkpointNum);
+                var reason = resolvedFloor > 0
                     ? PEV.Contracts.Lifecycle.RewindReason.CheckpointRewind
                     : PEV.Contracts.Lifecycle.RewindReason.Restart;
                 RuntimeHost.NotifyRewind(resolvedFloor, isRestart: true, reason: reason);
@@ -213,29 +267,48 @@ namespace PEV.Bridge
         [HarmonyPatch(typeof(scrMarginTracker), nameof(scrMarginTracker.AddHit))]
         private static class MarginPatch
         {
-            private static void Postfix(HitMargin hit)
+            private static void Postfix(scrMarginTracker __instance, HitMargin hit)
             {
-                if (hit == HitMargin.FailMiss || hit == HitMargin.FailOverload || hit == HitMargin.TooEarly || hit == HitMargin.TooLate)
+                var player = _hit.Player;
+                if (!ReferenceEquals(player, null) && ReferenceEquals(__instance, player.marginTracker))
+                {
+                    _hit.Grade = hit;
+                    return;
+                }
+                // Standalone host hazards also record failures, outside scrPlayer.Hit.
+                if (HitMarginHelper.IsFail(hit))
                 {
                     _combo = 0;
-                    int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
-                    Emit(GameSignalKind.Miss, floor, hit.ToString(), GameJudgmentHost.LastObservedMarginSeconds);
-                }
-                else if (hit != HitMargin.Auto && hit != HitMargin.Multipress)
-                {
-                    _combo++;
-                    if (_combo > _maxCombo) _maxCombo = _combo;
+                    Emit(GameSignalKind.Miss, ADOBase.controller?.currentSeqID ?? 0, hit.ToString());
                 }
             }
         }
 
-        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.HitInputEvent))]
-        private static class KeyPressPatch
+        // HitAutoFloors is the host's *manual* key sampler. It enqueues one time per
+        // accepted Down. NoFail, midspin and hold helpers call Hit directly instead.
+        [HarmonyPatch(typeof(scrPlayer), "HitAutoFloors")]
+        private static class KeyDownPatch
         {
-            private static void Postfix(scrPlayer __instance, bool isAuto, InputEventState state)
+            private static void Prefix(scrPlayer __instance, out int __state) =>
+                __state = Subscriptions.Count == 0 ? -1 : __instance.keyTimes?.Count ?? 0;
+
+            private static void Postfix(scrPlayer __instance, int __state)
             {
-                if (isAuto || GameControlArbitratorHost.IsInputLocked()) return;
-                Emit(GameSignalKind.KeyPress, CurrentFloor(__instance), state.ToString());
+                if (__state < 0 || Subscriptions.Count == 0) return;
+                int count = (__instance.keyTimes?.Count ?? 0) - __state;
+                int attempt = _attempt;
+                for (int i = 0; i < count && attempt == _attempt; i++)
+                    Emit(GameSignalKind.KeyPress, CurrentFloor(__instance), nameof(InputEventState.Down));
+            }
+        }
+
+        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.HitInputEvent))]
+        private static class KeyUpPatch
+        {
+            private static void Postfix(scrPlayer __instance, bool isAuto, InputEventState state, bool __runOriginal)
+            {
+                if (__runOriginal && !isAuto && state == InputEventState.Up && Subscriptions.Count != 0)
+                    Emit(GameSignalKind.KeyPress, CurrentFloor(__instance), nameof(InputEventState.Up));
             }
         }
     }

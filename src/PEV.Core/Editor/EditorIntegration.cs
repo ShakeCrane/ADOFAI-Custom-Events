@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using ADOFAI;
 using HarmonyLib;
 using PEV.Registry;
@@ -52,31 +54,10 @@ namespace PEV.Editor
                     var ev = FindNewest(floorID, eventType);
                     if (ev == null) return;
 
-                    LevelStorage.Attach(ev, data);
-
-                    // Seed the editor's value store so the inspector shows the defaults
-                    // and Bake() has something concrete to read back.
-                    //
-                    // Values must be coerced to the type the declared PropertyType implies:
-                    // a manifest default of 2 parses as an int, and LevelEvent.Get<float>
-                    // would then fail its cast and silently report 0.
-                    var info = ev.info;
-                    foreach (var kv in data.Effective)
-                    {
-                        if (kv.Value == null) continue;
-                        try
-                        {
-                            ADOFAI.PropertyInfo pi = null;
-                            info?.propertiesInfo.TryGetValue(kv.Key, out pi);
-                            ev[kv.Key] = ParamCoercion.Coerce(pi, kv.Value);
-                        }
-                        catch { }
-                    }
-
-                    // Without angleOffset in the event data the editor never draws a badge
-                    // on the tile: ShowEventIndicators skips any event whose data lacks that
-                    // key. Native events all carry one, so authors expect the same.
-                    EnsureAngleOffset(ev);
+                    var level = ADOBase.editor.levelData;
+                    if (!ReferenceEquals(level, LevelStorage.Current)) LevelStorage.ReconcileActiveIndex(level);
+                    LevelStorage.SeedActionProperties(ev, manifest, data);
+                    LevelStorage.Attach(ev, data, level);
                     RedrawIndicators(floorID);
                     EditorPreviewHost.MarkDirty(new PEV.Contracts.Storage.EventUid(data.Uid));
 
@@ -107,35 +88,8 @@ namespace PEV.Editor
             {
                 try
                 {
-                    if (__result == null) return;
-                    if (!LevelStorage.TryGetClipboardData(eventToCopy, out var source)) return;
-
-                    var clone = source.Clone(StableUid());
-                    clone.IsCopyPendingReUid = false;
-                    // Strictly validate provider identity (PackageId + parameter compatibility), not just EventId!
-                    if (!EventRegistry.TryGetById(clone.Id, out var manifest) ||
-                        !LevelStorage.IsProviderCompatibleForCopy(clone, manifest))
-                    {
-                        clone.IsPlaceholder = true;
-                    }
-                    LevelStorage.Attach(__result, clone);
-                    if (__result.IsDecoration)
-                    {
-                        try
-                        {
-                            __result["maskingTarget"] = DecorationCarrier.Pack(clone);
-                            if (__result.disabled != null) __result.disabled["maskingTarget"] = false;
-                        }
-                        catch { }
-                    }
-                    else if (__result.eventType == LevelEventType.EditorComment)
-                    {
-                        try { __result["comment"] = clone.ToComment(); } catch { }
-                    }
-                    else
-                    {
-                        EnsureAngleOffset(__result);
-                    }
+                    LevelStorage.FinishEditorCopy(eventToCopy, __result);
+                    if (!LevelStorage.TryGetData(__result, out var clone)) return;
                     EditorPreviewHost.MarkDirty(new PEV.Contracts.Storage.EventUid(clone.Uid));
                     Plugin.Log($"copied '{clone.Id}' -> uid={clone.Uid} at floor {__result.floor}");
                 }
@@ -144,6 +98,89 @@ namespace PEV.Editor
                     Plugin.Log("CopyEvent hook failed: " + e);
                 }
             }
+        }
+
+        private static scnEditor.FloorData StageFloor(LevelStorage.PasteBatch batch, scnEditor.FloorData floor, bool decorations)
+        {
+            floor.levelEventData = batch.Stage(floor.levelEventData, false);
+            if (decorations) floor.attachedDecorations = batch.Stage(floor.attachedDecorations, true);
+            return floor;
+        }
+
+        [HarmonyPatch(typeof(scnEditor), "PasteEvents")]
+        private static class PasteEventsPatch
+        {
+            private static bool Prefix(scnEditor __instance, scrFloor targetFloor, ref scnEditor.FloorData floorData,
+                bool alsoPasteDecorations, out bool __state)
+            {
+                __state = false;
+                try
+                {
+                    var batch = new LevelStorage.PasteBatch();
+                    var staged = StageFloor(batch, floorData, alsoPasteDecorations);
+                    if (!batch.HasRows) return true;
+                    batch.Prepare(__instance.levelData, targetFloor?.seqID);
+                    floorData = staged;
+                    __state = true;
+                    return true;
+                }
+                catch (Exception e) { return RejectPaste(e); }
+            }
+
+            private static void Postfix(scnEditor __instance, bool __state)
+            {
+                if (__state) LevelStorage.EnsureUniqueIdentities(__instance.levelData);
+            }
+        }
+
+        [HarmonyPatch]
+        private static class PasteClipboardPatch
+        {
+            private static IEnumerable<MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(scnEditor), "PasteFloors", new[] { typeof(bool) });
+                yield return AccessTools.Method(typeof(scnEditor), "PasteDecorations", new[] { typeof(bool) });
+            }
+
+            private static bool Prefix(scnEditor __instance, MethodBase __originalMethod, bool __0, out List<object> __state)
+            {
+                __state = null;
+                var source = __instance.clipboard;
+                if (source == null || source.Count == 0) return true;
+                try
+                {
+                    var batch = new LevelStorage.PasteBatch();
+                    List<object> staged;
+                    if (__originalMethod.Name == "PasteFloors")
+                    {
+                        staged = new List<object>(source);
+                        for (int i = 0; i < source.Count; ++i)
+                            if (source[i] is scnEditor.FloorData floor) staged[i] = StageFloor(batch, floor, __0);
+                    }
+                    else staged = batch.Stage(source, true);
+                    if (!batch.HasRows) return true;
+                    batch.Prepare(__instance.levelData);
+                    __state = source;
+                    __instance.clipboard = staged;
+                    return true;
+                }
+                catch (Exception e) { return RejectPaste(e); }
+            }
+
+            private static void Finalizer(scnEditor __instance, List<object> __state)
+            {
+                if (__state == null) return;
+                __instance.clipboard = __state;
+                LevelStorage.EnsureUniqueIdentities(__instance.levelData);
+            }
+        }
+
+        private static bool RejectPaste(Exception e)
+        {
+            Plugin.Log("Paste cancelled: " + e.Message);
+            EditorReport.Add("Event", "未粘贴事件：" + e.Message);
+            EditorReport.Schedule();
+            return false;
         }
 
         [HarmonyPatch]
@@ -174,6 +211,27 @@ namespace PEV.Editor
                 {
                     Plugin.Log("RemoveEvent hook failed: " + e);
                 }
+            }
+        }
+
+        // The native undo path swaps levelData before DeselectFloors, then rebuilds the
+        // path, selection and panels. Rebind before those consumers run, not only at exit.
+        [ThreadStatic] private static int _undoDepth;
+
+        [HarmonyPatch(typeof(scnEditor), "UndoOrRedo", typeof(bool))]
+        private static class HistoryScope
+        {
+            private static void Prefix() => ++_undoDepth;
+            private static void Finalizer() => --_undoDepth;
+        }
+
+        [HarmonyPatch(typeof(scnEditor), "DeselectFloors", typeof(bool))]
+        private static class HistoryRebind
+        {
+            private static void Prefix(scnEditor __instance)
+            {
+                if (_undoDepth > 0 && !ReferenceEquals(__instance.levelData, LevelStorage.Current))
+                    LevelStorage.ReconcileActiveIndex(__instance.levelData);
             }
         }
 

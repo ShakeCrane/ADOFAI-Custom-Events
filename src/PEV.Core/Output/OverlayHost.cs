@@ -54,26 +54,36 @@ namespace PEV.Output
             OwnedRoots.RemoveAll(item => item.Root == null);
         }
 
+        private static void Retire(GameObject go)
+        {
+            if (go == null) return;
+            go.SetActive(false); // Destroy runs at frame end; stop drawing now.
+            UnityEngine.Object.Destroy(go);
+        }
+
+        internal static void ReleaseRoot(GameObject root)
+        {
+            if (OwnedRoots.RemoveAll(item => ReferenceEquals(item.Root, root)) != 0) Retire(root);
+        }
+
         internal static void ClearOwner(string ownerId)
         {
             if (string.IsNullOrEmpty(ownerId)) return;
-            for (int i = OwnedRoots.Count - 1; i >= 0; i--)
-            {
-                if (!string.Equals(OwnedRoots[i].OwnerId, ownerId, StringComparison.Ordinal)) continue;
-                if (OwnedRoots[i].Root != null) UnityEngine.Object.Destroy(OwnedRoots[i].Root);
-                OwnedRoots.RemoveAt(i);
-            }
+            // OnDisable can release other roots. Unlink the batch before callbacks.
+            var removed = OwnedRoots.FindAll(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal));
+            OwnedRoots.RemoveAll(item => string.Equals(item.OwnerId, ownerId, StringComparison.Ordinal));
+            foreach (var item in removed) Retire(item.Root);
         }
 
         internal static void ClearAll()
         {
-            foreach (var item in OwnedRoots)
-                if (item.Root != null) UnityEngine.Object.Destroy(item.Root);
+            var roots = OwnedRoots.ToArray();
+            var canvases = new List<Canvas>(Canvases.Values);
             OwnedRoots.Clear();
-
-            foreach (var c in Canvases.Values)
-                if (c != null) UnityEngine.Object.Destroy(c.gameObject);
             Canvases.Clear();
+            foreach (var item in roots) Retire(item.Root);
+            foreach (var canvas in canvases)
+                if (canvas != null) Retire(canvas.gameObject);
         }
     }
 }

@@ -35,10 +35,45 @@ namespace PEV.Bridge
 
         private static readonly Dictionary<string, List<OverrideHandle>> Stacks =
             new Dictionary<string, List<OverrideHandle>>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, object> Baselines =
-            new Dictionary<string, object>(StringComparer.Ordinal);
-        private static readonly Dictionary<int, bool> PlayerResponsiveBaselines =
-            new Dictionary<int, bool>();
+        private static readonly object Invalid = new object();
+        // Restore only the field we last wrote, on the same live host object. A
+        // native write during the override supersedes the previous baseline.
+        private sealed class Slot<TObject, T> where TObject : UnityEngine.Object where T : struct, IEquatable<T>
+        {
+            private readonly Func<TObject, T> _read;
+            private readonly Action<TObject, T> _write;
+            private TObject _target;
+            private T _native, _last;
+
+            internal Slot(Func<TObject, T> read, Action<TObject, T> write)
+            {
+                _read = read;
+                _write = write;
+            }
+
+            internal void Sync(TObject target, T? desired)
+            {
+                if (!ReferenceEquals(target, _target) || target == null || !desired.HasValue)
+                {
+                    if (_target != null && _read(_target).Equals(_last)) _write(_target, _native);
+                    _target = null;
+                }
+                if (target == null || !desired.HasValue) return;
+                T value = _read(target);
+                if (_target == null || !value.Equals(_last)) _native = value;
+                _target = target;
+                _last = desired.Value;
+                if (!value.Equals(_last)) _write(target, _last);
+            }
+        }
+
+        private static readonly Slot<scrController, bool> NoFail = new Slot<scrController, bool>(c => c.noFail, (c, v) => c.noFail = v);
+        private static readonly Slot<scrController, bool> StrictHolds = new Slot<scrController, bool>(c => c.strictHolds, (c, v) => c.strictHolds = v);
+        private static readonly Slot<scrController, bool> InfiniteMargin = new Slot<scrController, bool>(c => c.noFailInfiniteMargin, (c, v) => c.noFailInfiniteMargin = v);
+        private static readonly Slot<scrConductor, float> Hitsound = new Slot<scrConductor, float>(c => c.hitSoundVolume, (c, v) => c.hitSoundVolume = v);
+        private static readonly Slot<AudioSource, bool> Muted = new Slot<AudioSource, bool>(s => s.mute, (s, v) => s.mute = v);
+        private static readonly Slot<Canvas, bool> Hud = new Slot<Canvas, bool>(c => c.enabled, (c, v) => c.enabled = v);
+        private static readonly Dictionary<scrPlayer, bool> PlayerResponsiveBaselines = new Dictionary<scrPlayer, bool>();
         private static long _nextSeq;
 
         public IDisposable SetOverride(string ownerId, string key, object value, int priority = 0)
@@ -48,7 +83,7 @@ namespace PEV.Bridge
             {
                 OwnerId = ownerId ?? "",
                 Key = key,
-                Value = value,
+                Value = Normalize(key, value),
                 Priority = priority,
                 Seq = ++_nextSeq
             };
@@ -76,7 +111,7 @@ namespace PEV.Bridge
                 if (string.Equals(list[i].OwnerId, owner, StringComparison.Ordinal))
                 {
                     var handle = list[i];
-                    handle.Value = value;
+                    handle.Value = Normalize(key, value);
                     handle.Priority = priority;
                     handle.Seq = ++_nextSeq;
                     SortStack(list);
@@ -92,8 +127,13 @@ namespace PEV.Bridge
             value = null;
             if (string.IsNullOrEmpty(key) || !Stacks.TryGetValue(key, out var list) || list.Count == 0)
                 return false;
-            value = list[list.Count - 1].Value;
-            return true;
+            for (int i = list.Count - 1; i >= 0; --i)
+            {
+                if (ReferenceEquals(list[i].Value, Invalid)) continue;
+                value = list[i].Value;
+                return true;
+            }
+            return false;
         }
 
         public void ClearOwner(string ownerId)
@@ -118,51 +158,61 @@ namespace PEV.Bridge
             var keys = new List<string>(Stacks.Keys);
             Stacks.Clear();
             foreach (var k in keys) SyncKey(k);
-            RestoreAllBaselines();
+            SyncPlayerResponsive(null);
+        }
+
+        // Freeze conversions at registration. A malformed native override remains removable
+        // but cannot shadow a lower usable value, including in the public query.
+        private static object Normalize(string key, object raw)
+        {
+            bool numeric;
+            switch (key)
+            {
+                case ControlKeys.JudgeScale:
+                case ControlKeys.CameraZoom:
+                case ControlKeys.HitsoundVolume:
+                    numeric = true;
+                    break;
+                case ControlKeys.InputLocked:
+                case ControlKeys.PlayerResponsive:
+                case ControlKeys.NoFail:
+                case ControlKeys.StrictHolds:
+                case ControlKeys.InfiniteMargin:
+                case ControlKeys.HudVisible:
+                case ControlKeys.AudioMuted:
+                    if (raw is bool b) return b;
+                    if (raw is string s) return bool.TryParse(s, out bool parsed) ? (object)parsed : Invalid;
+                    numeric = false;
+                    break;
+                default: return raw; // Package-defined keys are opaque.
+            }
+            if (raw == null) return Invalid;
+            double value;
+            try { value = Convert.ToDouble(raw, CultureInfo.InvariantCulture); }
+            catch { return Invalid; }
+            if (double.IsNaN(value) || double.IsInfinity(value)) return Invalid;
+            if (!numeric) return value != 0;
+            if (key == ControlKeys.HitsoundVolume) return (float)Math.Max(0, Math.Min(1, value));
+            value = Math.Max(0.05, Math.Min(20, value));
+            return key == ControlKeys.CameraZoom ? (object)(float)value : value;
         }
 
         internal static bool TryGetEffectiveDouble(string key, out double result)
         {
-            result = 0.0;
-            if (string.IsNullOrEmpty(key) || !Stacks.TryGetValue(key, out var list) || list.Count == 0)
-                return false;
-            // Walk top-down so an unconvertible top value falls back to the highest valid lower override.
-            for (int i = list.Count - 1; i >= 0; i--)
-            {
-                var raw = list[i].Value;
-                if (raw == null) continue;
-                try
-                {
-                    double v = Convert.ToDouble(raw, CultureInfo.InvariantCulture);
-                    if (!double.IsNaN(v) && !double.IsInfinity(v))
-                    {
-                        result = v;
-                        return true;
-                    }
-                }
-                catch { }
-            }
-            return false;
+            result = 0;
+            if (!Instance.TryGetEffective(key, out object v)) return false;
+            if (v is double d) result = d;
+            else if (v is float f) result = f;
+            else return false;
+            return true;
         }
 
         internal static bool TryGetEffectiveBool(string key, out bool result)
         {
             result = false;
-            if (string.IsNullOrEmpty(key) || !Stacks.TryGetValue(key, out var list) || list.Count == 0)
-                return false;
-            for (int i = list.Count - 1; i >= 0; i--)
-            {
-                var raw = list[i].Value;
-                if (raw == null) continue;
-                if (raw is bool b) { result = b; return true; }
-                if (raw is string s && bool.TryParse(s, out b)) { result = b; return true; }
-                if (raw is IConvertible && !(raw is string))
-                {
-                    try { result = Convert.ToDouble(raw, CultureInfo.InvariantCulture) != 0.0; return true; }
-                    catch { }
-                }
-            }
-            return false;
+            if (!Instance.TryGetEffective(key, out object v) || !(v is bool b)) return false;
+            result = b;
+            return true;
         }
 
         internal static bool IsInputLocked() =>
@@ -205,203 +255,149 @@ namespace PEV.Bridge
         {
             try
             {
-                bool active = Instance.TryGetEffective(key, out _);
+                Instance.TryGetEffective(key, out var value);
                 switch (key)
                 {
                     case ControlKeys.NoFail:
-                        SyncBoolProperty(key, active,
-                            () => ADOBase.controller != null,
-                            () => ADOBase.controller.noFail,
-                            v => ADOBase.controller.noFail = v);
+                        NoFail.Sync(ADOBase.controller, (bool?)value);
                         break;
-
                     case ControlKeys.StrictHolds:
-                        SyncBoolProperty(key, active,
-                            () => ADOBase.controller != null,
-                            () => ADOBase.controller.strictHolds,
-                            v => ADOBase.controller.strictHolds = v);
+                        StrictHolds.Sync(ADOBase.controller, (bool?)value);
                         break;
-
                     case ControlKeys.InfiniteMargin:
-                        SyncBoolProperty(key, active,
-                            () => ADOBase.controller != null,
-                            () => ADOBase.controller.noFailInfiniteMargin,
-                            v => ADOBase.controller.noFailInfiniteMargin = v);
+                        InfiniteMargin.Sync(ADOBase.controller, (bool?)value);
                         break;
-
                     case ControlKeys.HudVisible:
-                        SyncHudVisible(active);
+                        var ui = scrUIController.instance;
+                        Hud.Sync(ui != null ? ui.canvas : null,
+                            Editor.EditorHostImpl.IsEditing(ADOBase.editor) ? null : (bool?)value);
                         break;
-
                     case ControlKeys.PlayerResponsive:
-                        SyncPlayerResponsive(active);
+                        SyncPlayerResponsive((bool?)value);
                         break;
-
                     case ControlKeys.HitsoundVolume:
-                        SyncFloatProperty(key, active, 0f, 1f,
-                            () => ADOBase.conductor != null,
-                            () => ADOBase.conductor.hitSoundVolume,
-                            v => ADOBase.conductor.hitSoundVolume = v);
+                        Hitsound.Sync(ADOBase.conductor, (float?)value);
                         break;
-
                     case ControlKeys.CameraZoom:
-                        if (active) Output.CameraArbitratorHost.EnsureRunner();
+                        Output.CameraArbitratorHost.SyncZoom((float?)value ?? 1f);
                         break;
-
                     case ControlKeys.AudioMuted:
-                        SyncBoolProperty(key, active,
-                            () => ADOBase.conductor?.song != null,
-                            () => ADOBase.conductor.song.mute,
-                            v => ADOBase.conductor.song.mute = v);
+                        Muted.Sync(ADOBase.conductor?.song, (bool?)value);
                         break;
                 }
             }
             catch (Exception e)
             {
-                Plugin.Log($"control arbitrator sync '{key}' failed: {e.Message}");
+                Plugin.Log($"control arbitrator sync '{key}' failed: {e.GetType().Name}");
             }
         }
 
-        private static void SyncBoolProperty(string key, bool active, Func<bool> ready, Func<bool> getter, Action<bool> setter)
+        private static void SyncPlayerResponsive(bool? desired)
         {
-            if (!ready())
+            if (!desired.HasValue)
             {
-                if (!active) Baselines.Remove(key);
-                return;
-            }
-            if (active && TryGetEffectiveBool(key, out bool desired))
-            {
-                if (!Baselines.ContainsKey(key)) Baselines[key] = getter();
-                setter(desired);
-            }
-            else if (Baselines.TryGetValue(key, out var orig))
-            {
-                Baselines.Remove(key);
-                if (orig is bool b) setter(b);
-            }
-        }
-
-        private static void SyncFloatProperty(string key, bool active, float min, float max, Func<bool> ready, Func<float> getter, Action<float> setter)
-        {
-            if (!ready())
-            {
-                if (!active) Baselines.Remove(key);
-                return;
-            }
-            if (active && TryGetEffectiveDouble(key, out double desired))
-            {
-                if (!Baselines.ContainsKey(key)) Baselines[key] = getter();
-                setter(Mathf.Clamp((float)desired, min, max));
-            }
-            else if (Baselines.TryGetValue(key, out var orig))
-            {
-                Baselines.Remove(key);
-                if (orig is float f) setter(f);
-            }
-        }
-
-        private static void SyncHudVisible(bool active)
-        {
-            var ui = scrUIController.instance;
-            var canvas = ui != null ? ui.canvas : null;
-            if (canvas == null)
-            {
-                if (!active) Baselines.Remove(ControlKeys.HudVisible);
-                return;
-            }
-
-            bool inStrictEdit = Editor.EditorHostImpl.IsEditing(ADOBase.editor);
-            if (active && !inStrictEdit && TryGetEffectiveBool(ControlKeys.HudVisible, out bool visible))
-            {
-                if (!Baselines.ContainsKey(ControlKeys.HudVisible)) Baselines[ControlKeys.HudVisible] = canvas.enabled;
-                canvas.enabled = visible;
-            }
-            else if (Baselines.TryGetValue(ControlKeys.HudVisible, out var orig))
-            {
-                Baselines.Remove(ControlKeys.HudVisible);
-                if (orig is bool b) canvas.enabled = b;
-            }
-        }
-
-        private static void SyncPlayerResponsive(bool active)
-        {
-            var players = ADOBase.playerManager?.players;
-            if (players == null)
-            {
-                if (!active) PlayerResponsiveBaselines.Clear();
-                return;
-            }
-
-            if (active && TryGetEffectiveBool(ControlKeys.PlayerResponsive, out bool desired))
-            {
-                foreach (var p in players)
-                {
-                    if (p == null) continue;
-                    int id = p.GetInstanceID();
-                    if (!PlayerResponsiveBaselines.ContainsKey(id))
-                        PlayerResponsiveBaselines[id] = p.responsive;
-                    p.responsive = desired;
-                }
-            }
-            else if (PlayerResponsiveBaselines.Count > 0)
-            {
-                foreach (var p in players)
-                {
-                    if (p == null) continue;
-                    int id = p.GetInstanceID();
-                    if (PlayerResponsiveBaselines.TryGetValue(id, out bool orig))
-                        p.responsive = orig;
-                }
+                foreach (var item in PlayerResponsiveBaselines)
+                    if (item.Key != null) item.Key.responsive = item.Value;
                 PlayerResponsiveBaselines.Clear();
+                return;
+            }
+            var players = ADOBase.playerManager?.players;
+            if (players == null) return;
+            foreach (var p in players)
+            {
+                if (p == null) continue;
+                if (!PlayerResponsiveBaselines.ContainsKey(p)) PlayerResponsiveBaselines[p] = p.responsive;
+                p.responsive = desired.Value;
             }
         }
 
-        private static void RestoreAllBaselines()
+        // UpdateLockInput also *reads* responsive before decrementing its timer.
+        // Give all native writers their own value, then layer the override back on.
+        [HarmonyPatch]
+        private static class PlayerInputTimerPatch
         {
-            var keys = new List<string>(Baselines.Keys);
-            foreach (var k in keys) SyncKey(k);
-            SyncPlayerResponsive(false);
-            Baselines.Clear();
-            PlayerResponsiveBaselines.Clear();
-        }
-
-        [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInDeg))]
-        private static class JudgeScaleDegPatch
-        {
-            private static void Prefix(ref double marginScale)
+            private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
             {
-                if (TryGetEffectiveDouble(ControlKeys.JudgeScale, out double scale))
+                yield return AccessTools.Method(typeof(scrPlayer), "LockInput");
+                yield return AccessTools.Method(typeof(scrPlayer), "UnlockInput");
+                yield return AccessTools.Method(typeof(scrPlayer), "UpdateLockInput");
+            }
+
+            private static void Prefix(scrPlayer __instance, out bool __state)
+            {
+                __state = PlayerResponsiveBaselines.TryGetValue(__instance, out bool native);
+                if (__state) __instance.responsive = native;
+            }
+
+            private static void Finalizer(scrPlayer __instance, bool __state)
+            {
+                if (__state && TryGetEffectiveBool(ControlKeys.PlayerResponsive, out bool desired))
                 {
-                    double clamped = Math.Max(0.05, Math.Min(20.0, scale));
-                    marginScale *= clamped;
+                    PlayerResponsiveBaselines[__instance] = __instance.responsive;
+                    __instance.responsive = desired;
                 }
             }
         }
 
-        [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInSec))]
-        private static class JudgeScaleSecPatch
+        [HarmonyPatch(typeof(scrPlayerManager), "SetAllPlayerResponsive")]
+        private static class PlayerManagerInputPatch
         {
-            private static void Prefix(ref double marginScale)
+            private static void Postfix(scrPlayerManager __instance)
             {
-                if (TryGetEffectiveDouble(ControlKeys.JudgeScale, out double scale))
+                if (!TryGetEffectiveBool(ControlKeys.PlayerResponsive, out bool desired)) return;
+                foreach (var player in __instance.players)
                 {
-                    double clamped = Math.Max(0.05, Math.Min(20.0, scale));
-                    marginScale *= clamped;
+                    if (player == null) continue;
+                    PlayerResponsiveBaselines[player] = player.responsive;
+                    player.responsive = desired;
                 }
             }
         }
 
-        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.HitInputEvent))]
+        // One lock decision per player simulation (including async input ticks). Do
+        // not block menu/start queries or consume held keys behind the host's back.
+        [ThreadStatic] private static scrPlayer _lockedSample;
+
+        [HarmonyPatch(typeof(scrPlayer), "Simulated_PlayerControl_Update")]
+        private static class InputSamplePatch
+        {
+            private static void Prefix(scrPlayer __instance, out scrPlayer __state)
+            {
+                __state = _lockedSample;
+                _lockedSample = IsInputLocked() ? __instance : null;
+            }
+
+            private static void Finalizer(scrPlayer __state) => _lockedSample = __state;
+        }
+
+        [HarmonyPatch]
         private static class InputLockPatch
         {
-            private static bool Prefix(bool isAuto, ref bool __result)
+            private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
             {
-                if (!isAuto && IsInputLocked())
-                {
-                    __result = false;
-                    return false;
-                }
-                return true;
+                yield return AccessTools.Method(typeof(scrPlayer), "ValidInputWasTriggered");
+                yield return AccessTools.Method(typeof(scrPlayer), "ValidInputWasReleased");
+            }
+
+            private static bool Prefix(scrPlayer __instance, ref bool __result)
+            {
+                if (!ReferenceEquals(_lockedSample, __instance)) return true;
+                __result = false;
+                return false;
+            }
+        }
+
+        // The final raw Up check bypasses ValidInputWasReleased. Hit(..., false)
+        // also calls HitInputEvent for synthetic advances (NoFail, holds, spins);
+        // those calls, and already queued Down events, must still run.
+        [HarmonyPatch(typeof(scrPlayer), nameof(scrPlayer.HitInputEvent))]
+        private static class InputReleasePatch
+        {
+            private static bool Prefix(scrPlayer __instance, bool isAuto, InputEventState state, ref bool __result)
+            {
+                if (isAuto || state != InputEventState.Up || !ReferenceEquals(_lockedSample, __instance)) return true;
+                __result = false;
+                return false;
             }
         }
     }

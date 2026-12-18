@@ -1,0 +1,10 @@
+{
+  "entriesBase64": {
+    "runtime/_Common.dll": "Y29tbW9u",
+    "assets/图.txt": "YcOpw58=",
+    "runtime/Alpha.dll": "YWxwaGEAAQ==",
+    "manifest.json": "eyJzY2hlbWEiOjIsImlkIjoicHJvYmUuaGFzaCIsInZlcnNpb24iOiIyLjAuMCIsInJ1bnRpbWUiOnsidGllciI6Im5hdGl2ZSIsImFzc2VtYmx5IjoicnVudGltZS9BbHBoYS5kbGwiLCJlbnRyeVR5cGUiOiJQcm9iZS5IYXNoIn19"
+  },
+  "sha256": "516AEDE85A4D81B2489C7534825018EC7B9AD0BD928F14A5F6EFD095501A9B36",
+  "contentSha256V1": "6000ED84399DC3148A9F6F6392A7D61CB0BABDD4C1312BFBE60911600A44F6C3"
+}

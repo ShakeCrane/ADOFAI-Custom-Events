@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Managed>$(GameDir)\A Dance of Fire and Ice_Data\Managed</Managed>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <!-- Compile against the already sealed public DLL. No project reference or PEV.Core access. -->
+  <ItemGroup>
+    <Reference Include="$(ContractsDir)\PEV.Contracts.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityModManager\UnityModManager.dll;$(Managed)\UnityEngine.CoreModule.dll" Private="false" />
+  </ItemGroup>
+</Project>

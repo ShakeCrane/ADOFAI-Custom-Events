@@ -36,6 +36,13 @@ namespace PEV.Storage
 
         /// <summary>True on freshly cloned copies (clipboard/paste) until EnsureUniqueIdentities validates UID ownership.</summary>
         internal bool IsCopyPendingReUid;
+        internal string DecorationImage;
+        internal ChartDependencies.Entry Source;
+        // Panel values are lossy projections (defaults, enum names and single precision).
+        // Compare edits to this projection, never to the persistent tokens.
+        internal readonly Dictionary<string, JToken> Panel = new Dictionary<string, JToken>(StringComparer.Ordinal);
+        internal string ActionTag => ExtraTopLevel.TryGetValue("tag", out var tag) && tag.Type == JTokenType.String
+            ? (string)tag : "";
 
         public void Materialize(IEnumerable<ParamSpec> specs)
         {
@@ -61,7 +68,7 @@ namespace PEV.Storage
             string clonedOriginalBody = OriginalBody;
             if (!string.IsNullOrEmpty(newUid) &&
                 !string.Equals(newUid, Uid, StringComparison.Ordinal) &&
-                !string.IsNullOrEmpty(OriginalBody))
+                UnparsedPayload == null && !string.IsNullOrEmpty(OriginalBody))
             {
                 // Preserve every field verbatim (ExtraTopLevel, NonObjectPayload, ISO strings) while
                 // updating ONLY the "uid" field so copied placeholders never write duplicate UIDs!
@@ -78,8 +85,11 @@ namespace PEV.Storage
                 OriginalBody = clonedOriginalBody,
                 NonObjectPayload = NonObjectPayload?.DeepClone(),
                 IsPlaceholder = IsPlaceholder,
+                DecorationImage = DecorationImage,
+                Source = Source?.Clone(),
                 IsCopyPendingReUid = IsCopyPendingReUid
             };
+            foreach (var kv in Panel) copy.Panel[kv.Key] = kv.Value?.DeepClone();
             foreach (var kv in Raw) copy.Raw[kv.Key] = kv.Value?.DeepClone();
             foreach (var kv in Effective) copy.Effective[kv.Key] = CloneValue(kv.Value);
             foreach (var kv in ExtraTopLevel) copy.ExtraTopLevel[kv.Key] = kv.Value?.DeepClone();
@@ -107,13 +117,12 @@ namespace PEV.Storage
         public string ToComment()
         {
             if (UnparsedPayload != null) return UnparsedPayload;
-            if (IsPlaceholder && OriginalBody != null) return CommentPrefix + OriginalBody;
             return CommentPrefix + ToPayload();
         }
 
         public string ToPayload()
         {
-            if (IsPlaceholder && OriginalBody != null) return OriginalBody;
+            if (OriginalBody != null) return OriginalBody;
 
             var obj = new JObject
             {
@@ -145,18 +154,53 @@ namespace PEV.Storage
             return obj.ToString(Formatting.None);
         }
 
-        public static bool IsPevComment(string comment) =>
-            !string.IsNullOrEmpty(comment) && comment.StartsWith(CommentPrefix, StringComparison.Ordinal);
+        // Only a reserved envelope is an event. A prose comment (including \@PEV2 ...)
+        // must not cause a package scan or be replaced by a placeholder.
+        public static bool IsPevComment(string comment)
+        {
+            if (comment == null || !comment.StartsWith(CommentPrefix, StringComparison.Ordinal)) return false;
+            using (var sr = new StringReader(comment.Substring(CommentPrefix.Length)))
+            using (var jr = Reader(sr))
+            {
+                bool id = false, envelope = false;
+                try
+                {
+                    if (!jr.Read() || jr.TokenType != JsonToken.StartObject) return false;
+                    while (jr.Read())
+                    {
+                        if (jr.Depth != 1 || jr.TokenType != JsonToken.PropertyName) continue;
+                        switch ((string)jr.Value)
+                        {
+                            case "id": id = true; break;
+                            case "uid": case "pkg": case "p": case "v": case "s": envelope = true; break;
+                        }
+                        if (id && envelope) return true;
+                    }
+                }
+                catch (JsonException) { return id || envelope; }
+                return false;
+            }
+        }
+
+        public static string EscapeComment(string text) =>
+            text != null && text.StartsWith(CommentPrefix, StringComparison.Ordinal) ? "\\" + text : text;
 
         public static EventInstanceData ParseComment(string comment, out string error)
         {
-            error = null;
             if (!IsPevComment(comment)) { error = "not a PEV2 comment"; return null; }
-            string body = comment.Substring(CommentPrefix.Length).Trim();
-            var parsed = ParseBody(body, out error);
-            if (parsed == null)
-                return new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true };
-            return parsed;
+            return ParseBody(comment.Substring(CommentPrefix.Length), out error) ??
+                new EventInstanceData { UnparsedPayload = comment, IsPlaceholder = true };
+        }
+
+        private static JsonTextReader Reader(TextReader sr) =>
+            new JsonTextReader(sr) { DateParseHandling = DateParseHandling.None, MaxDepth = 64 };
+
+        private static string TextField(JObject obj, string name, string fallback = null)
+        {
+            if (!obj.TryGetValue(name, out var token)) return fallback;
+            if (token.Type != JTokenType.String || string.IsNullOrWhiteSpace((string)token))
+                throw new JsonException($"invalid {name}");
+            return (string)token;
         }
 
         public static EventInstanceData ParseBody(string json, out string error)
@@ -167,22 +211,28 @@ namespace PEV.Storage
             {
                 JObject obj;
                 using (var sr = new StringReader(json))
-                using (var jr = new JsonTextReader(sr) { DateParseHandling = DateParseHandling.None, MaxDepth = 64 })
+                using (var jr = Reader(sr))
                 {
-                    var tok = JToken.ReadFrom(jr);
-                    obj = tok as JObject;
-                    if (obj == null) { error = "payload root must be a JSON object"; return null; }
+                    obj = JObject.Load(jr, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                    if (jr.Read()) throw new JsonException("unexpected content after the event payload");
                 }
 
-                string id = obj.Value<string>("id");
-                if (string.IsNullOrEmpty(id)) { error = "missing id"; return null; }
-
+                string id = TextField(obj, "id");
+                if (id == null || id.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '/' || c == '\\' || c == ':'))
+                    throw new JsonException("missing or invalid id");
+                if (obj.TryGetValue("s", out var schema) && (schema.Type != JTokenType.Integer || (int)schema != 2))
+                    throw new JsonException("unsupported event schema");
+                string packageId = TextField(obj, "pkg");
+                if (packageId != null && !EventManifest.IsValidPackageId(packageId)) throw new JsonException("invalid pkg");
+                if (!obj.ContainsKey("uid") && !obj.ContainsKey("p")) throw new JsonException("missing uid and parameters");
+                // Legacy v2 omitted pkg, v, uid or the empty parameter object. Resolve the
+                // provider against the chart lock; allocate missing identity on attachment.
                 var data = new EventInstanceData
                 {
                     Id = id,
-                    PackageId = obj.Value<string>("pkg"),
-                    Version = obj.Value<string>("v") ?? "2.0.0",
-                    Uid = obj.Value<string>("uid") ?? "",
+                    PackageId = packageId,
+                    Version = TextField(obj, "v", "2.0.0"),
+                    Uid = TextField(obj, "uid", ""),
                     OriginalBody = json
                 };
 
@@ -302,6 +352,7 @@ namespace PEV.Storage
         private readonly ADOFAI.LevelEvent _event;
         private readonly EventInstanceData _data;
         private readonly EventManifest _manifest;
+        private readonly object _session = LevelStorage.Session;
 
         internal ParamMutationImpl(ADOFAI.LevelEvent ev, EventInstanceData data, EventManifest manifest)
         {
@@ -310,7 +361,9 @@ namespace PEV.Storage
             _manifest = manifest;
         }
 
-        public bool IsAlive => LevelStorage.IsEventActive(_event, _data);
+        public bool IsAlive => ReferenceEquals(_session, LevelStorage.Session) &&
+            LevelStorage.IsEventActive(_event, _data) && LevelStorage.TryProvider(_event, _data, out var provider) &&
+            ReferenceEquals(provider, _manifest);
 
         public EventUid Uid => new EventUid(_data.Uid);
         public string EventId => _data.Id;
@@ -372,8 +425,8 @@ namespace PEV.Storage
                 error = $"cannot mutate reserved carrier field '{name}'";
                 return false;
             }
-            if (_manifest != null &&
-                !_manifest.Params.Any(p => string.Equals(p.Name, name, StringComparison.Ordinal)))
+            var spec = _manifest.Params.FirstOrDefault(p => p.Name == name);
+            if (spec == null)
             {
                 error = $"undeclared parameter '{name}' for event '{_manifest.Id}'";
                 return false;
@@ -385,7 +438,7 @@ namespace PEV.Storage
 
             ADOFAI.PropertyInfo pi = null;
             _event.info?.propertiesInfo?.TryGetValue(panelKey, out pi);
-            if (!ParamCoercion.TryCoerce(pi, value, out var coerced, out error))
+            if (!ParamCoercion.TryParameter(spec, pi, value, out var coerced, out error))
                 return false;
 
             bool hadPrevHost = false;
@@ -413,7 +466,7 @@ namespace PEV.Storage
             bool hadPrevEff = _data.Effective.TryGetValue(name, out var prevEff);
             string prevOrigBody = _data.OriginalBody;
 
-            _data.Raw[name] = StorageValue.Canonical(pi, coerced);
+            _data.Raw[name] = StorageValue.Canonical(null, coerced);
             _data.Effective[name] = EventInstanceData.Unwrap(_data.Raw[name]);
             _data.OriginalBody = null;
 
@@ -444,6 +497,7 @@ namespace PEV.Storage
                 }
             }
 
+            _data.Panel[name] = _data.Raw[name].DeepClone();
             Editor.EditorPreviewHost.MarkDirty(Uid);
             return true;
         }

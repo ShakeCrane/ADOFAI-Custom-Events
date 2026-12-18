@@ -1,4 +1,4 @@
-# ADOFAI Custom Events（`PEV.Core 2.0`）
+# ADOFAI Custom Events（`PEV.Core 2.1.0`）
 
 <p align="center">
   <a href="./README.md">English</a> |
@@ -7,7 +7,9 @@
   <a href="./README.ko.md">한국어</a>
 </p>
 
-**Programmable Events Core（`PEV.Core`）** 是面向《冰与火之舞（A Dance of Fire and Ice）》的**零具体功能纯净微内核模组**。它只负责将单文件自包含的 `.event` 事件包无缝嵌入原版关卡编辑器与游玩运行时，内核本身不包含任何具体特效或玩法逻辑。
+**Programmable Events Core（`PEV.Core`）** 把独立 `.event` 接入《冰与火之舞》的编辑器和游玩流程。只装核心不增加具体事件。包决定图标、参数、编辑界面和行为，核心统一处理身份、保存、导出、生命周期与共享的宿主服务。
+
+2.1.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议](./docs/LTS-DECISION.md) 和 [本地验收与复跑方法](./docs/LTS-VERIFICATION.md)。
 
 ---
 
@@ -16,16 +18,16 @@
 - **内核彻底零具体功能**：`PEV.Core` 不认识什么是噪域、视频、FFmpeg、全屏调色、LUT、曲线或黑洞；所有具体功能 100% 封装在各自的 `.event` 包内部。
 - **原生优先寄生**：自定义可视化对象直接寄生为原版 `AddDecoration`（天然继承拖动、缩放、旋转、深度、`MoveDecorations`、多选、批量复制与 `Ctrl+Z` / `Ctrl+Y` 撤销重做）；自定义控制事件以原版安全格式寄生于轨道事件。
 - **面板洁净与空默认标签**：内部载体字段（`decorationImage`、`maskingTarget`）强制隐藏，绝不污染 `LevelEvent.data` 或用户标签；默认 `tag` 永远留空。
-- **严格单包自包含**：仅从当前谱面目录加载 `.event`，禁止包间依赖，确保分享谱面永不缺包。
+- **按谱加载**：从当前谱面目录读取 `.event`。外部文件要显式声明，导出时逐谱收集。缺包时保留只读数据。
 - **双档 `.event` 架构**：
   - **轻量档（`JSON + JS`）**：零编译、仅几 KB，在受限 Jint 沙箱内静默运行，零信任弹窗。
-  - **原生档（内嵌受管 C# `.dll`）**：通过冻结契约 `PEV.Contracts` 接入完整引擎能力。首次遇到未知 SHA-256 指纹时弹出一次「事件名 + SHA-256」确认窗口；同意后永久记住该指纹、以后不再询问，拒绝则安全保持只读占位且不执行代码。
+  - **原生档（内嵌受管 C# `.dll`）**：新指纹须先获本机授权；拒绝则保留只读占位。批准的代码与游戏同进程执行，只授权可信来源。
 
 ---
 
 ## 七大正交物理接触面（`PEV.Contracts`）
 
-`PEV.Contracts.dll` 是独立冻结的纯接口程序集（零 Harmony、零 Jint、零 `Assembly-CSharp` 依赖），完整覆盖事件与宿主交互的七个正交界面：
+`PEV.Contracts.dll` 不依赖 Harmony、Jint 或 `Assembly-CSharp`。下列七组是事件接口，平级对象登记另见 [ObjectContracts.cs](./src/PEV.Contracts/Objects/ObjectContracts.cs)：
 
 1. **持久化与身份面**（`PEV.Contracts.Storage`）：原版安全 `EditorComment(@PEV2)` 与 `AddDecoration(pev2:)` 载体、全局唯一 UID 与不可变深拷贝快照。
 2. **包、资产与信任网关面**（`PEV.Contracts.Packages`）：谱面目录隔离扫描、包内虚拟文件系统、Mono 按 `(packageId, sha256)` 缓存程序集、SHA-256 信任确认与异常熔断。
@@ -39,7 +41,7 @@
 
 ## 官方 `.event` 事件包
 
-全部 7 个完整版 2.0 事件包位于 [`template-events/`](./template-events) 及 [Releases 页面](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest)：
+本次构建生成的七个事件在 `dist/release-2.1.0/`，与核心 ZIP 分开。旧谱应保留原版包和内容指纹。[开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)说明旧调色包的外部素材如何补交。
 
 | 事件包 | 档位 | 说明 |
 |---|---|---|
@@ -56,7 +58,7 @@
 ## 安装与使用
 
 1. 为《冰与火之舞》安装 [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21)。
-2. 前往 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest) 下载 `PEV.Core-2.0.0.zip`，拖入 UMM 的 **Mods** 标签页安装。
+2. 将下方构建产生的 `dist/release-2.1.0/PEV.Core-2.1.0.zip` 拖入 UMM 的 **Mods** 标签页。已上线的版本见 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)。
 3. 将谱面所需的 `.event` 文件放到 `level.adofai` 同级目录下，用编辑器打开谱面即可。
 4. 轻量档 `.event` 直接静默加载；首次遇到新的原生档 `.event` 时，核对事件名与 SHA-256 指纹并同意一次即可永久放行。
 
@@ -66,7 +68,7 @@
 
 ```text
 src/
-├── PEV.Contracts/        # 独立冻结的七大接触面契约（PEV.Contracts.dll）
+├── PEV.Contracts/        # Event v2 + Object v1 (PEV.Contracts.dll)
 ├── PEV.Core/             # 零具体功能的纯净微内核（PEV.Core.dll）
 ├── PEV.EventSDK/         # 内核外可选开源辅助库（供 .event 作者按需编入）
 ├── Events/               # 全部 7 个官方自包含 .event 源码
@@ -86,8 +88,8 @@ docs/                     # 架构基线报告、2.0 开发指南与第三方许
 # 1. 还原 Jint / Acornima 依赖
 python tools/restore_dependencies.py
 
-# 2. 构建 PEV.Core 2.0 正式发布包及全部 7 个 .event 包
-python tools/build_release.py --version 2.0.0 --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
+# 2. 构建 PEV.Core 2.1.0 安装包及七个独立 .event 包
+python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. 运行纯净度门禁（核心/契约零业务词）与事件包校验测试
 python tools/test_v2_suite.py
@@ -97,7 +99,7 @@ python tools/test_v2_suite.py
 
 ## 文档与许可
 
-- [PEV.Core 2.0 微内核基线与实机验收报告](./docs/CORE-BASELINE.md)
+- [2.1.0 验收与兼容边界](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [第三方组件许可](./docs/third-party/README.md)
 - 开源协议：[LICENSE](./LICENSE)

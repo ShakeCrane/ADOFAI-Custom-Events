@@ -6,6 +6,7 @@ using System.Reflection;
 using ADOFAI;
 using HarmonyLib;
 using PEV.Loading;
+using PEV.Objects;
 using PEV.Registry;
 using PEV.Runtime;
 using PEV.Storage;
@@ -15,9 +16,8 @@ using UnityModManagerNet;
 namespace PEV.Core
 {
     /// <summary>
-    /// PEV.Core 2.0 pure micro-core entry point.
+    /// Entry point for the PEV v2 host.
     /// Registers host patches, loads per-package settings and SHA-256 trust records.
-    /// Contains zero feature-specific behavior.
     /// </summary>
     public static class Plugin
     {
@@ -55,7 +55,9 @@ namespace PEV.Core
             var harmony = new Harmony(HarmonyId);
             try
             {
+                ResourceScopeRegistry.BindMainThread();
                 harmony.PatchAll(Assembly.GetExecutingAssembly());
+                ObjectHost.Install();
             }
             catch (Exception e)
             {
@@ -66,7 +68,7 @@ namespace PEV.Core
 #if PEV_DIAGNOSTICS
             Diagnostics.V2Harness.Configure(entry.Path);
 #endif
-            Log("PEV.Core 2.0 micro-core patched (pure host, zero built-in features)");
+            Log("PEV.Core " + CoreServices.Instance.CoreVersion + " ready");
             return true;
         }
 
@@ -168,43 +170,94 @@ namespace PEV.Core
     [HarmonyPatch(typeof(LevelData), "Decode")]
     public static class DecodePatch
     {
-        public static void Prefix(LevelData __instance, Dictionary<string, object> dict)
+        // Decode also runs for import previews, export, and twice for v7 charts.
+        // Only the outer, successful scnGame.LoadLevel may change the live session.
+        public static void Postfix(LevelData __instance, Dictionary<string, object> dict, LoadResult status)
         {
-            try { ChartPackages.Prepare(__instance, dict); }
-            catch (Exception e) { Plugin.Log("chart package discovery failed: " + e); }
+            if (status == LoadResult.Successful) ChartPackages.Prepare(__instance, dict);
         }
 
-        public static void Postfix(LevelData __instance, LoadResult status)
+        internal static void Activate(LevelData level)
         {
-            if (ChartPackages.Exporting || status != LoadResult.Successful || !ChartPackages.IsCurrent(__instance)) return;
-            try
+            try { Restore(level); }
+            catch (Exception e)
             {
-                LevelStorage.Clear();
-                Editor.EditorReport.Reset();
-
-                var summary = LevelStorage.Restore(__instance);
-                Plugin.Log($"decode: {summary}");
-                foreach (var p in summary.Problems) Plugin.Log("  " + p);
-                Editor.EditorReport.AddFrom(summary);
-                ChartPackages.AddProblems(__instance);
+                // The host has committed this document. Restoring just the old LevelData would
+                // pair the old rows with a different package table. Protect all history copies.
+                const string message = "PEV 无法完整恢复当前谱面。已阻止写入，请重新打开原文件。";
+                ChartDependencies.Get(level).WriteBlockReason = message;
+                Plugin.Log(message + " " + e);
+                Editor.EditorReport.Add("Restore", message);
                 Editor.EditorReport.Schedule();
-
-                if (EventRegistry.All.Count > 0) RuntimeHost.Ensure().Rebuild(__instance);
-                Editor.EditorPreviewHost.MarkDirty(null);
             }
-            catch (Exception e) { Plugin.Log("decode failed: " + e); }
+        }
+
+        private static void Restore(LevelData level)
+        {
+            LevelStorage.Clear();
+            Editor.EditorReport.Reset();
+            var summary = LevelStorage.Restore(level);
+            ChartPackages.RefreshActive(level);
+            foreach (var p in summary.Problems) Plugin.Log("  " + p);
+            Editor.EditorReport.AddFrom(summary);
+            ChartPackages.AddProblems(level);
+            Editor.EditorReport.Schedule();
+            ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, ADOBase.editor);
+            if (EventRegistry.All.Count == 0) return;
+            RuntimeHost.RebuildForLevel(level);
+            Editor.EditorPreviewHost.MarkDirty(null);
         }
     }
 
     [HarmonyPatch(typeof(scnGame), "LoadLevel")]
     public static class ChartLoadPatch
     {
-        private static void Prefix(scnGame __instance, string levelPath, out ChartPackages.LoadContext __state) =>
-            __state = ChartPackages.Begin(__instance.levelData, levelPath);
-        private static void Postfix(bool __result, ChartPackages.LoadContext __state) { if (__state != null) __state.Succeeded = __result; }
-        private static Exception Finalizer(Exception __exception, ChartPackages.LoadContext __state)
+        private sealed class Attempt
         {
-            ChartPackages.End(__state, __exception == null && __state != null && __state.Succeeded);
+            internal LevelData Previous;
+            internal ChartPackages.LoadContext Context;
+            internal string Path;
+            internal bool WasLoading;
+        }
+
+        private static void Prefix(scnGame __instance, string levelPath, out Attempt __state)
+        {
+            __state = null;
+            if (ChartPackages.Exporting || !ReferenceEquals(scnGame.instance, __instance)) return;
+            // Decode mutates settings and arrays even on failure. Keep the old document untouched.
+            var candidate = new LevelData();
+            __state = new Attempt { Previous = __instance.levelData, Path = __instance.levelPath, WasLoading = __instance.isLoading,
+                Context = ChartPackages.Begin(candidate, levelPath) };
+            __instance.levelData = candidate;
+        }
+
+        private static void Postfix(Attempt __state, ref bool __result, LoadResult status)
+        {
+            if (__state != null) __result = __state.Context.Succeeded = __result && status == LoadResult.Successful;
+        }
+
+        private static Exception Finalizer(scnGame __instance, Exception __exception, Attempt __state, ref bool __result)
+        {
+            if (__state == null) return __exception;
+            var ctx = __state.Context;
+            bool commit = __exception == null && ctx.Succeeded && ctx.Parent == null && ctx.Root != null;
+            try
+            {
+                if (ChartPackages.End(ctx, commit))
+                {
+                    DecodePatch.Activate(ctx.Level);
+                    return __exception;
+                }
+            }
+            catch (Exception e)
+            {
+                Plugin.Log("Failed to activate chart: " + e);
+                __exception = e;
+            }
+            __result = false;
+            __instance.levelData = __state.Previous;
+            __instance.levelPath = __state.Path;
+            __instance.isLoading = __state.WasLoading;
             return __exception;
         }
     }
@@ -215,7 +268,7 @@ namespace PEV.Core
         private static void Prefix(scnGame __instance)
         {
             if (!ReferenceEquals(scnGame.instance, __instance)) return;
-            try { ChartPackages.Unload(); }
+            try { ObjectHost.Close(); ChartPackages.Unload(); }
             catch (Exception e) { Plugin.Log("chart cleanup failed: " + e); }
             finally { LevelStorage.Clear(); }
         }
@@ -234,6 +287,7 @@ namespace PEV.Core
         {
             try
             {
+                if (EventRegistry.All.Count == 0) return;
                 RuntimeHost.RebuildFromEditor();
                 Plugin.Log("runtime re-armed for editor playback");
             }
@@ -244,51 +298,112 @@ namespace PEV.Core
     [HarmonyPatch(typeof(scnEditor), "NewLevel")]
     internal static class EditorNewLevelPatch
     {
-        private static void Prefix(scnEditor __instance, out (LevelData Level, int EventCount, string Path) __state)
+        [ThreadStatic] private static scnEditor _creating;
+        [ThreadStatic] private static string _path;
+        [ThreadStatic] internal static string PreparedPath;
+
+        private static void Prefix(scnEditor __instance)
         {
-            var lvl = __instance?.levelData;
-            int cnt = (lvl?.levelEvents?.Count ?? 0) + (lvl?.decorations?.Count ?? 0);
-            string path = null;
-            try { path = ADOBase.levelPath; } catch { }
-            __state = (lvl, cnt, path);
+            _creating = __instance;
+            _path = null;
+            PreparedPath = null;
         }
 
-        private static void Postfix(scnEditor __instance, (LevelData Level, int EventCount, string Path) __state)
+        // Abort before NewLevel clears either the document or its undo stack. On this
+        // host a cancelled file picker already has exactly the exit path we need.
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
+            foreach (var instruction in instructions)
+            {
+                yield return instruction;
+                if (instruction.operand is MethodInfo m && m.Name == "SaveFile" && m.ReturnType == typeof(string))
+                    yield return CodeInstruction.Call(typeof(EditorNewLevelPatch), nameof(PrepareFile));
+            }
+        }
+
+        private static string PrepareFile(string path)
+        {
+            if (string.IsNullOrEmpty(path) || _creating == null || !Editor.ExportManifest.HasExtension(_creating.levelData))
+                return path;
             try
             {
-                // If the user cancelled the NewLevel dialog, the existing LevelData and path remain intact.
-                // Never unload active chart packages or wipe LevelStorage on a cancelled NewLevel!
-                var curLvl = __instance?.levelData;
-                string curPath = null;
-                try { curPath = ADOBase.levelPath; } catch { }
-                int curCnt = (curLvl?.levelEvents?.Count ?? 0) + (curLvl?.decorations?.Count ?? 0);
-
-                bool levelReplaced = !ReferenceEquals(curLvl, __state.Level);
-                bool pathCleared = !string.IsNullOrEmpty(__state.Path) && string.IsNullOrEmpty(curPath);
-                bool eventsWiped = __state.EventCount > 0 && curCnt == 0;
-                if (!levelReplaced && !pathCleared && !eventsWiped)
-                    return;
-
-                ChartPackages.Unload();
-                LevelStorage.Clear();
-                Plugin.Log("session cleared on confirmed NewLevel");
+                string target = (string)AccessTools.Method(typeof(scnEditor), "SanitizeLevelPath").Invoke(_creating, new object[] { path });
+                if (!target.EndsWith(".adofai")) target += ".adofai";
+                var blank = new LevelData();
+                blank.Setup();
+                ChartSave.WriteAtomic(target, blank.Encode());
+                PreparedPath = target;
+                return path;
             }
-            catch (Exception e) { Plugin.Log("NewLevel cleanup failed: " + e.Message); }
+            catch (Exception e)
+            {
+                _creating.ShowNotification(RDString.Get("editor.notification.savingFailed") + ": " + e.Message, null, 6f);
+                return null;
+            }
+        }
+
+        [HarmonyPatch(typeof(scnEditor), "SaveLevelAs")]
+        private static class NewFilePatch
+        {
+            // NewLevel invokes SaveLevelAs before Setup and clearing the old lists. Defer the
+            // first write so an empty new chart never receives the previous chart's metadata.
+            private static bool Prefix(scnEditor __instance, bool newLevel, string path)
+            {
+                if (!newLevel || !ReferenceEquals(_creating, __instance) || string.IsNullOrEmpty(path)) return true;
+                _path = path;
+                return false;
+            }
+        }
+
+        private static Exception Finalizer(scnEditor __instance, Exception __exception)
+        {
+            string path = _path;
+            _path = null;
+            _creating = null;
+            try
+            {
+                if (__exception != null || path == null) return __exception; // cancelled
+                ObjectHost.Close();
+                ChartPackages.NewDocument(__instance.levelData, path);
+                DecodePatch.Activate(__instance.levelData);
+                __instance.SaveLevelAs(true, path);
+                return null;
+            }
+            finally { PreparedPath = null; }
         }
     }
 
     [HarmonyPatch(typeof(scnEditor), "Start")]
     public static class EditorReadyPatch
     {
-        public static void Postfix()
+        public static void Postfix(scnEditor __instance)
         {
             try
             {
+                var level = __instance.levelData;
+                if (level != null && !ChartPackages.IsCurrent(level) && !__instance.isLoading)
+                {
+                    ChartPackages.NewDocument(level);
+                    DecodePatch.Activate(level);
+                }
                 foreach (var line in Editor.EditorReport.Details()) Plugin.Log("  " + line);
                 Editor.EditorReport.ShowIfNeeded();
             }
             catch (Exception e) { Plugin.Log("report failed: " + e); }
+        }
+    }
+
+    [HarmonyPatch(typeof(scnEditor), "UndoOrRedo")]
+    internal static class ObjectUndoPatch
+    {
+        private static void Prefix(scnEditor __instance, out LevelData __state) => __state = __instance.levelData;
+
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(scnEditor __instance, LevelData __state)
+        {
+            var level = __instance.levelData;
+            if (ReferenceEquals(level, __state)) return;
+            ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, __instance);
         }
     }
 
@@ -314,6 +429,7 @@ namespace PEV.Core
                         $"Cannot save chart: unexpected encoded actions container type '{raw.GetType().FullName}'; aborting save to avoid writing unbaked virtual event IDs.");
                 }
             }
+            LevelStorage.ValidateDecorations(__instance, __result);
             var summary = LevelStorage.Bake(__instance, actions);
             ChartDependencies.Write(__instance, __result);
             if (summary.Written > 0 || summary.RemovedStale > 0)

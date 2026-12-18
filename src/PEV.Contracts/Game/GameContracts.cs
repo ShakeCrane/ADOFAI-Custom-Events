@@ -64,6 +64,7 @@ namespace PEV.Contracts.Game
         public Vector3 Scale { get; }
         public Vector3 LossyScale { get; }
         public Color Color { get; }
+        /// <summary>Native decoration opacity in [0, 1], independent of the visibility switch.</summary>
         public float Opacity { get; }
         public int Depth { get; }
         public bool Visible { get; }
@@ -98,16 +99,24 @@ namespace PEV.Contracts.Game
         public int CurrentFloor { get; }
         public int TotalFloors { get; }
         public float Progress { get; }
+        /// <summary>Consecutive counted hits across all players this attempt; resets on miss, death or rewind.</summary>
         public int Combo { get; }
         public int MaxCombo { get; }
+        /// <summary>v2.0 compatibility: zero if this host does not supply a score. Prefer LiveScore.</summary>
+        public int Score => LiveScore.GetValueOrDefault();
         /// <summary>Live score when exposed by the host, or null when unavailable.</summary>
-        public int? Score { get; }
+        public int? LiveScore { get; }
         public double Accuracy { get; }
         public double XAccuracy { get; }
         public int MissCount { get; }
         public int OverloadCount { get; }
         public bool AutoPlay { get; }
         public float SpeedTrial { get; }
+
+        public PlayStatsSnapshot(int currentFloor, int totalFloors, float progress, int combo, int maxCombo,
+            int score, double accuracy, double xAccuracy, int missCount, int overloadCount, bool autoPlay, float speedTrial)
+            : this(currentFloor, totalFloors, progress, combo, maxCombo, (int?)score, accuracy, xAccuracy, missCount,
+                overloadCount, autoPlay, speedTrial) { }
 
         public PlayStatsSnapshot(
             int currentFloor,
@@ -128,7 +137,7 @@ namespace PEV.Contracts.Game
             Progress = progress;
             Combo = combo;
             MaxCombo = maxCombo;
-            Score = score;
+            LiveScore = score;
             Accuracy = accuracy;
             XAccuracy = xAccuracy;
             MissCount = missCount;
@@ -140,7 +149,9 @@ namespace PEV.Contracts.Game
 
     public enum GameSignalKind
     {
+        /// <summary>A counted player grade advanced a live player. TileEnter is separate.</summary>
         Hit = 0,
+        /// <summary>A failed grade, including a NoFail advance; death is separately reported as Fail.</summary>
         Miss = 1,
         Beat = 2,
         TileEnter = 3,
@@ -149,17 +160,22 @@ namespace PEV.Contracts.Game
         Clear = 6,
         Pause = 7,
         Resume = 8,
+        /// <summary>Floor is the resolved checkpoint tile (zero for a restart).</summary>
         Rewind = 9,
+        /// <summary>Manual gameplay sample: queued Down or dispatched Up, not a judgment or a physical key id.</summary>
         KeyPress = 10
     }
 
+    /// <summary>Aggregate observation across players; v2 does not correlate individual inputs and judgments.</summary>
     public readonly struct GameSignal
     {
         public GameSignalKind Kind { get; }
         public int Floor { get; }
+        /// <summary>Input-calibrated song time at dispatch, in seconds.</summary>
         public double SongPositionSeconds { get; }
         public double Beat { get; }
         public string Detail { get; }
+        /// <summary>Signed timing difference observed during this hit, or zero if unavailable.</summary>
         public double MarginSeconds { get; }
 
         public GameSignal(
@@ -193,8 +209,11 @@ namespace PEV.Contracts.Game
 
     public interface IConductorQuery
     {
+        /// <summary>Input-calibrated conductor time (minusi), shared with IAudioHost and GameSignal.</summary>
         double SongPositionSeconds { get; }
+        /// <summary>Visual-calibrated conductor time (minusv), used for drawing.</summary>
         double VisualSongPositionSeconds { get; }
+        /// <summary>Unity audio DSP clock in seconds, independent of chart calibration.</summary>
         double DspTime { get; }
         double Beat { get; }
         float CurrentBpm { get; }
@@ -210,6 +229,7 @@ namespace PEV.Contracts.Game
 
     public interface IPlayStateQuery
     {
+        /// <summary>Unpaused gameplay, including in-chart FreeRoam. Does not imply input is accepted.</summary>
         bool IsPlaying { get; }
         bool IsPaused { get; }
         bool IsInEditor { get; }
@@ -222,9 +242,11 @@ namespace PEV.Contracts.Game
         IReadOnlyList<DecorationTransformInfo> FindByTag(string tag);
     }
 
+    /// <summary>Raw Unity frame state across devices, independent of gameplay input filtering.</summary>
     public interface IInputQuery
     {
         bool AnyKeyDown { get; }
+        /// <summary>Held logical keys, including mouse and any-joystick buttons; aliases count once.</summary>
         int PressedKeyCount { get; }
         bool IsKeyDown(KeyCode key);
         bool IsKeyHeld(KeyCode key);
@@ -232,6 +254,9 @@ namespace PEV.Contracts.Game
 
     public interface IGameSignals
     {
+        /// <summary>v2.0 entry points. The host infers the owner from the current package callback.</summary>
+        IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler);
+        IDisposable SubscribeAll(Action<GameSignal> handler);
         IDisposable Subscribe(string ownerId, GameSignalKind kind, Action<GameSignal> handler);
         IDisposable SubscribeAll(string ownerId, Action<GameSignal> handler);
     }
@@ -252,6 +277,8 @@ namespace PEV.Contracts.Game
         public bool IsAngleApproximation { get; }
         public float FloorBpm { get; }
         public float ConductorPitch { get; }
+        /// <summary>Includes the control multiplier. A positive finite change recomputes the same native
+        /// judgment with its original difficulty unless OverrideMargin is supplied.</summary>
         public double MarginScale { get; set; }
         public string NativeMargin { get; internal set; }
         public string OverrideMargin { get; set; }

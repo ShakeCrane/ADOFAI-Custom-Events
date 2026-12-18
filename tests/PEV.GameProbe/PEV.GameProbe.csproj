@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
+    <Managed>$(GameDir)\A Dance of Fire and Ice_Data\Managed</Managed>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <!-- Test driver, deliberately independent of the core and contracts. -->
+  <ItemGroup>
+    <Reference Include="$(Managed)\UnityFileDialog.dll" Private="false" />
+    <Reference Include="$(Managed)\UnityEngine.ScreenCaptureModule.dll" Private="false" />
+    <Reference Include="$(Managed)\Assembly-CSharp.dll;$(Managed)\Assembly-CSharp-firstpass.dll;$(Managed)\RDTools.dll;
+                        $(Managed)\UnityEngine.CoreModule.dll;$(Managed)\UnityEngine.AudioModule.dll;$(Managed)\UnityEngine.ImageConversionModule.dll;
+                        $(Managed)\UnityModManager\UnityModManager.dll;$(Managed)\UnityModManager\0Harmony.dll" Private="false" />
+  </ItemGroup>
+</Project>

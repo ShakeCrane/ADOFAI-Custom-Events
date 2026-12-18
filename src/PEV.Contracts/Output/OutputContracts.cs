@@ -15,8 +15,10 @@ namespace PEV.Contracts.Output
         public int SortingOrder { get; }
         public int Depth { get; }
         public bool IsActive { get; }
+        /// <summary>Native visibility, hierarchy and transform state; not an occlusion test.</summary>
         public bool IsVisible { get; }
         public Color Tint { get; }
+        /// <summary>Native decoration opacity in [0, 1].</summary>
         public float Opacity { get; }
 
         public DecorationVisualHandle(
@@ -55,6 +57,7 @@ namespace PEV.Contracts.Output
         Camera UiCamera { get; }
     }
 
+    /// <summary>Relative order inside PEV's OnRenderImage only. Other post effects run in Unity's order.</summary>
     public enum CameraPassStage
     {
         BeforePost = 0,
@@ -110,6 +113,8 @@ namespace PEV.Contracts.Output
     /// <summary>Generic camera render-pass host. Orders and isolates passes; knows zero shader/effect semantics.</summary>
     public interface ICameraPassHost
     {
+        /// <summary>Runs by stage, order, then registration sequence per image. Disposing before a pass
+        /// starts skips it immediately; new registrations begin on the next image.</summary>
         IDisposable RegisterPass(
             CameraPassDescriptor descriptor,
             Action<RenderTexture, RenderTexture, CameraPassContext> render);
@@ -130,8 +135,11 @@ namespace PEV.Contracts.Output
     /// <summary>Audio and DSP bridge synchronized with ADOFAI's scrConductor.</summary>
     public interface IAudioHost
     {
+        /// <summary>Conductor's DSP timestamp at song zero, in Unity DSP seconds.</summary>
         double SongDspZeroTime { get; }
+        /// <summary>Unity DSP clock in seconds, before pitch and calibration.</summary>
         double CurrentDspTime { get; }
+        /// <summary>Input-calibrated song seconds (minusi), matching IConductorQuery.SongPositionSeconds.</summary>
         double SongPositionSeconds { get; }
         float EffectivePitch { get; }
         bool IsSongPlaying { get; }
@@ -140,7 +148,8 @@ namespace PEV.Contracts.Output
         void GetSongSpectrum(float[] samples, FFTWindow window = FFTWindow.BlackmanHarris);
         IManagedAudioChannel CreateChannel(string ownerId, string channelName);
 
-        /// <summary>Requests a scoped song volume multiplier (0..1). Multiple requests combine by minimum gain.</summary>
+        /// <summary>Multiplies live native volume by the minimum requested gain (0..1), regardless of priority.
+        /// The request survives rewind until disposed or the owning session ends.</summary>
         IDisposable RequestSongDuck(string ownerId, float gainMultiplier, int priority = 0);
     }
 

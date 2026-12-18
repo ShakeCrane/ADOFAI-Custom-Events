@@ -43,291 +43,362 @@ namespace PEV.Loading
         {
             internal string Path;
             internal LevelData Level;
-            internal ChartDependencies.State PreviousDeps;
-            internal List<EventManifest> PreviousManifests;
-            internal ChartState PreviousChartState;
             internal bool Succeeded;
+            internal LoadContext Parent;
+            internal Dictionary<string, object> Root;
         }
 
-        internal sealed class ChartState
+        private sealed class ChartState
         {
             internal LevelData Level;
+            internal string Path;
             internal string Directory;
+            internal long SaveRevision;
+            internal string SavedPath;
             internal readonly List<string> Problems = new List<string>();
+            internal readonly List<PackageSnapshot> Catalog = new List<PackageSnapshot>();
+            internal readonly List<PackageSnapshot> Migrators = new List<PackageSnapshot>();
+            internal readonly Dictionary<string, EventManifest> ExistingTypes = new Dictionary<string, EventManifest>(StringComparer.Ordinal);
+            internal readonly List<(EventManifest Manifest, bool Used)> Pending = new List<(EventManifest, bool)>();
+            internal bool Editor, HasContent, Refreshed, EditorDirty;
         }
 
-        private static LoadContext _loading;
+        [ThreadStatic] private static LoadContext _loading;
         private static ChartState _current;
         private static readonly List<LoadedPackage> ActivePackages = new List<LoadedPackage>();
 
         internal static bool Exporting;
         internal static IReadOnlyList<LoadedPackage> Active => ActivePackages;
-        internal static string CurrentChartDirectory => _current?.Directory ?? ActiveDirectory();
+        internal static string CurrentChartDirectory => _current == null ? ActiveDirectory() : _current.Directory;
 
-        internal static LoadContext Begin(LevelData level, string path)
+        internal static LoadContext Begin(LevelData level, string path) =>
+            _loading = new LoadContext { Path = path, Level = level, Parent = _loading };
+
+        internal static bool IsLoading(LevelData level) => !Exporting && level != null &&
+            ReferenceEquals(_loading?.Level, level);
+
+        // LevelData.LoadLevel may decode twice. Neither attempt owns the live document.
+        internal static void Prepare(LevelData level, Dictionary<string, object> root)
         {
-            var prev = EventRegistry.All.ToList();
-            return _loading = new LoadContext
-            {
-                Path = path,
-                Level = level,
-                PreviousDeps = ChartDependencies.Get(level),
-                PreviousManifests = prev,
-                PreviousChartState = _current
-            };
+            if (IsLoading(level)) _loading.Root = root;
         }
 
-        internal static void End(LoadContext context, bool succeeded)
+        internal static bool End(LoadContext context, bool succeeded)
         {
-            if (ReferenceEquals(_loading, context)) _loading = null;
-            if (succeeded || context == null) return;
+            if (context == null || !ReferenceEquals(_loading, context)) return false;
+            _loading = context.Parent;
+            if (!succeeded || Exporting || _loading != null || context.Level == null || context.Root == null)
+                return false;
+            Commit(context.Level, context.Path, context.Root);
+            return true;
+        }
 
-            // Full rollback on failed load: restore dependencies, chart directory state, clear pending
-            // trust prompts from the failed chart, and re-arm previous session.
-            Plugin.Trust.ClearPending();
-            TrustPromptOverlay.ResetBatchState();
-            ChartDependencies.Set(context.Level, context.PreviousDeps);
-            _current = context.PreviousChartState;
-            Replace(context.PreviousManifests, _current?.Directory);
-            if (_current?.Level != null && EventRegistry.All.Count > 0)
-                RuntimeHost.Ensure().Rebuild(_current.Level);
+        internal static void NewDocument(LevelData level, string path = null)
+        {
+            if (level == null || _loading != null || Exporting) return;
+            // A proposed Save As destination does not own the document until ConfirmSave.
+            Commit(level, null, new Dictionary<string, object>());
         }
 
         internal static bool IsCurrent(LevelData level) =>
             _current != null && ReferenceEquals(_current.Level, level);
 
+        private static string DirectoryOf(string path)
+        {
+            try { return string.IsNullOrWhiteSpace(path) ? null : Path.GetDirectoryName(Path.GetFullPath(path)); }
+            catch { return null; }
+        }
+
+        internal static bool SamePath(string left, string right)
+        {
+            if (string.IsNullOrWhiteSpace(left) || string.IsNullOrWhiteSpace(right)) return false;
+            try { return string.Equals(Path.GetFullPath(left), Path.GetFullPath(right), StringComparison.OrdinalIgnoreCase); }
+            catch { return false; }
+        }
+
+        internal static bool CanSave(LevelData level) => IsCurrent(level) && _loading == null && !Exporting;
+        internal static long SaveRevision => _current?.SaveRevision ?? 0;
+
+        internal static void ConfirmSave(LevelData level, string levelPath)
+        {
+            if (!CanSave(level) || !File.Exists(levelPath)) return;
+            _current.SavedPath = Path.GetFullPath(levelPath);
+            ++_current.SaveRevision;
+            UpdateChartDirectory(_current.SavedPath);
+        }
+
         internal static void UpdateChartDirectory(string levelPath)
         {
-            if (string.IsNullOrEmpty(levelPath)) return;
-            string dir = Path.GetDirectoryName(levelPath);
-            if (string.IsNullOrEmpty(dir)) return;
-            if (_current != null) _current.Directory = dir;
+            var current = _current;
+            string directory = DirectoryOf(levelPath);
+            if (current == null || directory == null || _loading != null || Exporting) return;
+            if (SamePath(current.Directory, directory)) current.Path = Path.GetFullPath(levelPath);
+            else RebindAfterSaveAs(current, Path.GetFullPath(levelPath), directory);
         }
 
         internal static void UpdateActiveLevel(LevelData level)
         {
-            if (_current != null && level != null)
-                _current.Level = level;
+            if (_current == null || level == null || _loading != null || Exporting) return;
+            _current.Level = level;
+            MarkEditorDirty();
+        }
+
+        internal static void MarkEditorDirty()
+        {
+            if (_current?.Editor == true && _current.Catalog.Count > 0 && _loading == null && !Exporting)
+                _current.EditorDirty = true;
+        }
+
+        internal static void FlushEditorChanges(scnEditor editor)
+        {
+            if (_current?.EditorDirty != true || _loading != null || Exporting || _refreshing ||
+                !IsCurrent(editor.levelData) || !EditorHostImpl.IsEditing(editor)) return;
+            RefreshActive(_current.Level);
         }
 
         internal static string ActiveDirectory()
         {
-            if (!string.IsNullOrEmpty(_loading?.Path))
-            {
-                try { return Path.GetDirectoryName(_loading.Path); } catch { }
-            }
+            if (_current != null) return _current.Directory;
             string path = null;
             try { path = scnGame.instance?.levelPath; } catch { }
             if (string.IsNullOrEmpty(path))
-            {
                 try { path = ADOBase.levelPath; } catch { }
-            }
-            try { return string.IsNullOrEmpty(path) ? null : Path.GetDirectoryName(path); }
-            catch { return null; }
+            return DirectoryOf(path);
         }
 
-        internal static string ResolveChartAsset(string relative, string directory = null)
+        internal static string ResolveChartAsset(string relative, string directory = null) =>
+            EventLoader.ResolveFile(directory ?? CurrentChartDirectory, relative);
+
+        private static void Commit(LevelData level, string path, Dictionary<string, object> root)
         {
-            string root = directory ?? ActiveDirectory();
-            if (string.IsNullOrEmpty(root) || !EventLoader.IsPackageRelativePath(relative)) return null;
+            // No calls to modules, Unity registration, teardown, or trust UI while staging.
+            // A failure here leaves the previous document, including its pending prompts, intact.
+            var state = ChartDependencies.Read(root);
+            var rows = ChartDependencies.UsedEvents(root).ToList();
+            var editor = ADOBase.editor;
+            var next = new ChartState { Level = level, Path = path, Directory = DirectoryOf(path),
+                Editor = !ReferenceEquals(editor, null) && editor != null,
+                HasContent = state.Error != null || state.Entries.Count > 0 ||
+                    rows.Count > 0 || HasRawCarriers(root) };
+            Stage(next, state, rows, null);
+            Switch(next, state);
+        }
+
+        private static bool HasRawCarriers(Dictionary<string, object> root)
+        {
+            bool Any(string key, Func<IDictionary<string, object>, bool> match)
+            {
+                if (!root.TryGetValue(key, out var list) || !(list is System.Collections.IEnumerable items)) return false;
+                foreach (var item in items)
+                    if (item is IDictionary<string, object> d && match(d)) return true;
+                return false;
+            }
+            string Field(IDictionary<string, object> d, string k) => d.TryGetValue(k, out var v) ? v as string : null;
+            return Any("actions", d => Field(d, "eventType") == "EditorComment" && EventInstanceData.IsPevComment(Field(d, "comment"))) ||
+                Any("decorations", d => Field(d, "eventType") == "AddDecoration" && DecorationCarrier.IsOurs(Field(d, "decorationImage")) &&
+                    Field(d, "maskingTarget")?.StartsWith(DecorationCarrier.PayloadPrefix, StringComparison.Ordinal) == true);
+        }
+
+        private static IEnumerable<LevelEvent> Events(LevelData level)
+        {
+            if (level.levelEvents != null)
+                foreach (var e in level.levelEvents) if (e != null) yield return e;
+            if (level.decorations != null)
+                foreach (var e in level.decorations) if (e != null) yield return e;
+        }
+
+        private static IEnumerable<EventInstanceData> EnabledRows(LevelData level, bool attached)
+        {
+            foreach (var ev in Events(level))
+            {
+                if (!ev.active) continue;
+                EventInstanceData data = null;
+                if (attached) LevelStorage.TryGetData(ev, out data);
+                else if (ev.eventType == LevelEventType.EditorComment)
+                    data = EventInstanceData.ParseComment(ev.GetString("comment"), out _);
+                else if (ev.eventType == LevelEventType.AddDecoration)
+                    data = DecorationCarrier.Read(ev.GetString("decorationImage"), ev.GetString("maskingTarget"), out _);
+                if (data != null && !data.IsPlaceholder && data.UnparsedPayload == null && data.NonObjectPayload == null)
+                    yield return data;
+            }
+        }
+
+        private static void Stage(ChartState next, ChartDependencies.State state, List<EventInstanceData> rows, ChartState previous)
+        {
+            if (state.Error != null || state.OpaqueRoot != null || state.InvalidRoot != null)
+            {
+                next.Problems.Add("事件依赖声明无效：" + state.Error);
+                return;
+            }
+            if (!next.Editor && rows.Count == 0) return;
+            var report = EventLoader.ScanChartDirectory(next.Directory);
+            foreach (string issue in report.Errors) next.Problems.Add("事件包无法加载：" + issue);
+            var sources = report.Packages;
+            if (previous != null)
+            {
+                // Save As preserves the exact contents in use, not just the runtime DLL hash.
+                // Replacements and previously missing definitions require an explicit reopen.
+                sources = sources.Where(s => previous.Catalog.All(p => p.PackageId != s.PackageId ||
+                    p.ContentSha256V1 == s.ContentSha256V1) && s.Events.All(m =>
+                    !next.ExistingTypes.TryGetValue(m.Id, out var prior) || prior.PackageId == s.PackageId)).ToList();
+            }
+            var chosen = PackageSelection.Resolve(sources, state, rows, next.Problems, allowMigration: previous == null);
+            var enabled = EnabledRows(next.Level, previous != null).ToLookup(d => d.Id, StringComparer.Ordinal);
+            var references = rows.ToLookup(d => d.Id, StringComparer.Ordinal);
+            var native = new List<PackageSnapshot>();
+            foreach (var package in chosen)
+            {
+                var entry = state.Find(package.PackageId);
+                bool Matches(EventManifest m, EventInstanceData d) => (entry != null || state.Entries.Count == 0 || previous != null) &&
+                    (string.IsNullOrEmpty(d.PackageId) || d.PackageId == package.PackageId) &&
+                    (previous != null || (m.DecorationBacked == (d.DecorationImage != null) &&
+                    (!m.DecorationBacked || m.DecorationMarker == d.DecorationImage) &&
+                    (d.Version == package.Version || package.Tier != RuntimeTier.Script && (entry == null || entry.Version == d.Version))));
+                bool used = package.Events.Any(m => references[m.Id].Any(d => Matches(m, d)));
+                if (!used && !next.Editor) continue;
+                var feature = EventLoader.MissingCapability(package, next.Editor);
+                if (feature != null)
+                {
+                    next.Problems.Add($"{package.PackageId} 缺少必要能力：{feature}");
+                    continue;
+                }
+                bool run = used && package.Events.Any(m => enabled[m.Id].Any(d => Matches(m, d)));
+                if (package.Tier != RuntimeTier.Script && !Plugin.Trust.IsTrusted(package.AssemblySha256))
+                {
+                    if (next.Editor || run) next.Pending.Add((package.Events[0], used));
+                    if (used) next.Problems.Add("原生事件包未获信任，已只读保留：" + package.PackageId);
+                    continue;
+                }
+                next.Catalog.Add(package);
+                if (!run || package.Tier == RuntimeTier.Script) continue;
+                native.Add(package);
+                // Only a migration can need an entry point during Restore. Ordinary modules
+                // must wait until RefreshActive sees an enabled row bound to this provider.
+                if (previous == null && package.Events.Any(m => enabled[m.Id].Any(d =>
+                    d.Version != package.Version && Matches(m, d)))) next.Migrators.Add(package);
+            }
+            foreach (var pair in NativeModuleLoader.ValidateBatch(native))
+            {
+                next.Problems.Add(pair.Key.PackageId + "：" + pair.Value);
+                next.Migrators.Remove(pair.Key);
+                next.Catalog.Remove(pair.Key);
+            }
+        }
+
+        private static void Switch(ChartState next, ChartDependencies.State state)
+        {
+            // Past this boundary the old document must never be reactivated with the new tables.
+            Safe(PEV.Objects.ObjectHost.Close);
+            ResetSession();
+            _current = next;
             try
             {
-                string fullRoot = Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-                string full = Path.GetFullPath(Path.Combine(fullRoot, relative));
-                return full.StartsWith(fullRoot, StringComparison.OrdinalIgnoreCase) && File.Exists(full) ? full : null;
+                ChartDependencies.Set(next.Level, state);
+                foreach (var package in next.Migrators)
+                    if (!StartPackage(package, next)) next.Catalog.Remove(package);
+                Publish(next);
+                foreach (var item in next.Pending) Plugin.Trust.QueueIfNeeded(item.Manifest, item.Used);
+                if (Plugin.Trust.HasPending) Safe(TrustPromptOverlay.EnsureVisible);
+                next.Pending.Clear();
+                next.Migrators.Clear();
             }
-            catch { return null; }
-        }
-
-        internal static void Prepare(LevelData level, Dictionary<string, object> root)
-        {
-            if (Exporting) return;
-
-            var state = ChartDependencies.Read(root);
-            ChartDependencies.Set(level, state);
-
-            string directory = ActiveDirectory();
-            _current = new ChartState { Level = level, Directory = directory };
-            Plugin.Trust.ClearPending();
-            TrustPromptOverlay.ResetBatchState();
-
-            var usedEvents = ChartDependencies.UsedEvents(root).ToList();
-            var usedEventIds = new HashSet<string>(usedEvents.Select(e => e.Id), StringComparer.Ordinal);
-            var declaredByPkgId = new Dictionary<string, ChartDependencies.Entry>(StringComparer.Ordinal);
-            foreach (var entry in state.Entries)
-                if (!declaredByPkgId.ContainsKey(entry.PackageId))
-                    declaredByPkgId[entry.PackageId] = entry;
-
-            var report = EventLoader.ScanChartDirectory(directory);
-            foreach (var err in report.Errors) _current.Problems.Add("事件包无法加载：" + err);
-            if (state.Error != null) _current.Problems.Add("事件依赖声明无效：" + state.Error);
-
-            // Resolve duplicate physical packages sharing the same PackageId WITHOUT merging files.
-            var resolvedPackages = SelectUniquePhysicalPackages(report.Packages, declaredByPkgId, _current.Problems);
-
-            bool isPlayModeOnly = ADOBase.editor == null;
-            var selected = new List<EventManifest>();
-            var seenEventIds = new HashSet<string>(StringComparer.Ordinal);
-            var markerOwners = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-
-            foreach (var snap in resolvedPackages)
+            catch (Exception e)
             {
-                if (snap.Events.Count == 0) continue;
-                var primary = snap.Events[0];
-
-                // In pure play mode (non-editor), never activate or prompt for unused packages sitting
-                // in the same folder! Only activate packages actually referenced by this chart.
-                bool referencedByChart = declaredByPkgId.ContainsKey(snap.PackageId) ||
-                                         snap.Events.Any(e => usedEventIds.Contains(e.Id));
-                if (isPlayModeOnly && !referencedByChart)
-                    continue;
-
-                // Enforce SHA-256 trust gate for native/hybrid .event packages.
-                if (snap.Tier != RuntimeTier.Script && !Plugin.Trust.IsTrusted(snap.AssemblySha256))
-                {
-                    Plugin.Trust.QueueIfNeeded(primary, usedByChart: referencedByChart);
-                    _current.Problems.Add($"原生事件包等待信任确认（已以只读占位加载）：{primary.DisplayName} ({Path.GetFileName(snap.SourcePath)})");
-                    continue;
-                }
-
-                // Atomic per-package validation: validate into local sets FIRST so a rejected package
-                // NEVER pollutes seenEventIds or markerOwners for subsequent valid packages!
-                var localIds = new HashSet<string>(StringComparer.Ordinal);
-                var localMarkers = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                bool valid = true;
-
-                foreach (var m in snap.Events)
-                {
-                    if (m.Id == PlaceholderEvent.Id)
-                    {
-                        _current.Problems.Add("事件 ID 为内部保留名称：" + m.Id);
-                        valid = false;
-                        break;
-                    }
-                    if (!localIds.Add(m.Id) || seenEventIds.Contains(m.Id))
-                    {
-                        _current.Problems.Add($"谱面目录中事件 ID 重复：{m.Id} ({Path.GetFileName(snap.SourcePath)})");
-                        valid = false;
-                        break;
-                    }
-                    if (m.DecorationBacked)
-                    {
-                        string marker = DecorationCarrier.MarkerFor(m);
-                        if ((markerOwners.TryGetValue(marker, out var owner) && owner != m.Id) ||
-                            (localMarkers.TryGetValue(marker, out owner) && owner != m.Id))
-                        {
-                            _current.Problems.Add($"装饰标识冲突：{marker} ({owner} / {m.Id})");
-                            valid = false;
-                            break;
-                        }
-                        localMarkers[marker] = m.Id;
-                    }
-                }
-
-                if (valid)
-                {
-                    foreach (var id in localIds) seenEventIds.Add(id);
-                    foreach (var kv in localMarkers) markerOwners[kv.Key] = kv.Value;
-                    selected.AddRange(snap.Events);
-                }
+                next.Problems.Add("事件包注册失败，已转为只读占位：" + e.GetType().Name);
+                ResetSession();
+                next.Catalog.Clear();
+                next.Pending.Clear();
+                next.Migrators.Clear();
+                Safe(() => Publish(next));
             }
-
-            // Always register PlaceholderEvent when any custom event, dependency, or @PEV2 comment exists
-            // (including unparseable @PEV2 comments!) so read-only placeholders can always be displayed.
-            bool hasAnyPevContent = selected.Count > 0 || state.Entries.Count > 0 || usedEvents.Count > 0 || HasRawPevComments(root);
-            if (hasAnyPevContent)
-                selected.Insert(0, PlaceholderEvent.Build());
-
-            Replace(selected, directory);
-            Plugin.Log($"chart packages: {directory ?? "<none>"}; {report.Summary()}; registered={selected.Count}; activeModules={ActivePackages.Count}");
         }
 
-        private static bool HasRawPevComments(Dictionary<string, object> root)
+        private static void Publish(ChartState chart)
         {
-            if (root == null || !root.TryGetValue("actions", out var rawActions) || !(rawActions is System.Collections.IEnumerable actions))
+            if (!chart.HasContent && chart.Catalog.Count == 0) return;
+            var definitions = chart.Catalog.SelectMany(p => p.Events).ToList();
+            var supplied = new HashSet<string>(definitions.Select(m => m.Id), StringComparer.Ordinal);
+            definitions.AddRange(chart.ExistingTypes.Values.Where(m => !supplied.Contains(m.Id)));
+            definitions.Insert(0, PlaceholderEvent.Build());
+            EventRegistry.RegisterAll(definitions, Plugin.Log);
+            EventRegistry.PublishToGame(Plugin.Log);
+            if (chart.Editor) ChartEventPalette.Publish(ADOBase.editor);
+        }
+
+        private static bool StartPackage(PackageSnapshot package, ChartState chart)
+        {
+            var active = new LoadedPackage { PackageId = package.PackageId, Primary = package.Events[0] };
+            try
+            {
+                active.Context = new PackageContextImpl(active.Primary, chart.Directory);
+                if (package.Tier != RuntimeTier.Script)
+                {
+                    active.NativeModule = NativeModuleLoader.CreateModule(active.Primary, active.Context, CoreServices.Instance);
+                    if (active.NativeModule == null) throw new InvalidOperationException("native module initialization failed");
+                }
+                active.Events.AddRange(package.Events);
+                ActivePackages.Add(active);
+                return true;
+            }
+            catch (Exception e)
+            {
+                active.Dispose();
+                string detail = e.GetType().Name;
+                try { detail += ": " + e.Message; } catch { }
+                chart.Problems.Add($"原生事件包初始化失败，已隔离：{package.PackageId} ({detail})");
                 return false;
-            foreach (var obj in actions)
-            {
-                if (obj is IDictionary<string, object> d &&
-                    d.TryGetValue("comment", out var c) &&
-                    EventInstanceData.IsPevComment(c?.ToString()))
-                    return true;
             }
-            return false;
         }
 
-        private static List<PackageSnapshot> SelectUniquePhysicalPackages(
-            List<PackageSnapshot> snapshots,
-            Dictionary<string, ChartDependencies.Entry> declaredByPkgId,
-            List<string> problems)
+        internal static bool? Dirty(scnEditor editor)
         {
-            var result = new List<PackageSnapshot>();
-            foreach (var grp in snapshots.GroupBy(s => s.PackageId, StringComparer.Ordinal))
-            {
-                var list = grp.ToList();
-                if (list.Count == 1)
-                {
-                    result.Add(list[0]);
-                    continue;
-                }
-
-                // Multiple physical files claim the same packageId: pick ONLY if the chart explicitly
-                // disambiguates by filename or SHA-256; never merge two physical files!
-                if (declaredByPkgId.TryGetValue(grp.Key, out var dep))
-                {
-                    var bySha = !string.IsNullOrEmpty(dep.Sha256)
-                        ? list.Where(s => string.Equals(s.AssemblySha256, dep.Sha256, StringComparison.OrdinalIgnoreCase)).ToList()
-                        : new List<PackageSnapshot>();
-                    if (bySha.Count == 1) { result.Add(bySha[0]); continue; }
-
-                    var byFile = !string.IsNullOrEmpty(dep.File)
-                        ? list.Where(s => string.Equals(Path.GetFileName(s.SourcePath), dep.File, StringComparison.OrdinalIgnoreCase)).ToList()
-                        : new List<PackageSnapshot>();
-                    if (byFile.Count == 1) { result.Add(byFile[0]); continue; }
-                }
-
-                problems.Add($"谱面目录中存在多个相同 packageId 的物理事件包 '{grp.Key}'（{string.Join(", ", list.Select(s => Path.GetFileName(s.SourcePath)))}），已全部跳过以防错绑");
-            }
-            return result;
+            try { return HarmonyLib.AccessTools.Field(typeof(scnEditor), "_unsavedChanges")?.GetValue(editor) as bool?; }
+            catch { return null; }
         }
 
         internal static void ReloadCurrentChartAfterTrustChange()
         {
             try
             {
+                var chart = _current;
+                if (chart == null || _loading != null || Exporting) return;
+                var game = scnGame.instance;
                 var editor = ADOBase.editor;
-                string path = !string.IsNullOrEmpty(scnGame.instance?.levelPath)
-                    ? scnGame.instance.levelPath
-                    : ADOBase.levelPath;
-
-                if (editor != null && !string.IsNullOrEmpty(path) && File.Exists(path))
+                string path = chart.Path;
+                bool StillCurrent() => ReferenceEquals(_current, chart) && _loading == null && !Exporting &&
+                    game != null && ReferenceEquals(scnGame.instance, game) && ReferenceEquals(game.levelData, chart.Level) &&
+                    SamePath(game.levelPath, path) && SamePath(chart.Path, path) && File.Exists(path);
+                if (!StillCurrent())
                 {
-                    if (EditorHostImpl.HasUnsavedChanges(editor))
-                    {
-                        Plugin.Log("saving unsaved editor changes before trust reload: " + path);
-                        try { editor.SaveLevel(); }
-                        catch (Exception saveEx)
-                        {
-                            Plugin.Log("save before trust reload failed; aborting reload to protect edits: " + saveEx.Message);
-                            return;
-                        }
-                    }
-                    Plugin.Log("reloading editor chart after trust approval: " + path);
-                    editor.OpenLevel(path);
+                    Plugin.Log("Trust updated; no saved current document to reload.");
                     return;
                 }
-
-                var game = scnGame.instance;
-                if (game != null && !string.IsNullOrEmpty(path) && File.Exists(path))
+                if (editor == null)
                 {
-                    var ctrl = ADOBase.controller;
-                    if (ctrl != null && ctrl.paused)
-                    {
-                        try { ctrl.TogglePauseGame(); } catch { }
-                    }
-                    Plugin.Log("reloading play-mode chart after trust approval: " + path);
                     game.LoadAndPlayLevel(path);
+                    return;
                 }
+                var original = chart.Level;
+                if (!ReferenceEquals(editor.levelData, original)) return;
+                bool? dirty = Dirty(editor);
+                if (dirty == true)
+                {
+                    long before = chart.SaveRevision;
+                    editor.SaveLevel();
+                    // SaveLevel handles some failures internally, leaving the previous file readable.
+                    if (!StillCurrent() || !ReferenceEquals(ADOBase.editor, editor) ||
+                        !ReferenceEquals(chart.Level, original) || !ReferenceEquals(editor.levelData, original) ||
+                        chart.SaveRevision == before || !SamePath(chart.SavedPath, path)) dirty = null;
+                    else dirty = Dirty(editor);
+                }
+                if (dirty != false)
+                {
+                    Plugin.Log("Trust updated; save could not be confirmed. Keeping the current edits.");
+                    EditorReport.Add("ChartPackage", "无法确认谱面保存成功；已保留当前编辑。请手动保存后重新打开谱面。");
+                    EditorReport.Schedule();
+                    return;
+                }
+                editor.OpenLevel(path);
             }
             catch (Exception e) { Plugin.Log("chart reload after trust approval failed: " + e.Message); }
         }
@@ -338,98 +409,172 @@ namespace PEV.Loading
             foreach (string p in _current.Problems) EditorReport.Add("ChartPackage", p);
         }
 
+        // Re-evaluate after Restore and after editor changes. Only bound, enabled rows may
+        // create runtime or editor business objects; registration alone grants no callbacks.
+        private static bool _refreshing;
+        internal static void RefreshActive(LevelData level)
+        {
+            if (!IsCurrent(level) || Exporting || _loading != null || _refreshing) return;
+            var chart = _current;
+            chart.EditorDirty = false;
+            if (chart.Catalog.Count == 0 && ActivePackages.Count == 0) return;
+            _refreshing = true;
+            try
+            {
+                var enabled = new HashSet<EventManifest>();
+                foreach (var ev in Events(level))
+                    if (ev.active && LevelStorage.TryGetData(ev, out var data) && !data.IsCopyPendingReUid &&
+                        LevelStorage.TryProvider(ev, data, out var manifest)) enabled.Add(manifest);
+                var wanted = chart.Catalog.Where(p => p.Events.Any(enabled.Contains)).ToList();
+                if (chart.Refreshed && ActivePackages.Count == wanted.Count &&
+                    ActivePackages.All(p => p.Events.All(enabled.Contains)) && ActivePackages.Sum(p => p.Events.Count) == enabled.Count) return;
+
+                if (chart.Refreshed)
+                {
+                    Safe(EditorPreviewHost.Clear);
+                    Safe(InspectorSlotHost.Clear);
+                    Safe(RuntimeHost.Shutdown);
+                }
+                for (int i = ActivePackages.Count - 1; i >= 0; --i)
+                {
+                    var active = ActivePackages[i];
+                    if (wanted.Any(p => p.PackageId == active.PackageId)) continue;
+                    ActivePackages.RemoveAt(i);
+                    active.Dispose();
+                }
+                var rejected = NativeModuleLoader.ValidateBatch(wanted.Where(p => p.Tier != RuntimeTier.Script));
+                foreach (var package in wanted)
+                {
+                    var active = ActivePackages.Find(p => p.PackageId == package.PackageId);
+                    if (active == null)
+                    {
+                        if (rejected.TryGetValue(package, out var reason) || !StartPackage(package, chart))
+                        {
+                            if (reason != null) chart.Problems.Add(package.PackageId + "：" + reason);
+                            Quarantine(chart, package);
+                            continue;
+                        }
+                        active = ActivePackages[ActivePackages.Count - 1];
+                    }
+                    active.Events.Clear();
+                    active.Events.AddRange(package.Events.Where(enabled.Contains));
+                }
+                chart.Refreshed = true;
+                if (chart.Editor && ActivePackages.Count > 0)
+                {
+                    Safe(EditorPreviewHost.RebuildFromActivePackages);
+                    Safe(InspectorSlotHost.RebuildFromActivePackages);
+                }
+            }
+            finally { _refreshing = false; }
+        }
+
+        private static void Quarantine(ChartState chart, PackageSnapshot package)
+        {
+            chart.Catalog.Remove(package);
+            foreach (var row in Events(chart.Level))
+                if (LevelStorage.TryGetData(row, out var data) && data.PackageId == package.PackageId) data.IsPlaceholder = true;
+            foreach (var m in package.Events) m.IsPlaceholder = true;
+            if (chart.Editor)
+            {
+                Safe(() => ChartEventPalette.Clear(ADOBase.editor));
+                Safe(() => ChartEventPalette.Publish(ADOBase.editor));
+            }
+        }
+
+        private static void RebindAfterSaveAs(ChartState previous, string path, string directory)
+        {
+            var next = new ChartState { Level = previous.Level, Path = path, Directory = directory,
+                SavedPath = previous.SavedPath, SaveRevision = previous.SaveRevision, HasContent = previous.HasContent,
+                Editor = previous.Editor };
+            var state = ChartDependencies.Get(next.Level);
+            var rows = new List<EventInstanceData>();
+            try
+            {
+                foreach (var ev in Events(next.Level))
+                {
+                    if (!LevelStorage.TryGetData(ev, out var data)) continue;
+                    rows.Add(data);
+                    // The editor retains the original LevelEvent objects across Save As. Keep
+                    // their type identity even when the destination has no matching provider,
+                    // without retaining the old snapshot, DLLs, asset paths or controls.
+                    if (EventRegistry.TryGetByType(ev.eventType, out var old) && old.Id != PlaceholderEvent.Id &&
+                        !next.ExistingTypes.ContainsKey(old.Id))
+                        next.ExistingTypes.Add(old.Id, new EventManifest { Id = old.Id, PackageId = old.PackageId,
+                            Version = old.Version, Kind = old.Kind, Category = old.Category, IsPlaceholder = true });
+                }
+                next.HasContent |= rows.Count != 0;
+                Stage(next, state, rows.Where(d => !d.IsPlaceholder).ToList(), previous);
+            }
+            catch (Exception e)
+            {
+                // The save has already completed. Never resume the previous directory's owners.
+                next.Problems.Add("另存后无法验证新目录中的事件包：" + e.GetType().Name);
+                next.Catalog.Clear();
+                next.Pending.Clear();
+                next.Migrators.Clear();
+            }
+            Switch(next, state);
+            try
+            {
+                foreach (var ev in Events(next.Level))
+                {
+                    if (!LevelStorage.TryGetData(ev, out var data) || data.IsPlaceholder) continue;
+                    if (LevelStorage.TryProvider(ev, data, out _)) continue;
+                    data.IsPlaceholder = true;
+                    next.Problems.Add("另存后原事件包不可用，已保留只读数据：" + data.Id);
+                }
+                RefreshActive(next.Level);
+            }
+            catch (Exception e)
+            {
+                state.WriteBlockReason = "另存后未能完整恢复事件，已阻止写入，请重新打开谱面。";
+                next.Problems.Add(state.WriteBlockReason);
+                Safe(() => Plugin.Log(state.WriteBlockReason + " " + e.GetType().Name));
+            }
+            finally { Safe(() => PEV.Objects.ObjectHost.Open(next.Level, next.Directory, ADOBase.editor)); }
+            if (next.Problems.Count > 0)
+            {
+                Safe(() => AddProblems(next.Level));
+                Safe(EditorReport.Schedule);
+            }
+        }
+
         internal static void Unload()
         {
-            Plugin.Trust.ClearPending();
-            TrustPromptOverlay.ResetBatchState();
+            _loading = null;
+            ResetSession();
             _current = null;
-            CleanupSessionResources();
-            ClearPaletteAndRegistry();
         }
 
-        private static void CleanupSessionResources()
+        private static void Safe(Action action)
         {
-            EditorPreviewHost.Clear();
-            InspectorSlotHost.Clear();
-            RuntimeHost.Shutdown();
-            DisposeActivePackages();
-            Core.ResourceScopeRegistry.ClearAll();
-            Output.CameraPassHost.ClearAll();
-            Output.CameraArbitratorHost.ClearAll();
-            Output.AudioHostImpl.ClearAll();
-            Output.OverlayHostImpl.ClearAll();
-            Bridge.GameControlArbitratorHost.ClearAll();
-            Bridge.GameSignalsHost.ClearAll();
-            Bridge.GameJudgmentHost.ClearAll();
-        }
-
-        private static void Replace(List<EventManifest> manifests, string chartDirectory = null)
-        {
-            CleanupSessionResources();
-            ClearPaletteAndRegistry();
-
-            if (manifests == null || manifests.Count == 0) return;
-
-            EventRegistry.RegisterAll(manifests, Plugin.Log);
-            EventRegistry.PublishToGame(Plugin.Log);
-
-            var coreServices = CoreServices.Instance;
-            foreach (var grp in manifests.Where(m => !m.IsPlaceholder).GroupBy(m => m.PackageId, StringComparer.Ordinal))
+            try { action(); }
+            catch (Exception e)
             {
-                var list = grp.ToList();
-                var primary = list[0];
-                var pkg = new LoadedPackage
-                {
-                    PackageId = primary.PackageId,
-                    Primary = primary,
-                    Context = new PackageContextImpl(primary, chartDirectory)
-                };
-                pkg.Events.AddRange(list);
-
-                if (primary.Tier != RuntimeTier.Script)
-                {
-                    try
-                    {
-                        pkg.NativeModule = NativeModuleLoader.CreateModule(primary, pkg.Context, coreServices);
-                        if (pkg.NativeModule == null)
-                        {
-                            string msg = $"原生事件模块初始化失败（已隔离）：{primary.DisplayName}";
-                            _current?.Problems.Add(msg);
-                            EditorReport.Add("NativeModule", msg);
-                        }
-                    }
-                    catch (Exception e)
-                    {
-                        string msg = $"原生事件模块加载失败：{primary.DisplayName} ({e.Message})";
-                        Plugin.Log(msg);
-                        _current?.Problems.Add(msg);
-                        EditorReport.Add("NativeModule", msg);
-                    }
-                }
-                ActivePackages.Add(pkg);
-            }
-
-            if (ADOBase.editor != null)
-            {
-                ChartEventPalette.Publish(ADOBase.editor);
-                EditorPreviewHost.RebuildFromActivePackages();
-                InspectorSlotHost.RebuildFromActivePackages();
+                try { Plugin.Log($"chart operation {action.Method.Name} failed: {e.GetType().Name}"); } catch { }
             }
         }
 
-        private static void DisposeActivePackages()
+        private static void ResetSession()
         {
-            for (int i = ActivePackages.Count - 1; i >= 0; i--)
-                ActivePackages[i].Dispose();
+            Safe(Plugin.Trust.ClearPending);
+            Safe(TrustPromptOverlay.ResetBatchState);
+            Safe(EditorPreviewHost.Clear);
+            Safe(InspectorSlotHost.Clear);
+            Safe(RuntimeHost.Shutdown);
+            for (int i = ActivePackages.Count - 1; i >= 0; i--) Safe(ActivePackages[i].Dispose);
             ActivePackages.Clear();
-        }
-
-        private static void ClearPaletteAndRegistry()
-        {
-            try { ChartEventPalette.Clear(ADOBase.editor); }
-            catch (Exception e) { Plugin.Log("chart palette clear failed: " + e.Message); }
-            DecorationParams.ClearChart();
-            EventRegistry.ClearChart();
+            Safe(ResourceScopeRegistry.ClearAll);
+            Safe(Output.CameraPassHost.ClearAll);
+            Safe(Output.CameraArbitratorHost.ClearAll);
+            Safe(Output.AudioHostImpl.ClearAll);
+            Safe(Output.OverlayHostImpl.ClearAll);
+            Safe(Bridge.GameControlArbitratorHost.ClearAll);
+            Safe(Bridge.GameSignalsHost.ClearAll);
+            Safe(Bridge.GameJudgmentHost.ClearAll);
+            Safe(() => ChartEventPalette.Clear(ADOBase.editor));
+            Safe(EventRegistry.ClearChart);
         }
     }
 }

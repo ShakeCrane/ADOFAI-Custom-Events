@@ -20,6 +20,7 @@ namespace PEV.Core
         private static readonly HashSet<string> SupportedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
             "storage.v2",
+            "objects.v1",
             "storage.lossless-placeholder",
             "storage.clipboard-cross-chart",
             "trust.sha256-immutable",
@@ -41,7 +42,7 @@ namespace PEV.Core
         private static readonly Dictionary<Type, (string OwnerId, object Service)> Extensions =
             new Dictionary<Type, (string, object)>();
 
-        public string CoreVersion => "2.0.0";
+        public string CoreVersion => "2.1.0";
         public int ContractVersion => 2;
         public string HostGameVersion
         {

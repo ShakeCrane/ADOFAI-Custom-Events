@@ -29,9 +29,12 @@ namespace PEV.Contracts.Arbitration
     /// <summary>Standard runtime control keys natively enforced by PEV.Core's IControlArbitrator.</summary>
     public static class ControlKeys
     {
+        /// <summary>Double multiplier [0.05, 20] applied once before judgment interception.</summary>
         public const string JudgeScale = "judge.scale";
         public const string CameraZoom = "camera.zoom";
         public const string HudVisible = "hud.visible";
+        /// <summary>Suppress new manual gameplay triggers and releases for each player simulation sample.
+        /// Queued inputs, automatic advances, hold rules, raw Unity input and menus remain native.</summary>
         public const string InputLocked = "input.locked";
         public const string PlayerResponsive = "player.responsive";
         public const string NoFail = "gameplay.noFail";
@@ -46,6 +49,8 @@ namespace PEV.Contracts.Arbitration
     {
         /// <summary>Pushes a scoped runtime control override (see <see cref="ControlKeys"/>) rolled back on Dispose/Rewind.</summary>
         IDisposable SetOverride(string ownerId, string key, object value, int priority = 0);
+        /// <summary>Highest priority valid request (latest wins ties), not the underlying host field.
+        /// Native values are bool, double for JudgeScale, float for CameraZoom [0.05, 20] and HitsoundVolume [0, 1].</summary>
         bool TryGetEffective(string key, out object value);
         void ClearOwner(string ownerId);
     }

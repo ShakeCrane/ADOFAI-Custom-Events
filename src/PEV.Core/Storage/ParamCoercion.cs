@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
+using PEV.Model;
 using ADOFAI;
 using Newtonsoft.Json.Linq;
 
@@ -28,14 +29,47 @@ namespace PEV.Storage
                 coerced = value;
                 return true;
             }
+            return TryCoerce(info.type, info.enumType, value, out coerced, out error);
+        }
+
+        internal static bool TryParameter(ParamSpec spec, PropertyInfo info, object value, out object coerced, out string error)
+        {
+            coerced = null;
+            if (info == null || spec == null) { error = "missing parameter metadata"; return false; }
+            if (value is JValue scalar) value = scalar.Value;
+            if (value is JObject) { error = "object is not a parameter value"; return false; }
+            PropertyType type = info.type;
+            if (string.Equals(spec.Type, "Choice", StringComparison.OrdinalIgnoreCase))
+            {
+                if (spec.Options == null || !spec.Options.Exists(x => string.Equals(x, value?.ToString(), StringComparison.OrdinalIgnoreCase)))
+                {
+                    error = "unknown choice";
+                    return false;
+                }
+            }
+            else if (Enum.TryParse(spec.Type, true, out PropertyType declared)) type = declared;
+            if (!TryCoerce(type, info.enumType, value, out coerced, out error)) return false;
+            if (coerced is float f && type == PropertyType.Float && info.encode)
+            {
+                // LevelEvent.Encode writes Float through Decimal, whose range is smaller than Single.
+                try { Convert.ToDecimal(f); }
+                catch (OverflowException) { error = "float is outside the host encoder range"; return false; }
+            }
+            return true;
+        }
+
+        private static bool TryCoerce(PropertyType type, Type enumType, object value, out object coerced, out string error)
+        {
+            coerced = null;
+            error = null;
             if (value == null)
             {
-                coerced = info.value_default;
-                return true;
+                error = "null is not a parameter value";
+                return false;
             }
             try
             {
-                switch (info.type)
+                switch (type)
                 {
                     case PropertyType.Float:
                     case PropertyType.Rating:
@@ -46,13 +80,7 @@ namespace PEV.Storage
                     }
                     case PropertyType.Int:
                     {
-                        double d = ConvertToFiniteDouble(value);
-                        if (d < int.MinValue || d > int.MaxValue)
-                        {
-                            error = $"integer value {d} out of range";
-                            return false;
-                        }
-                        coerced = Convert.ToInt32(d, CultureInfo.InvariantCulture);
+                        coerced = ExactInt(value);
                         return true;
                     }
                     case PropertyType.Bool:
@@ -62,10 +90,11 @@ namespace PEV.Storage
                     case PropertyType.LongString:
                     case PropertyType.Color:
                     case PropertyType.File:
-                        coerced = value.ToString();
+                        if (!(value is string)) throw new ArgumentException("expected a string");
+                        coerced = value;
                         return true;
                     case PropertyType.Enum:
-                        return TryToEnum(info.enumType, value, out coerced, out error);
+                        return TryToEnum(enumType, value, out coerced, out error);
                     case PropertyType.Tile:
                         coerced = ToTile(value);
                         return true;
@@ -124,8 +153,24 @@ namespace PEV.Storage
 
         private static bool IsFinite(float f) => !float.IsNaN(f) && !float.IsInfinity(f);
 
+        private static int ExactInt(object value)
+        {
+            if (value is string text)
+                return int.Parse(text, NumberStyles.Integer, CultureInfo.InvariantCulture);
+            if (value is decimal dec && decimal.Truncate(dec) != dec)
+                throw new ArgumentException("expected an exact integer");
+            double d = ConvertToFiniteDouble(value);
+            if (Math.Truncate(d) != d || d < int.MinValue || d > int.MaxValue)
+                throw new ArgumentException("expected an exact Int32");
+            return (int)d;
+        }
+
         private static double ConvertToFiniteDouble(object value)
         {
+            if (value == null || value is bool || value is char || value is Enum)
+                throw new ArgumentException("expected a number");
+            if (value is string text)
+                value = double.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture);
             double d = Convert.ToDouble(value, CultureInfo.InvariantCulture);
             if (double.IsNaN(d) || double.IsInfinity(d))
                 throw new ArgumentException("floating-point value must be finite");
@@ -135,8 +180,6 @@ namespace PEV.Storage
         private static float ConvertToFiniteSingle(object value)
         {
             double d = ConvertToFiniteDouble(value);
-            if (d < -3.4e38 || d > 3.4e38)
-                throw new ArgumentException("float value out of range");
             float f = (float)d;
             if (float.IsNaN(f) || float.IsInfinity(f))
                 throw new ArgumentException("floating-point value must be finite");
@@ -157,8 +200,8 @@ namespace PEV.Storage
         {
             result = null;
             error = null;
-            if (enumType == null) { result = value; return true; }
-            if (value.GetType() == enumType) { result = value; return true; }
+            if (enumType == null || !enumType.IsEnum) { error = "missing enum metadata"; return false; }
+            if (value.GetType() == enumType && Enum.IsDefined(enumType, value)) { result = value; return true; }
             if (value is int i)
             {
                 object boxed = Convert.ChangeType(i, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture);
@@ -180,7 +223,7 @@ namespace PEV.Storage
             }
             if (value is IConvertible && !(value is string))
             {
-                int numeric = Convert.ToInt32(value, CultureInfo.InvariantCulture);
+                int numeric = ExactInt(value);
                 object boxed = Convert.ChangeType(numeric, Enum.GetUnderlyingType(enumType), CultureInfo.InvariantCulture);
                 if (Enum.IsDefined(enumType, boxed))
                 {
@@ -211,13 +254,14 @@ namespace PEV.Storage
 
         private static object ToTile(object value)
         {
-            if (value is Tuple<int, TileRelativeTo> tup) return tup;
+            if (value is Tuple<int, TileRelativeTo> tup && Enum.IsDefined(typeof(TileRelativeTo), tup.Item2)) return tup;
             var parts = CollectSequence(value);
-            if (parts == null || parts.Count == 0)
+            if (parts == null || parts.Count != 2)
                 throw new ArgumentException("tile value must be [offset, relativeTo]");
-            int floor = Convert.ToInt32(ConvertToFiniteDouble(parts[0]), CultureInfo.InvariantCulture);
-            string rel = parts.Count >= 2 ? parts[1]?.ToString() : "ThisTile";
-            if (!Enum.TryParse(rel, true, out TileRelativeTo r))
+            int floor = ExactInt(parts[0]);
+            string rel = parts[1]?.ToString();
+            if (!Enum.TryParse(rel, true, out TileRelativeTo r) || !Enum.IsDefined(typeof(TileRelativeTo), r) ||
+                !string.Equals(r.ToString(), rel, StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException($"invalid TileRelativeTo '{rel}'");
             return new Tuple<int, TileRelativeTo>(floor, r);
         }
@@ -235,8 +279,8 @@ namespace PEV.Storage
                 return new UnityEngine.Vector2(pair.Item1, pair.Item2);
             }
             var parts = CollectSequence(value);
-            if (parts == null || parts.Count < 2)
-                throw new ArgumentException("Vector2 value must have at least 2 numeric components");
+            if (parts == null || parts.Count != 2)
+                throw new ArgumentException("Vector2 value must have exactly 2 numeric components");
             float x = ConvertToFiniteSingle(parts[0]);
             float y = ConvertToFiniteSingle(parts[1]);
             return new UnityEngine.Vector2(x, y);
@@ -255,8 +299,8 @@ namespace PEV.Storage
                 return new Tuple<float, float>(vec.x, vec.y);
             }
             var parts = CollectSequence(value);
-            if (parts == null || parts.Count < 2)
-                throw new ArgumentException("FloatPair value must have at least 2 numeric components");
+            if (parts == null || parts.Count != 2)
+                throw new ArgumentException("FloatPair value must have exactly 2 numeric components");
             float x = ConvertToFiniteSingle(parts[0]);
             float y = ConvertToFiniteSingle(parts[1]);
             return new Tuple<float, float>(x, y);

@@ -54,6 +54,7 @@ namespace PEV.Model
         public string FileKind;
         public string Group;
         public int? Order;
+        public bool Hidden;
         public List<string> ShowIf;
         public List<string> HideIf;
         public readonly Dictionary<string, string> Labels = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -83,6 +84,7 @@ namespace PEV.Model
             if (!string.IsNullOrEmpty(label)) d["customLabel"] = label;
             if (!string.IsNullOrEmpty(Group)) d["group"] = Group;
             if (Order.HasValue) d["order"] = Order.Value;
+            if (Hidden) d["invisible"] = true;
             if (ShowIf != null && ShowIf.Count > 0) d["showIf"] = ShowIf.Cast<object>().ToList();
             if (HideIf != null && HideIf.Count > 0) d["hideIf"] = HideIf.Cast<object>().ToList();
             return d;
@@ -103,6 +105,9 @@ namespace PEV.Model
         public string Version;
         public EventKind Kind;
         public string Category;
+        // One-based within a category, including native buttons. Null means append.
+        public int? PreferredSlot;
+        public bool AllowFirstFloor = true;
         public string Icon;
         public RuntimeTier Tier;
         public string ScriptEntry;
@@ -139,13 +144,22 @@ namespace PEV.Model
             try { return RDString.language.ToString(); } catch { return "English"; }
         }
 
-        private static readonly HashSet<string> ReservedDecorationParams = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+        private static readonly HashSet<string> ReservedParams = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            "maskingTarget", "decorationImage", "eventType", "floor", "active", "visible", "locked", "__pevUid"
+            "eventType", "floor", "active", "visible", "locked", "selectTarget", "__pevUid"
         };
 
         public static bool IsReservedDecorationParam(string name) =>
-            !string.IsNullOrEmpty(name) && ReservedDecorationParams.Contains(name);
+            ReservedParams.Contains(name) || string.Equals(name, "maskingTarget", StringComparison.OrdinalIgnoreCase) ||
+            string.Equals(name, "decorationImage", StringComparison.OrdinalIgnoreCase);
+
+        // Applied to declarations only. The storage bridge must still accept our generated panel names.
+        internal static bool IsReservedParam(EventKind kind, string name) =>
+            string.IsNullOrWhiteSpace(name) || name.Any(char.IsControl) ||
+            name.StartsWith("__pev", StringComparison.OrdinalIgnoreCase) ||
+            (kind == EventKind.Decoration ? IsReservedDecorationParam(name) : ReservedParams.Contains(name));
+
+        internal IEnumerable<ParamSpec> OrderedParams => Params.OrderBy(p => p.Order ?? int.MaxValue);
 
         public static bool IsValidPackageId(string id)
         {
@@ -248,7 +262,7 @@ namespace PEV.Model
             error = null;
             string id = TrimOrNull(evObj.Value<string>("id"));
             if (string.IsNullOrEmpty(id)) { error = "event entry missing id"; return null; }
-            if (id.Any(c => char.IsWhiteSpace(c) || c == '/' || c == '\\' || c == ':'))
+            if (id == Registry.PlaceholderEvent.Id || id.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '/' || c == '\\' || c == ':'))
             {
                 error = "event id contains illegal characters: " + id;
                 return null;
@@ -260,6 +274,13 @@ namespace PEV.Model
             else if (string.Equals(kindRaw, "decoration", StringComparison.OrdinalIgnoreCase)) kind = EventKind.Decoration;
             else { error = $"invalid event kind '{kindRaw}' (expected action or decoration)"; return null; }
 
+            var slot = evObj["preferredSlot"];
+            if (slot != null && (slot.Type != JTokenType.Integer || !int.TryParse(slot.ToString(), out int number) || number < 1))
+            { error = $"{id}: preferredSlot must be a positive integer"; return null; }
+            var first = evObj["allowFirstFloor"];
+            if (first != null && first.Type != JTokenType.Boolean)
+            { error = $"{id}: allowFirstFloor must be a boolean"; return null; }
+
             var m = new EventManifest
             {
                 Schema = SupportedSchema,
@@ -268,6 +289,8 @@ namespace PEV.Model
                 Version = version,
                 Kind = kind,
                 Category = TrimOrNull(evObj.Value<string>("category")) ?? "Visual",
+                PreferredSlot = (int?)slot,
+                AllowFirstFloor = (bool?)first ?? true,
                 Icon = TrimOrNull(evObj.Value<string>("icon")) ?? TrimOrNull(root.Value<string>("icon")),
                 Tier = tier,
                 ScriptEntry = TrimOrNull(evObj.Value<string>("script")) ?? scriptEntry,
@@ -332,11 +355,14 @@ namespace PEV.Model
                         error = $"{id}: duplicate param name '{ps.Name}'";
                         return null;
                     }
-                    if (kind == EventKind.Decoration && IsReservedDecorationParam(ps.Name))
+                    if (IsReservedParam(kind, ps.Name))
                     {
-                        error = $"{id}: param name '{ps.Name}' is reserved by the decoration carrier";
+                        error = $"{id}: param name '{ps.Name}' is reserved by the event carrier";
                         return null;
                     }
+                    if (ps.Name == "tag" && ps.Type != "String" ||
+                        kind == EventKind.Action && ps.Name == "angleOffset" && ps.Type != "Float")
+                    { error = $"{id}: incompatible host type '{ps.Type}' for '{ps.Name}'"; return null; }
                     m.Params.Add(ps);
                 }
             }
@@ -365,6 +391,7 @@ namespace PEV.Model
                 Unit = TrimOrNull(obj.Value<string>("unit")),
                 FileKind = TrimOrNull(obj.Value<string>("fileKind") ?? obj.Value<string>("fileType")),
                 Group = TrimOrNull(obj.Value<string>("group")),
+                Hidden = obj.Value<bool?>("hidden") ?? false,
                 Order = obj.Value<int?>("order")
             };
 
@@ -396,6 +423,8 @@ namespace PEV.Model
                 }
             }
 
+            if (type == "Choice" && !Registry.ChoiceEnumFactory.ValidOptions(p))
+            { error = $"{owner.Id}: '{name}' requires unique Choice options and a matching default"; return null; }
             if (string.Equals(type, "Note", StringComparison.OrdinalIgnoreCase))
             {
                 string key = $"pev.note.{owner.Id}.{name}";
@@ -407,6 +436,8 @@ namespace PEV.Model
 
             if (obj["showIf"] is JArray showArr) p.ShowIf = showArr.Select(t => t.ToString()).ToList();
             if (obj["hideIf"] is JArray hideArr) p.HideIf = hideArr.Select(t => t.ToString()).ToList();
+            if ((p.ShowIf?.Count ?? 0) % 2 != 0 || (p.HideIf?.Count ?? 0) % 2 != 0)
+            { error = $"{owner.Id}: '{name}' visibility conditions require name/value pairs"; return null; }
 
             return p;
         }

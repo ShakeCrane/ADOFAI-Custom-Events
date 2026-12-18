@@ -30,35 +30,48 @@ namespace PEV.Registry
 
         private sealed class ParamRule
         {
-            internal string Marker;
             internal EventManifest Manifest;
-            internal List<(string ParamName, string ExpectedValue)> ShowIf = new List<(string, string)>();
-            internal List<(string ParamName, string ExpectedValue)> HideIf = new List<(string, string)>();
+            internal ParamSpec Spec;
+            internal PropertyInfo Property;
         }
 
-        private static readonly HashSet<string> Injected = new HashSet<string>(StringComparer.Ordinal);
-        private static readonly Dictionary<string, string> PanelKeys = new Dictionary<string, string>(StringComparer.Ordinal);
+        private static readonly List<string> Injected = new List<string>();
+        private static readonly Dictionary<(string, string), string> PanelKeys = new Dictionary<(string, string), string>();
         private static readonly Dictionary<string, ParamRule> RulesByPanelKey = new Dictionary<string, ParamRule>(StringComparer.Ordinal);
-        private static readonly HashSet<string> Conditional = new HashSet<string>(StringComparer.Ordinal);
+        private static Dictionary<string, PropertyInfo> _published;
 
         public static IEnumerable<string> InjectedNames => Injected;
-        public static bool IsInjected(string name) => name != null && Injected.Contains(name);
-        public static bool IsConditional(string name) => name != null && Conditional.Contains(name);
+        public static bool IsInjected(string name) => name != null && RulesByPanelKey.ContainsKey(name);
+        public static bool IsConditional(string name) => name != null && RulesByPanelKey.TryGetValue(name, out var rule) &&
+            (rule.Spec.ShowIf?.Count > 0 || rule.Spec.HideIf?.Count > 0);
 
         internal static string PanelKey(EventManifest manifest, string paramName)
         {
             if (manifest == null || string.IsNullOrEmpty(paramName)) return paramName;
-            if (PanelKeys.TryGetValue(manifest.Id + "\0" + paramName, out var mapped)) return mapped;
+            if (PanelKeys.TryGetValue((manifest.Id, paramName), out var mapped)) return mapped;
             if (NativePassthroughWhitelist.Contains(paramName)) return paramName;
-            return $"__pev_{PEV.Util.StableId.FromEventId(manifest.Id)}_{paramName}";
+            return GeneratedKey(manifest, paramName);
         }
+
+        private static string GeneratedKey(EventManifest manifest, string name)
+        {
+            var type = EventRegistry.GetVirtualType(manifest.Id);
+            if (EventRegistry.TryGetByType(type, out var owner) && owner.Id == manifest.Id)
+                return $"__pev_{(int)type}_{name}";
+            // Pre-registration queries must not alias even when two IDs have the same FNV hash.
+            return $"__pev_id{manifest.Id.Length}_{manifest.Id}_{name}";
+        }
+
+        internal static bool Owns(string key, PropertyInfo property) =>
+            RulesByPanelKey.TryGetValue(key, out var rule) && ReferenceEquals(rule.Property, property);
 
         internal static void ClearChart()
         {
-            if (TryGetNativeInfo(out var info))
-                foreach (var name in Injected) info.propertiesInfo.Remove(name);
+            if (_published != null)
+                foreach (var name in Injected)
+                    if (_published.TryGetValue(name, out var current) && Owns(name, current)) _published.Remove(name);
+            _published = null;
             Injected.Clear();
-            Conditional.Clear();
             PanelKeys.Clear();
             RulesByPanelKey.Clear();
         }
@@ -100,116 +113,67 @@ namespace PEV.Registry
                 }
             }
 
-            int added = 0, backed = 0;
-
-            // Pass 1: Pre-assign deterministic PanelKeys for every decoration manifest before resolving conditions
-            // so forward-referenced showIf/hideIf keys always resolve accurately.
-            foreach (var m in EventRegistry.All)
+            if (!ReferenceEquals(_published, info.propertiesInfo)) ClearChart();
+            var staged = new List<(string Key, ParamRule Rule)>();
+            var names = new Dictionary<(string, string), string>();
+            foreach (var m in EventRegistry.InPackageOrder(EventRegistry.All.Where(x => x.DecorationBacked)))
             {
-                if (!m.DecorationBacked) continue;
-                backed++;
-                foreach (var spec in m.Params)
+                foreach (var spec in m.OrderedParams)
                 {
-                    if (string.IsNullOrEmpty(spec.Name) || EventManifest.IsReservedDecorationParam(spec.Name)) continue;
-                    string lookupKey = m.Id + "\0" + spec.Name;
+                    var lookup = (m.Id, spec.Name);
+                    if (PanelKeys.TryGetValue(lookup, out var existing))
+                    {
+                        if (existing != spec.Name && (!info.propertiesInfo.TryGetValue(existing, out var current) || !Owns(existing, current)))
+                            throw new InvalidOperationException($"decoration property '{existing}' has been replaced");
+                        continue;
+                    }
                     if (NativePassthroughWhitelist.Contains(spec.Name) && info.propertiesInfo.ContainsKey(spec.Name))
                     {
-                        PanelKeys[lookupKey] = spec.Name;
+                        names.Add(lookup, spec.Name);
+                        continue;
                     }
-                    else
-                    {
-                        PanelKeys[lookupKey] = $"__pev_{PEV.Util.StableId.FromEventId(m.Id)}_{spec.Name}";
-                    }
+                    string key = GeneratedKey(m, spec.Name);
+                    for (int n = 1; info.propertiesInfo.ContainsKey(key); ++n)
+                        key = $"__pev_{(int)EventRegistry.GetVirtualType(m.Id)}~{n}_{spec.Name}";
+                    names.Add(lookup, key);
+                    var dict = spec.ToPropertyDict();
+                    dict["name"] = key;
+                    dict["showIf"] = new List<object> { "decorationImage", DecorationCarrier.MarkerFor(m) };
+                    dict.Remove("hideIf");
+                    dict["encode"] = false;
+                    dict["canBeDisabled"] = false;
+                    if (homeGroup != null && !info.groups.Any(g => g.name == spec.Group)) dict["group"] = homeGroup;
+                    staged.Add((key, new ParamRule { Manifest = m, Spec = spec, Property = new PropertyInfo(dict, info) }));
                 }
             }
-
-            // Pass 2: Publish PropertyInfo entries and strict AND ownership/condition rules.
-            foreach (var m in EventRegistry.All)
+            _published = info.propertiesInfo;
+            foreach (var pair in names) PanelKeys.Add(pair.Key, pair.Value);
+            foreach (var item in staged)
             {
-                if (!m.DecorationBacked) continue;
-                string marker = DecorationCarrier.MarkerFor(m);
-
-                foreach (var spec in m.Params)
-                {
-                    if (string.IsNullOrEmpty(spec.Name) || EventManifest.IsReservedDecorationParam(spec.Name)) continue;
-                    try { ChoiceEnumFactory.Prepare(m, spec); }
-                    catch (Exception e) { log?.Invoke($"choice '{spec.Name}' failed: {e.Message}"); continue; }
-
-                    try { EnumLabels.Register(spec, log); }
-                    catch (Exception e) { log?.Invoke($"enum labels for '{spec.Name}' failed: {e.Message}"); }
-
-                    string panelKey = PanelKey(m, spec.Name);
-                    if (NativePassthroughWhitelist.Contains(spec.Name) && string.Equals(panelKey, spec.Name, StringComparison.Ordinal))
-                        continue;
-                    if (info.propertiesInfo.ContainsKey(panelKey))
-                        continue;
-
-                    try
-                    {
-                        var dict = spec.ToPropertyDict();
-                        dict["name"] = panelKey;
-                        // Keep ONLY the ownership marker in ADOFAI's built-in showIf so ADOFAI's OR-evaluator
-                        // never leaks this property onto unrelated decorations even without Harmony.
-                        // Full AND semantics for ShowIf/HideIf are enforced by CheckIfShownPatch below.
-                        dict["showIf"] = new List<object> { "decorationImage", marker };
-                        dict.Remove("hideIf");
-                        dict["encode"] = false;
-                        dict["canBeDisabled"] = false;
-                        if (!string.IsNullOrEmpty(homeGroup)) dict["group"] = homeGroup;
-
-                        var rule = new ParamRule { Marker = marker, Manifest = m };
-                        if (spec.ShowIf != null && spec.ShowIf.Count >= 2)
-                        {
-                            for (int i = 0; i + 1 < spec.ShowIf.Count; i += 2)
-                                rule.ShowIf.Add((spec.ShowIf[i], spec.ShowIf[i + 1]));
-                            Conditional.Add(panelKey);
-                        }
-                        if (spec.HideIf != null && spec.HideIf.Count >= 2)
-                        {
-                            for (int i = 0; i + 1 < spec.HideIf.Count; i += 2)
-                                rule.HideIf.Add((spec.HideIf[i], spec.HideIf[i + 1]));
-                            Conditional.Add(panelKey);
-                        }
-
-                        info.propertiesInfo[panelKey] = new PropertyInfo(dict, info);
-                        Injected.Add(panelKey);
-                        RulesByPanelKey[panelKey] = rule;
-                        added++;
-                    }
-                    catch (Exception e)
-                    {
-                        log?.Invoke($"decoration param '{spec.Name}' rejected: {e}");
-                    }
-                }
+                _published.Add(item.Key, item.Rule.Property);
+                Injected.Add(item.Key);
+                RulesByPanelKey.Add(item.Key, item.Rule);
             }
-
-            if (added > 0)
-                log?.Invoke($"decoration params: {added} added to {NativeType}");
-            else if (backed == 0)
-                log?.Invoke("decoration params: no decoration-backed event is registered");
+            if (staged.Count != 0) log?.Invoke($"decoration params: {staged.Count} added to {NativeType}");
         }
 
         internal static bool EvaluateRule(string panelKey, LevelEvent ev)
         {
-            if (string.IsNullOrEmpty(panelKey) || !RulesByPanelKey.TryGetValue(panelKey, out var rule))
-                return true;
+            if (!RulesByPanelKey.TryGetValue(panelKey, out var rule)) return true;
             if (ev == null) return false;
+            if (ev.isFake) return ev.realEvents != null && ev.realEvents.Count != 0 &&
+                ev.realEvents.All(real => real != null && !real.isFake && EvaluateRule(panelKey, real));
+            return LevelStorage.TryGetData(ev, out var data) && !data.IsPlaceholder && data.Id == rule.Manifest.Id &&
+                data.PackageId == rule.Manifest.PackageId && Visible(ev, rule.Manifest, rule.Spec);
+        }
 
-            string img = null;
-            try { img = ev.GetString("decorationImage"); } catch { }
-            if (!string.Equals(img, rule.Marker, StringComparison.OrdinalIgnoreCase))
-                return false;
-
-            foreach (var cond in rule.ShowIf)
-            {
-                if (!MatchesParam(ev, rule.Manifest, cond.ParamName, cond.ExpectedValue))
-                    return false;
-            }
-            foreach (var cond in rule.HideIf)
-            {
-                if (MatchesParam(ev, rule.Manifest, cond.ParamName, cond.ExpectedValue))
-                    return false;
-            }
+        internal static bool Visible(LevelEvent ev, EventManifest manifest, ParamSpec spec)
+        {
+            if (spec.Hidden) return false;
+            for (int i = 0; i < (spec.ShowIf?.Count ?? 0); i += 2)
+                if (!MatchesParam(ev, manifest, spec.ShowIf[i], spec.ShowIf[i + 1])) return false;
+            for (int i = 0; i < (spec.HideIf?.Count ?? 0); i += 2)
+                if (MatchesParam(ev, manifest, spec.HideIf[i], spec.HideIf[i + 1])) return false;
             return true;
         }
 
@@ -229,7 +193,7 @@ namespace PEV.Registry
             private static void Postfix(PropertyInfo __instance, LevelEvent __0, ref bool __result)
             {
                 if (__instance == null || string.IsNullOrEmpty(__instance.name)) return;
-                if (!RulesByPanelKey.ContainsKey(__instance.name)) return;
+                if (!__result || !Owns(__instance.name, __instance)) return;
                 __result = EvaluateRule(__instance.name, __0);
             }
         }

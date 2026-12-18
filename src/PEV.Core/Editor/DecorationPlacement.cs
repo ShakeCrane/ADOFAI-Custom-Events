@@ -1,13 +1,11 @@
 using System;
-using System.Collections.Generic;
+using PEV.Model;
 using ADOFAI;
 using HarmonyLib;
 using PEV.Core;
 using PEV.Registry;
 using PEV.Storage;
-using PEV.Util;
 using UnityEngine;
-using PropertyInfo = ADOFAI.PropertyInfo;
 
 namespace PEV.Editor
 {
@@ -35,26 +33,22 @@ namespace PEV.Editor
                     new[] { typeof(LevelEventType) });
             }
 
-            /// <summary>
-            /// Returns false for decoration-backed types: the original would have built a
-            /// custom event object that nothing renders, and the decoration path below
-            /// replaces it entirely.
-            /// </summary>
             public static bool Prefix(LevelEventType eventType)
             {
-                try
+                if (!EventRegistry.TryGetByType(eventType, out var manifest)) return true;
+                var editor = ADOBase.editor;
+                if (manifest.IsPlaceholder || !EditorHostImpl.IsEditing(editor)) return false;
+                int? floor = null;
+                if (editor.selectedFloors?.Count == 1)
                 {
-                    if (!EventRegistry.TryGetByType(eventType, out var manifest)) return true;
-                    if (!manifest.DecorationBacked) return true;
-
-                    Place(manifest);
-                    return false;
+                    var selected = editor.selectedFloors[0];
+                    if (selected == null || !EditorHostImpl.CanPlace(editor, manifest, selected.seqID)) return false;
+                    floor = selected.seqID;
                 }
-                catch (Exception e)
-                {
-                    Plugin.Log("decoration placement failed: " + e);
-                    return false;
-                }
+                if (!manifest.DecorationBacked) return floor.HasValue;
+                // A decoration without a selected tile uses the editor's camera-centred placement.
+                EditorHostImpl.Place(editor, manifest, floor, null);
+                return false;
             }
         }
 
@@ -160,85 +154,26 @@ namespace PEV.Editor
             }
         }
 
-        private static void Place(PEV.Model.EventManifest manifest)
+        private static readonly System.Reflection.MethodInfo CreateDecoration = AccessTools.Method(
+            typeof(scnEditor), "CreateDecoration", new[] { typeof(LevelEventType) });
+
+        // Build the real native row before insertion. AddDecoration(LevelEvent, int) creates
+        // the object from its initial values and records the correct native undo snapshot.
+        internal static LevelEvent Draft(scnEditor editor, EventManifest manifest, int? floor)
         {
-            var editor = ADOBase.editor;
-            if (editor == null) return;
-
-            var level = editor.levelData;
-            if (level == null) return;
-
-            // Snapshot by identity, not by count. AddDecoration inserts at an index derived
-            // from the current selection, so "the row after the old last one" can be an
-            // existing native decoration — which would then be given our marker and start
-            // rendering a field the author never placed.
-            var existing = new HashSet<LevelEvent>();
-            try
+            DecorationParams.Publish();
+            var row = floor.HasValue
+                ? new LevelEvent(floor.Value, LevelEventType.AddDecoration)
+                : (LevelEvent)CreateDecoration.Invoke(editor, new object[] { LevelEventType.AddDecoration });
+            if (floor.HasValue)
             {
-                var decorations = level.decorations;
-                if (decorations != null)
-                    foreach (var d in decorations) if (d != null) existing.Add(d);
+                row["relativeTo"] = DecPlacementType.Tile;
+                row["position"] = Vector2.zero;
             }
-            catch { }
-
-            // Let the game decide where the decoration goes and build its object.
-            editor.AddDecoration(LevelEventType.AddDecoration, -1);
-
-            var row = FindAdded(level.decorations, existing);
-            if (row == null)
-            {
-                Plugin.Log("AddDecoration produced no row; placement aborted");
-                return;
-            }
-
-            var data = new EventInstanceData
-            {
-                Id = manifest.Id,
-                PackageId = manifest.PackageId,
-                Version = manifest.Version,
-                Uid = StableId.NewUid()
-            };
-            data.Materialize(manifest.Params);
-
-            // The parameters need their PropertyInfo before they can be coerced; publishing is
-            // idempotent and this is the one place a row can be created before the editor has
-            // ever loaded its property tables.
-            try { DecorationParams.Publish(); } catch { }
-
-            // The marker is what every other subsystem keys on: Restore recognises the row by
-            // it, the injected parameter group shows itself by matching it, and the effect
-            // renderer only mirrors rows that carry it.
             row["decorationImage"] = DecorationCarrier.MarkerFor(manifest);
-            ApplyDecorationDefaults(row, manifest);
-
             row["tag"] = DecorationCarrier.DefaultTag;
-
-            // Seed the panel with the manifest defaults and enable them. Decode marks absent
-            // properties disabled; a freshly created row has no such history, but doing this
-            // explicitly keeps placement and reload producing identical rows.
-            foreach (var kv in data.Effective)
-            {
-                if (kv.Value == null) continue;
-                try
-                {
-                    string panelKey = DecorationParams.PanelKey(manifest, kv.Key);
-                    PropertyInfo pi = null;
-                    row.info?.propertiesInfo.TryGetValue(panelKey, out pi);
-                    row[panelKey] = ParamCoercion.Coerce(pi, kv.Value);
-                    if (row.disabled != null) row.disabled[panelKey] = false;
-                }
-                catch { }
-            }
-
-            LevelStorage.Attach(row, data);
-            LevelStorage.SyncDecorations(level);
-
-            // The image changed after the object was built, so the engine has to rebuild it.
-            // Without this the marker takes effect only on the next level load, and a fresh
-            // placement shows a completely blank decoration.
-            Refresh(editor, level);
-
-            Plugin.Log($"placed '{manifest.Id}' at floor {row.floor} uid={data.Uid}");
+            ApplyDecorationDefaults(row, manifest);
+            return row;
         }
 
         // Defaults apply only when placing a new row; existing native values remain intact.
@@ -246,38 +181,6 @@ namespace PEV.Editor
         {
             if (row != null && !string.IsNullOrEmpty(manifest?.DecorationDefaultColor))
                 row["color"] = manifest.DecorationDefaultColor;
-        }
-
-        /// <summary>
-        /// The row AddDecoration just created, found by identity rather than position.
-        ///
-        /// The game inserts at an index derived from the current selection, so the new row is
-        /// not necessarily last and "count went up" does not say which row is new. Everything
-        /// present before the call is remembered, and the one object that was not is ours.
-        /// Picking wrong would hand our marker to a native decoration, which would then draw
-        /// a field the author never asked for.
-        /// </summary>
-        private static LevelEvent FindAdded(List<LevelEvent> rows, HashSet<LevelEvent> existing)
-        {
-            if (rows == null) return null;
-            foreach (var row in rows)
-            {
-                if (row == null) continue;
-                if (!existing.Contains(row)) return row;
-            }
-            return null;
-        }
-
-        private static void Refresh(scnEditor editor, LevelData level)
-        {
-            // Rebuild the list, not one object: a row that just gained its marker did not
-            // have a decoration object before, and UpdateDecorationObject(LevelEvent) can
-            // only refresh one that already exists.
-            try { editor.UpdateDecorationObjects(); }
-            catch (Exception e) { Plugin.Log("decoration refresh failed: " + e.Message); }
-
-            try { LevelStorage.SyncDecorations(level); }
-            catch { }
         }
 
         /// <summary>
@@ -293,7 +196,6 @@ namespace PEV.Editor
             var level = ADOBase.editor != null ? ADOBase.editor.levelData : null;
             if (level == null) return;
 
-            LevelStorage.EnsureUniqueIdentities(level);
             LevelStorage.SyncDecorations(level);
         }
     }

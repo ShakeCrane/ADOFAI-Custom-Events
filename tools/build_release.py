@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a clean, feature-free PEV.Core 2.0 release ZIP (plus sample .event packages)."""
+"""Build the PEV host ZIP and separate sample .event packages."""
 
 import argparse
 import hashlib
@@ -7,12 +7,15 @@ import json
 import os
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
 import pack_event
 
 REPO = Path(__file__).resolve().parent.parent
+CORE_PROJECT = REPO / "src" / "PEV.Core" / "PEV.Core.csproj"
+CORE_VERSION = ET.parse(CORE_PROJECT).findtext("PropertyGroup/Version")
 
 
 def sha256_file(path: Path) -> str:
@@ -30,10 +33,13 @@ def run(cmd: list[str]) -> None:
 
 
 def build_release(version: str, game_dir: str, out_dir: Path) -> None:
+    if version != CORE_VERSION:
+        raise ValueError(f"release version {version} does not match PEV.Core {CORE_VERSION}")
+    game_dir = str(Path(game_dir).resolve())
     out_dir.mkdir(parents=True, exist_ok=True)
 
     run([
-        "dotnet", "build", str(REPO / "src" / "PEV.Core" / "PEV.Core.csproj"),
+        "dotnet", "build", str(CORE_PROJECT),
         "-c", "Release", f"-p:GameDir={game_dir}", "-p:NuGetAudit=false", "--nologo",
     ])
 
@@ -45,6 +51,10 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
     for p in (core_dll, contracts_dll, jint_dll, acornima_dll):
         if not p.is_file():
             raise FileNotFoundError(f"missing release output: {p}")
+
+    if os.name == "nt":
+        run([sys.executable, "-B", str(REPO / "tools" / "check_contracts_abi.py"),
+             str(contracts_dll), "--game-dir", game_dir])
 
     info_json = json.dumps({
         "Id": "PEV.Core",
@@ -78,14 +88,14 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build PEV.Core 2.0 release package.")
-    parser.add_argument("--version", default="2.0.0")
+    parser = argparse.ArgumentParser(description="Build PEV.Core release package.")
+    parser.add_argument("--version", default=CORE_VERSION)
     parser.add_argument("--game-dir", default=os.environ.get("ADOFAI_GAME_DIR", ""))
-    parser.add_argument("--out", default=str(REPO / "dist" / "release-2.0.0"))
+    parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     if not args.game_dir:
         parser.error("specify --game-dir or set ADOFAI_GAME_DIR")
-    build_release(args.version, args.game_dir, Path(args.out))
+    build_release(args.version, args.game_dir, args.out or REPO / "dist" / f"release-{args.version}")
     return 0
 
 

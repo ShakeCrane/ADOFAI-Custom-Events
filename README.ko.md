@@ -1,4 +1,4 @@
-# ADOFAI Custom Events (`PEV.Core 2.0`)
+# ADOFAI Custom Events (`PEV.Core 2.1.0`)
 
 <p align="center">
   <a href="./README.md">English</a> |
@@ -16,16 +16,16 @@
 - **코어 내 구체 기능 제로**: `PEV.Core` 는 노이즈 필드, 비디오 디코딩, FFmpeg, 컬러 그레이딩, LUT, 커브, 블랙홀 등의 개념을 전혀 알지 못합니다. 모든 개별 기능은 각 `.event` 패키지 내부에 100% 독립적으로 구현됩니다.
 - **네이티브 우선 기생**: 커스텀 시각 오브젝트는 공식 `AddDecoration` 항목으로 동작하므로 드래그, 크기 조절, 회전, 깊이, `MoveDecorations`, 다중 선택, 일괄 복제, `Ctrl+Z` / `Ctrl+Y`(실행 취소/다시 실행)를 그대로 지원합니다. 제어 이벤트 역시 바닐라 호환 형식으로 안전하게 저장됩니다.
 - **깔끔한 패널과 빈 기본 태그**: 내부 캐리어 속성(`decorationImage`, `maskingTarget`)은 자동으로 숨겨지며 사용자 태그나 `LevelEvent.data` 를 오염시키지 않습니다. 기본 `tag` 는 항상 비어 있습니다.
-- **엄격한 단일 패키지 자급자족**: `.event` 는 현재 열린 채보 폴더에서만 불러오며 패키지 간 의존성을 금지하여, 채보를 공유할 때 파일 누락 문제를 원천 차단합니다.
+- **채보별 로드**: `.event` 파일은 채보 폴더에 두고 외부 파일은 내보내기 목록에 명시합니다.
 - **이중 티어 `.event` 구조**:
   - **라이트 티어 (`JSON + JS`)**: 컴파일 불필요, 수 KB 크기이며 보안 샌드박스(Jint)에서 확인 창 없이 즉시 실행됩니다.
-  - **네이티브 티어 (내장 C# `.dll`)**: 동결된 `PEV.Contracts` 인터페이스를 통해 엔진 한계까지 자유롭게 확장할 수 있습니다. 처음 보는 SHA-256 지문의 네이티브 `.event` 를 열 때 이벤트 이름과 SHA-256 을 한 번만 확인하며, 승인하면 영구 저장되고 거부하면 코드를 실행하지 않은 채 안전한 읽기 전용 플레이스홀더로 유지합니다.
+  - **네이티브 티어(C# `.dll`)**: 승인된 코드는 게임과 같은 프로세스에서 실행됩니다. 신뢰하는 출처의 지문만 승인하세요.
 
 ---
 
 ## 7대 직교 인터페이스 (`PEV.Contracts`)
 
-`PEV.Contracts.dll` 은 독립 동결 계약 어셈블리(Harmony / Jint / `Assembly-CSharp` 참조 없음)로 호스트와의 7개 직교 경계를 정의합니다:
+`PEV.Contracts.dll` 은 7가지 이벤트 인터페이스와 별도로 설치한 UMM 모듈을 위한 [객체 등록 API](./src/PEV.Contracts/Objects/ObjectContracts.cs)를 제공합니다.
 
 1. **영속성 및 식별** (`PEV.Contracts.Storage`): 바닐라 호환 `EditorComment(@PEV2)` / `AddDecoration(pev2:)` 캐리어, 고유 UID, 불변 스냅샷 복제.
 2. **패키지·가상 에셋·신뢰 게이트** (`PEV.Contracts.Packages`): 채보 단위 격리 로딩, ZIP 가상 파일 시스템, `(packageId, sha256)` 기반 Mono 어셈블리 캐시, SHA-256 승인 및 오류 격리.
@@ -39,7 +39,7 @@
 
 ## 공식 `.event` 패키지
 
-공식 2.0 패키지 7종은 [`template-events/`](./template-events) 및 [Releases 페이지](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest)에서 다운로드할 수 있습니다:
+현재 빌드의 일곱 패키지는 `dist/release-2.1.0/`에 생성됩니다. 기존 채보의 원래 패키지는 유지하세요.
 
 | 패키지 | 티어 | 설명 |
 |---|---|---|
@@ -56,7 +56,7 @@
 ## 설치 및 사용 방법
 
 1. *얼음과 불의 춤(ADOFAI)* 에 [Unity Mod Manager(UMM)](https://www.nexusmods.com/site/mods/21) 을 설치합니다.
-2. [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest) 에서 `PEV.Core-2.0.0.zip` 을 내려받아 UMM의 **Mods** 탭에 끌어다 놓습니다.
+2. 빌드한 `dist/release-2.1.0/PEV.Core-2.1.0.zip`을 UMM의 **Mods** 탭에 끌어다 놓습니다.
 3. 채보에 사용할 `.event` 파일들을 `level.adofai` 와 같은 폴더에 넣고 에디터에서 채보를 엽니다.
 4. 라이트 티어 `.event` 는 즉시 자동 로드되며, 네이티브 티어 `.event` 는 처음 로드할 때 이벤트 이름과 SHA-256 지문을 한 번 승인하면 이후부터 묻지 않고 바로 실행됩니다.
 
@@ -66,7 +66,7 @@
 
 ```text
 src/
-├── PEV.Contracts/        # 7대 인터페이스 동결 계약 (PEV.Contracts.dll)
+├── PEV.Contracts/        # Event v2 + Object v1 (PEV.Contracts.dll)
 ├── PEV.Core/             # 구체 기능 제로 순수 마이크로코어 (PEV.Core.dll)
 ├── PEV.EventSDK/         # .event 제작자용 외부 오픈소스 보조 라이브러리
 ├── Events/               # 공식 7종 자체 완결 .event 소스 코드
@@ -86,8 +86,8 @@ docs/                     # 아키텍처 베이스라인, 개발 가이드, 서�
 # 1. Jint / Acornima 의존성 복원
 python tools/restore_dependencies.py
 
-# 2. PEV.Core 2.0 릴리스 ZIP 및 공식 7종 .event 빌드
-python tools/build_release.py --version 2.0.0 --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
+# 2. PEV.Core 2.1.0 릴리스 ZIP 및 공식 7종 .event 빌드
+python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. 코어 순수성 검증(코어/계약 내 기능 용어 0건) 및 패키지 유효성 테스트 실행
 python tools/test_v2_suite.py
@@ -97,6 +97,7 @@ python tools/test_v2_suite.py
 
 ## 문서 및 라이선스
 
+- [2.1.0 검증 기록(중국어)](./docs/LTS-VERIFICATION.md)
 - [PEV.Core 2.0 베이스라인 및 검증 보고서 (중국어)](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 개발 가이드 (중국어)](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [서드파티 라이선스](./docs/third-party/README.md)

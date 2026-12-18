@@ -64,7 +64,7 @@ namespace PEV.Diagnostics
 
             // 1. Core purity & contract check
             Record("V2-BOOT-PURE",
-                CoreServices.Instance.CoreVersion == "2.0.0" &&
+                CoreServices.Instance.CoreVersion == "2.1.0" &&
                 CoreServices.Instance.ContractVersion == 2 &&
                 EventRegistry.All.Count == 0,
                 $"core={CoreServices.Instance.CoreVersion} contract={CoreServices.Instance.ContractVersion} builtinEvents={EventRegistry.All.Count}");
@@ -72,7 +72,7 @@ namespace PEV.Diagnostics
             // Enter editor scene
             if (ADOBase.editor == null)
             {
-                UnityEngine.SceneManagement.SceneManager.LoadScene("scnEditor");
+                ADOBase.loader.LoadSceneWithTransition(WipeDirection.StartsFromRight, "scnEditor");
                 float t0 = Time.unscaledTime;
                 while ((ADOBase.editor == null || ADOBase.editor.isLoading) && Time.unscaledTime - t0 < 30f)
                     yield return null;
@@ -87,6 +87,7 @@ namespace PEV.Diagnostics
                 yield break;
             }
             Record("V2-EDITOR-READY", true, "scnEditor loaded");
+            EditorProbes.Run(Record);
 
             // 2. Clear trust store and open chart -> Light Tier loads silently, Native Tier blocked pending SHA-256!
             foreach (var rec in Plugin.Trust.TrustedRecords.ToList())
@@ -129,12 +130,12 @@ namespace PEV.Diagnostics
             bool zeroPending = Plugin.Trust.Pending.Count == 0;
 
             Record("V2-TRUST-GATE-APPROVE",
-                allRegistered && activeNativeModules == 4 && zeroPending,
-                $"all8={allRegistered} nativeModules={activeNativeModules} pending={Plugin.Trust.Pending.Count}");
+                allRegistered && activeNativeModules == 0 && zeroPending && ChartPackages.Active.Count == 0,
+                $"all8={allRegistered} idleModules={activeNativeModules} pending={Plugin.Trust.Pending.Count}");
 
             // 4. Decoration panel cleanliness & empty default tag
             var level = editor.levelData;
-            var nfType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.noise-field");
+            var nfType = EventRegistry.GetVirtualType("pev.noise-field");
             int beforeDecoCount = level.decorations.Count;
             editor.AddEventAtSelected(nfType);
             yield return null;
@@ -201,7 +202,7 @@ namespace PEV.Diagnostics
 
             // 6. Atomic Undo/Redo transaction test on ColorGrading action event
             var addEventMethod = AccessTools.Method(typeof(scnEditor), "AddEvent", new[] { typeof(int), typeof(LevelEventType) });
-            var cgType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.color-grading");
+            var cgType = EventRegistry.GetVirtualType("pev.color-grading");
             addEventMethod?.Invoke(editor, new object[] { 1, cgType });
             yield return null;
             var cgEv = editor.levelData.levelEvents.LastOrDefault(e => e.eventType == cgType);
@@ -249,22 +250,30 @@ namespace PEV.Diagnostics
                 $"combined=({combinedDelta.x:F2},{combinedDelta.y:F2}) restored={restoredDelta.magnitude:F4}");
 
             // 8. CameraPass fault isolation test
-            int pass1Count = 0, pass3Count = 0;
+            int pass1Count = 0, pass2Count = 0, pass3Count = 0;
             var p1 = CoreServices.Instance.CameraPasses.RegisterPass(
                 new CameraPassDescriptor("p1", "ok1", CameraTargetKind.Main, CameraPassStage.AfterPost, 10),
                 (s, d, _) => { pass1Count++; Graphics.Blit(s, d); });
             var p2 = CoreServices.Instance.CameraPasses.RegisterPass(
                 new CameraPassDescriptor("p2", "boom", CameraTargetKind.Main, CameraPassStage.AfterPost, 20),
-                (s, d, _) => throw new InvalidOperationException("intentional test fault"));
+                (s, d, _) => { pass2Count++; throw new InvalidOperationException("intentional test fault"); });
             var p3 = CoreServices.Instance.CameraPasses.RegisterPass(
                 new CameraPassDescriptor("p3", "ok3", CameraTargetKind.Main, CameraPassStage.AfterPost, 30),
                 (s, d, _) => { pass3Count++; Graphics.Blit(s, d); });
             yield return new WaitForEndOfFrame();
             yield return new WaitForEndOfFrame();
+            // A hidden game window may not present. Exercise the actual camera and its image effects.
+            if (cam != null)
+            {
+                var oldTarget = cam.targetTexture;
+                var buffer = RenderTexture.GetTemporary(256, 144, 24);
+                try { cam.targetTexture = buffer; cam.Render(); }
+                finally { cam.targetTexture = oldTarget; RenderTexture.ReleaseTemporary(buffer); }
+            }
             p1.Dispose(); p2.Dispose(); p3.Dispose();
             Record("V2-CAMERAPASS-ISOLATION",
-                pass1Count >= 1 && pass3Count >= 1,
-                $"pass1={pass1Count} pass3={pass3Count} (faulting pass2 isolated)");
+                pass1Count >= 1 && pass2Count >= 1 && pass3Count == pass1Count,
+                $"pass1={pass1Count} pass2={pass2Count} pass3={pass3Count}");
 
             // 9. Audio ducking arbitration test
             float origVol = ADOBase.conductor?.song != null ? ADOBase.conductor.song.volume : -1f;
@@ -352,7 +361,7 @@ namespace PEV.Diagnostics
             bool capsOk = CoreServices.Instance.HasCapability("judgment.interceptor") &&
                           CoreServices.Instance.HasCapability("export.asset-provider") &&
                           CoreServices.Instance.HasCapability("trust.sha256-immutable");
-            bool honestScore = CoreServices.Instance.Game.PlayState.GetStats().Score == null;
+            bool honestScore = CoreServices.Instance.Game.PlayState.GetStats().LiveScore == null;
             var createdUid = CoreServices.Instance.Editor.CreateInstance("pev.pulse", 3, new Dictionary<string, object> { ["duration"] = 3.5f });
             bool movedOk = createdUid.HasValue && CoreServices.Instance.Editor.MoveInstance(createdUid.Value, 4);
             bool deletedOk = createdUid.HasValue && CoreServices.Instance.Editor.DeleteInstance(createdUid.Value);
@@ -462,10 +471,24 @@ namespace PEV.Diagnostics
             string tempExportDir = Path.Combine(Path.GetDirectoryName(_chartPath), "_v2_export_tmp");
             bool exportOk = false;
             string exportDetail = "";
-            if (cgEv != null && LevelStorage.TryCreateMutation(cgEv, out var cgExportMut, out _))
-                cgExportMut.Set("lutFile", "v2_export_test.cube");
-            var nfsExportType = (LevelEventType)PEV.Util.StableId.FromEventId("pev.noise-field-state");
+            var cgCurrent = editor.levelData.levelEvents.Single(e => e.eventType == cgType);
+            string lutReason = "no live mutation";
+            bool lutSet = LevelStorage.TryCreateMutation(cgCurrent, out var cgExportMut, out _) &&
+                          cgExportMut.TrySet("lutFile", "v2_export_test.cube", out lutReason);
+            var nfsExportType = EventRegistry.GetVirtualType("pev.noise-field-state");
             addEventMethod?.Invoke(editor, new object[] { 2, nfsExportType });
+            // The published v2.0 binary never reported its String reference. Exercise
+            // the explicit attachment workaround separately from the provider proof.
+            bool legacy = Environment.GetEnvironmentVariable("PEV_V2_LEGACY") == "1";
+            if (legacy)
+            {
+                var attachment = EventRegistry.GetVirtualType("example.chart-attachment");
+                addEventMethod.Invoke(editor, new object[] { 2, attachment });
+                var row = editor.levelData.levelEvents.Single(e => e.eventType == attachment);
+                bool attached = LevelStorage.TryCreateMutation(row, out var mutation, out _) &&
+                    mutation.TrySet("path", Path.GetFileName(tempLutPath), out _);
+                Record("V2-LEGACY-EXPLICIT-FILE", attached, "extra file declared in a separate script package");
+            }
             yield return null;
             try
             {
@@ -481,8 +504,9 @@ namespace PEV.Diagnostics
                 bool hasCgPkg = files != null && files.Any(f => f.EndsWith("ColorGrading.event", StringComparison.OrdinalIgnoreCase));
                 bool hasLutSidecar = files != null && files.Any(f => f.EndsWith("v2_export_test.cube", StringComparison.OrdinalIgnoreCase));
                 bool noVirtualCarrier = files != null && !files.Any(f => f.Replace('\\', '/').Contains("pev/"));
-                exportOk = hasNoisePkg && hasCgPkg && hasLutSidecar && noVirtualCarrier;
-                exportDetail = $"noisePkg={hasNoisePkg} cgPkg={hasCgPkg} lut={hasLutSidecar} noVirtual={noVirtualCarrier} count={files?.Count ?? -1}";
+                bool encoded = editor.levelData.Encode().Contains("v2_export_test.cube");
+                exportOk = lutSet && encoded && hasNoisePkg && hasCgPkg && hasLutSidecar && noVirtualCarrier;
+                exportDetail = $"noisePkg={hasNoisePkg} cgPkg={hasCgPkg} set={lutSet}({lutReason}) encoded={encoded} lut={hasLutSidecar} noVirtual={noVirtualCarrier} count={files?.Count ?? -1}";
             }
             catch (Exception e) { exportDetail = (e.InnerException ?? e).Message; }
             finally
@@ -490,7 +514,7 @@ namespace PEV.Diagnostics
                 try { if (File.Exists(tempLutPath)) File.Delete(tempLutPath); } catch { }
                 try { if (Directory.Exists(tempExportDir)) Directory.Delete(tempExportDir, true); } catch { }
             }
-            Record("V2-CHART-EXPORT-DISCOVERY", exportOk, exportDetail);
+            Record(legacy ? "V2-LEGACY-CHART-EXPORT" : "V2-CHART-EXPORT-DISCOVERY", exportOk, exportDetail);
 
             // 11. Live playback with all 7 events + BlackHole + Video + NoiseFieldState + Rewind
             var bhType = EventRegistry.GetVirtualType("pev.black-hole");
@@ -517,6 +541,9 @@ namespace PEV.Diagnostics
             yield return new WaitForSecondsRealtime(1.5f);
 
             // S1 live proof: ColorGrading's AfterPost CameraPass MUST still be registered after ApplyEventsToFloors + Play()!
+            Record("V2-REFERENCED-PACKAGES-ONLY",
+                ChartPackages.Active.Count == (legacy ? 8 : 7) && ChartPackages.Active.Count(p => p.NativeModule != null) == 4,
+                "active=" + string.Join(",", ChartPackages.Active.Select(p => p.PackageId)));
             int cgPassesDuringPlay = PEV.Output.CameraPassHost.CountPassesForPackage("pev.color-grading");
             Record("V2-S1-COLORGRADING-PASS-SURVIVES-COMPILE",
                 cgPassesDuringPlay >= 1,
@@ -535,12 +562,19 @@ namespace PEV.Diagnostics
                 probeRt.Dispose();
             }
             Record("V2-S2-SIGNALS-FAULT-ROLLBACK", sigCleaned, $"baseline={sigBefore} cleaned={sigCleaned}");
+            BridgeProbes.Run(Record);
 
             try { editor.SwitchToEditMode(); }
             catch (Exception e) { playOk = false; playErr = "stop: " + e.Message; }
             yield return new WaitForSecondsRealtime(0.5f);
 
             Record("V2-ALL7-LIVE-PLAY-AND-REWIND", playOk, playErr);
+
+            // No module on the main level can supply this native dependency.
+            editor.OpenLevel(_chartPath);
+            yield return WaitEditorReady(editor);
+            VerifyNativeWorld(editor, populatedPlayChart, tempLutPath, legacy);
+            yield return PasteProbes.Run(editor, _chartPath, Record);
 
             // 11b. Play-mode (#04) idle-package isolation: blank chart in scnGame must NOT activate/prompt unused .event files
             foreach (var rec in Plugin.Trust.TrustedRecords.ToList())
@@ -549,7 +583,9 @@ namespace PEV.Diagnostics
             GCS.customLevelPaths = new[] { _chartPath };
             GCS.customLevelIndex = 0;
             GCS.loadCustomFromBundle = false;
-            UnityEngine.SceneManagement.SceneManager.LoadScene("scnGame");
+            // The host retires pending UI tweens in its scene transition. Direct Unity
+            // loads bypass that teardown and leave callbacks targeting destroyed controls.
+            ADOBase.loader.LoadSceneWithTransition(WipeDirection.StartsFromRight, "scnGame");
             {
                 float t0 = Time.unscaledTime;
                 while ((scnGame.instance == null || ADOBase.editor != null) && Time.unscaledTime - t0 < 20f)
@@ -570,9 +606,11 @@ namespace PEV.Diagnostics
                 GCS.customLevelPaths = new[] { populatedPlayChart };
                 GCS.customLevelIndex = 0;
                 GCS.loadCustomFromBundle = false;
-                UnityEngine.SceneManagement.SceneManager.LoadScene("scnGame");
+                var previousGame = scnGame.instance;
+                ADOBase.loader.LoadSceneWithTransition(WipeDirection.StartsFromRight, "scnGame");
                 float t0 = Time.unscaledTime;
-                while ((scnGame.instance == null || ADOBase.editor != null) && Time.unscaledTime - t0 < 20f)
+                while ((scnGame.instance == null || ReferenceEquals(scnGame.instance, previousGame) ||
+                        ADOBase.editor != null) && Time.unscaledTime - t0 < 20f)
                     yield return null;
                 yield return new WaitForSecondsRealtime(1.0f);
 
@@ -593,15 +631,14 @@ namespace PEV.Diagnostics
             Record("V2-PLAYMODE-SCNGAME-TRUST-RELOAD", playModeTrustOk, playModeDetail);
             try { if (File.Exists(populatedPlayChart)) File.Delete(populatedPlayChart); } catch { }
 
-            // 11d. Capture a live custom action clipboard copy BEFORE unloading to test Harmony CopyShallow fallback (A12)
-            LevelEvent clipboardBeforeUnload = null;
-            try
+            // Test both sides of the old virtual integer threshold, through the real clipboard path.
+            var clipboard = new Dictionary<string, LevelEvent>();
+            foreach (var id in new[] { "pev.screen-shake", "pev.pulse" })
             {
-                var liveAction = scnGame.instance?.levelData?.levelEvents?.FirstOrDefault(e =>
-                    e != null && !e.IsDecoration && LevelStorage.IsVirtualTypeRange((int)e.eventType) && LevelStorage.TryGetData(e, out _));
-                if (liveAction != null) clipboardBeforeUnload = liveAction.Copy();
+                var source = scnGame.instance?.levelData?.levelEvents?.FirstOrDefault(e => e != null &&
+                    !e.IsDecoration && LevelStorage.TryGetData(e, out var data) && data.Id == id && !data.IsPlaceholder);
+                if (source != null) clipboard.Add(id, source.Copy());
             }
-            catch { }
 
             // 12. Clean unload verification
             ChartPackages.Unload();
@@ -610,27 +647,55 @@ namespace PEV.Diagnostics
                 ChartPackages.Active.Count == 0 && LevelStorage.AttachedCount == 0 && EventRegistry.All.Count == 0,
                 $"activePkgs={ChartPackages.Active.Count} attached={LevelStorage.AttachedCount} reg={EventRegistry.All.Count}");
 
-            // 12b. Live Harmony A12 proof: CopyShallow on a virtual action AFTER unload/registry clear must NOT throw KeyNotFoundException
-            bool a12Ok = false;
-            string a12Detail = "no source action";
-            if (clipboardBeforeUnload != null)
+            var checks = new List<string>();
+            foreach (var pair in clipboard)
             {
                 try
                 {
-                    var pasted = clipboardBeforeUnload.CopyShallow();
-                    bool isComment = pasted != null && pasted.eventType == LevelEventType.EditorComment;
-                    bool hasPayload = isComment && (pasted.GetString("comment") ?? "").StartsWith("@PEV2 ");
-                    bool hasPlaceholder = pasted != null && LevelStorage.TryGetData(pasted, out var pd) && pd.IsPlaceholder;
-                    a12Ok = isComment && hasPayload && hasPlaceholder;
-                    a12Detail = $"type={pasted?.eventType} payload={hasPayload} placeholder={hasPlaceholder}";
+                    var pasted = pair.Value.CopyShallow();
+                    bool ok = pasted?.eventType == LevelEventType.EditorComment &&
+                        (pasted.GetString("comment") ?? "").StartsWith("@PEV2 ", StringComparison.Ordinal) &&
+                        LevelStorage.TryGetData(pasted, out var data) && data.IsPlaceholder && data.Id == pair.Key;
+                    checks.Add($"{pair.Key}:{(int)pair.Value.eventType}={ok}");
                 }
-                catch (Exception e) { a12Detail = "threw: " + e.GetType().Name + ": " + e.Message; }
+                catch (Exception e) { checks.Add(pair.Key + ": " + e.Message); }
             }
             LevelStorage.Clear();
-            Record("V2-A12-LIVE-HARMONY-COPYSHALLOW", a12Ok, a12Detail);
+            Record("V2-A12-LIVE-HARMONY-COPYSHALLOW", checks.Count == 2 && checks.All(x => x.EndsWith("=True")),
+                string.Join(", ", checks));
 
             try { if (File.Exists(savedPath)) File.Delete(savedPath); } catch { }
             FinishAndQuit();
+        }
+
+        private void VerifyNativeWorld(scnEditor editor, string source, string asset, bool legacy)
+        {
+            string id = legacy ? "V2-LEGACY-SUBLEVEL-EXPLICIT" : "V2-SUBLEVEL-NATIVE-EXPORT";
+            string sub = Path.ChangeExtension(_chartPath, null) + "1.adofai";
+            string stage = Path.Combine(Path.GetDirectoryName(source), Guid.NewGuid().ToString("N"));
+            if (File.Exists(sub) || File.Exists(asset)) { Record(id, false, "fixture collision"); return; }
+            try
+            {
+                File.Copy(source, sub);
+                File.WriteAllText(asset, "external LUT");
+                Directory.CreateDirectory(stage);
+                bool empty = ChartPackages.Active.Count == 0;
+                var getExport = AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles",
+                    new[] { typeof(string), typeof(bool).MakeByRefType(), typeof(DLCManager[]).MakeByRefType() });
+                var files = (List<string>)getExport.Invoke(editor, new object[] { stage, false, null });
+                bool found = files.Any(f => Path.GetFileName(f) == "ColorGrading.event") &&
+                    files.Any(f => Path.GetFileName(f) == "sub1.adofai" && File.ReadAllText(f) == File.ReadAllText(sub)) &&
+                    files.Any(f => Path.GetFileName(f) == Path.GetFileName(asset) && File.ReadAllText(f) == "external LUT");
+                Record(id, empty && found && ChartPackages.Active.Count == 0,
+                    $"idleMain={empty} subAndLut={found} liveAfter={ChartPackages.Active.Count} files={files.Count}");
+            }
+            catch (Exception e) { Record(id, false, (e.InnerException ?? e).Message); }
+            finally
+            {
+                File.Delete(sub);
+                File.Delete(asset);
+                if (Directory.Exists(stage)) Directory.Delete(stage, true);
+            }
         }
 
         private sealed class LiveSignalFaultProbe : PEV.Contracts.Lifecycle.IEventRuntime

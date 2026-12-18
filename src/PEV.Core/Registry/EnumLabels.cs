@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using ADOFAI;
 using PEV.Model;
 using SA.GoogleDoc;
@@ -29,27 +28,15 @@ namespace PEV.Registry
     /// </summary>
     public static class EnumLabels
     {
-        /// <summary>Snapshot of original localization values overwritten this chart session, restored on ClearChart.</summary>
-        private static readonly Dictionary<(SystemLanguage Lang, string Key), (bool HadPrev, string PrevValue)> Backups =
-            new Dictionary<(SystemLanguage, string), (bool, string)>();
+        // Do not shadow built-in enum translations. Each installation owns an added key in
+        // that particular dictionary, not any future value at the same address.
+        private static readonly List<Action> Withdraw = new List<Action>();
 
         internal static void ClearChart()
         {
-            foreach (var kv in Backups)
-            {
-                try
-                {
-                    var section = Localization.Client.GetFullSectionLocalization(kv.Key.Lang);
-                    if (section == null) continue;
-                    if (kv.Value.HadPrev) section[kv.Key.Key] = kv.Value.PrevValue;
-                    else section.Remove(kv.Key.Key);
-                }
-                catch { }
-            }
-            Backups.Clear();
-            Written.Clear();
+            foreach (var remove in Withdraw) remove();
+            Withdraw.Clear();
         }
-        private static readonly HashSet<string> Written = new HashSet<string>(StringComparer.Ordinal);
         private static bool _rdStringReady;
 
         /// <summary>
@@ -58,12 +45,8 @@ namespace PEV.Registry
         /// </summary>
         public static int Register(ParamSpec spec, Action<string> log = null)
         {
-            if (spec == null || spec.OptionLabels == null || spec.OptionLabels.Count == 0) return 0;
-            if (string.IsNullOrEmpty(spec.EffectiveType) || !spec.EffectiveType.StartsWith("Enum:", StringComparison.Ordinal))
-                return 0;
-
-            string enumType = spec.EffectiveType.Substring("Enum:".Length).Trim();
-            if (enumType.Length == 0) return 0;
+            if (spec?.ResolvedType == null || spec.OptionLabels.Count == 0) return 0;
+            string enumType = spec.ResolvedType.Substring("Enum:".Length).Trim();
 
             // Setup is what populates the section dictionaries. Run once per session instead of
             // re-invoking RDString.Setup() on every registered enum parameter.
@@ -73,42 +56,38 @@ namespace PEV.Registry
                 catch (Exception e) { log?.Invoke($"enum labels for '{spec.Name}': RDString.Setup failed: {e.Message}"); }
             }
 
+            // GetEnumValue falls through to enum.common when the current language lacks a key;
+            // it does not consult the English section. Materialize the manifest fallback in every
+            // supported language so both bare options and partial translations survive a switch.
             int written = 0;
-            foreach (var option in spec.OptionLabels)
+            foreach (var lang in RDString.AvailableLanguages)
             {
-                if (string.IsNullOrEmpty(option.Key)) continue;
-                string key = "enum." + enumType + "." + option.Key;
-
-                foreach (var entry in option.Value)
+                try
                 {
-                    if (string.IsNullOrEmpty(entry.Value)) continue;
-                    if (!TryParseLanguage(entry.Key, out var lang)) continue;
-
-                    string stamp = key + "|" + lang;
-                    Written.Add(stamp);
-
-                    try
+                    var section = Localization.Client.GetFullSectionLocalization(lang);
+                    if (section == null) continue;
+                    string locale = lang.ToString();
+                    foreach (var option in spec.OptionLabels)
                     {
-                        var section = Localization.Client.GetFullSectionLocalization(lang);
-                        if (section == null) { Written.Remove(stamp); continue; }
-                        var backupKey = (lang, key);
-                        if (!Backups.ContainsKey(backupKey))
+                        if (string.IsNullOrEmpty(option.Key)) continue;
+                        string key = "enum." + enumType + "." + option.Key;
+                        if (section.ContainsKey(key)) continue;
+                        string caption = option.ResolveLabel(locale);
+                        section.Add(key, caption);
+                        Withdraw.Add(() =>
                         {
-                            bool had = section.TryGetValue(key, out var prev);
-                            Backups[backupKey] = (had, prev);
-                        }
-                        section[key] = entry.Value;
+                            if (section.TryGetValue(key, out var current) && ReferenceEquals(current, caption)) section.Remove(key);
+                        });
                         written++;
                     }
-                    catch (Exception e)
-                    {
-                        Written.Remove(stamp);
-                        log?.Invoke($"enum label '{key}' ({lang}) not set: {e.Message}");
-                    }
+                }
+                catch (Exception e)
+                {
+                    log?.Invoke($"enum labels for '{spec.Name}' ({lang}) not set: {e.Message}");
                 }
             }
 
-            Verify(spec, enumType, log);
+            if (written > 0) Verify(spec, enumType, log);
             return written;
         }
 
@@ -134,35 +113,12 @@ namespace PEV.Registry
             if (log == null) return;
             foreach (var option in spec.OptionLabels)
             {
-                string expect = FirstFor(RDString.language, option.Value);
-                if (expect == null) continue;
+                string expect = option.ResolveLabel(RDString.language.ToString());
                 string got = RDString.GetEnumValue(enumType, option.Key);
                 if (got != expect)
                     log($"enum label mismatch: {option.Key} expected '{expect}' got '{got}'");
             }
         }
 
-        /// <summary>Same preference order as ParamSpec.ResolveLabel, for the self-check only.</summary>
-        private static string FirstFor(SystemLanguage lang, Dictionary<string, string> labels)
-        {
-            foreach (var entry in labels)
-            {
-                if (TryParseLanguage(entry.Key, out var candidate) && candidate == lang &&
-                    !string.IsNullOrEmpty(entry.Value))
-                    return entry.Value;
-            }
-            if (labels.TryGetValue("English", out var en) && !string.IsNullOrEmpty(en)) return en;
-            return null;
-        }
-
-        private static bool TryParseLanguage(string name, out SystemLanguage lang)
-        {
-            lang = SystemLanguage.English;
-            if (string.IsNullOrEmpty(name)) return false;
-            // Enum.TryParse would accept a bare number as a value; a language is always a name.
-            if (char.IsDigit(name[0])) return false;
-            return System.Enum.TryParse(name, false, out lang)
-                   && System.Enum.IsDefined(typeof(SystemLanguage), lang);
-        }
     }
 }

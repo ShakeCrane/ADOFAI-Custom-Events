@@ -1,0 +1,14 @@
+{
+  "schema": 2,
+  "packageId": "example.chart-attachment",
+  "id": "example.chart-attachment",
+  "version": "1.0.0",
+  "kind": "action",
+  "category": "VisualFx",
+  "name": { "zh-CN": "随谱附加文件", "en": "Chart Attachment" },
+  "runtime": { "tier": "script", "script": "main.js" },
+  "params": [
+    { "name": "path", "type": "String", "default": "", "fileKind": "Asset",
+      "label": { "zh-CN": "相对谱面目录的路径", "en": "Chart-relative file path" } }
+  ]
+}

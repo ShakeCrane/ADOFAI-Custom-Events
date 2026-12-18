@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
-using System.Linq;
+using System.Runtime.CompilerServices;
+using System.Text;
+using PEV.Bridge;
 using Jint;
 using Jint.Native;
 using Newtonsoft.Json;
@@ -38,7 +40,15 @@ namespace PEV.Runtime
         private const int MaxDecoQuads = 256;
         private const int MaxCompileEmits = 512;
 
-        private static long _nextScopeSeq;
+        private const int MaxControlKeys = 128;
+        private const int MaxKeyLength = 256;
+        private const int MaxShaderKeys = 32;
+        private const int MaxLiveEngines = 32;
+        private static int _liveEngines;
+
+        // Asset bundles live on the package, not on an individual preview or playthrough.
+        private static readonly ConditionalWeakTable<IPackageContext, Dictionary<(string, string), Shader>>
+            Shaders = new ConditionalWeakTable<IPackageContext, Dictionary<(string, string), Shader>>();
 
         private sealed class BudgetedTimeoutConstraint : Constraint
         {
@@ -65,7 +75,11 @@ namespace PEV.Runtime
             }
         }
 
-        private readonly string _packageId;
+        private readonly bool _compileOnly;
+        private readonly Dictionary<string, int> _controls = new Dictionary<string, int>(StringComparer.Ordinal);
+        private int _controlBytes, _emits, _logBytes;
+        private bool _leased, _compileRejected;
+        private IChartCompiler _compiler;
         private readonly string _scopeOwnerId;
         private readonly string _scriptSource;
         private readonly IPackageContext _package;
@@ -76,26 +90,31 @@ namespace PEV.Runtime
         private IDisposable _cameraChannel;
         private readonly Dictionary<string, GameObject> _overlaySprites = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private readonly Dictionary<string, (GameObject Quad, Material Mat)> _decoQuads = new Dictionary<string, (GameObject, Material)>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Shader> _shaderCache = new Dictionary<string, Shader>(StringComparer.OrdinalIgnoreCase);
         private static Sprite _whiteSprite;
         private bool _warmedUp;
         private bool _faulted;
         private bool _disposed;
 
         internal bool IsFaulted => _faulted;
-        internal bool HasHandler(string name) => !_faulted && !_disposed && HasFunction(name);
+        internal string ScopeOwnerId => _scopeOwnerId;
+        private bool Live => !_faulted && !_disposed && ResourceScopeRegistry.IsActive(_scopeOwnerId);
+        private bool Writable => Live && !_compileOnly && _compiler == null;
+        internal bool HasHandler(string name) => Live && HasFunction(name);
 
-        internal ScriptSandbox(string packageId, string scriptSource, IPackageContext package, ICoreServices core)
+        internal ScriptSandbox(string packageId, string scriptSource, IPackageContext package, ICoreServices core,
+            bool compileOnly = false)
         {
-            _packageId = packageId;
-            // Unique per-instance owner scope prevents short-lived compile/preview sandboxes from
-            // clearing live runtime overrides owned by the same package!
-            _scopeOwnerId = $"{packageId}@sb{System.Threading.Interlocked.Increment(ref _nextScopeSeq)}";
+            _compileOnly = compileOnly;
+            _scopeOwnerId = ResourceScopeRegistry.Issue(packageId, compileOnly ? "compile" : "sb");
             _scriptSource = scriptSource ?? "";
             _package = package;
             _core = core;
             try
             {
+                if (_liveEngines >= MaxLiveEngines) throw new InvalidOperationException("script engine quota exceeded");
+                ++_liveEngines;
+                _leased = true;
+                ResourceScopeRegistry.Track(_scopeOwnerId, this);
                 BuildEngine(ColdStartBudgetMs);
             }
             catch (Exception e)
@@ -131,35 +150,30 @@ namespace PEV.Runtime
 
         public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
         {
-            if (_faulted || _disposed) return;
-            if (!HasFunction("onCompile")) return;
-
-            var emitted = new List<(int floor, string type, Dictionary<string, object> values)>();
-            _activeCompilerList = emitted;
+            if (!Live || compiler == null || !HasFunction("onCompile")) return;
+            using var batch = (compiler as ChartCompilerHost)?.BeginBatch();
+            _compiler = batch ?? compiler;
+            _emits = 0;
+            _compileRejected = false;
             try
             {
-                string json = SerializeInstances(instances);
-                InvokeJs("onCompile", LifecycleBudgetMs, json);
-                foreach (var item in emitted)
-                {
-                    if (!compiler.EmitNativeEvent(item.floor, item.type, item.values, out string err))
-                        _package.Log.Warn($"compile emit failed: {err}");
-                }
+                InvokeJs("onCompile", LifecycleBudgetMs, SerializeInstances(instances));
+                if (Live && !_compileRejected) batch?.Commit();
             }
             catch (Exception e) { Trip("onCompile", e); }
-            finally { _activeCompilerList = null; }
+            finally { _compiler = null; }
         }
 
         public void OnSessionStart(IReadOnlyList<IParamSnapshot> instances)
         {
-            if (_faulted || _disposed || !HasFunction("onStart")) return;
+            if (!Live || !HasFunction("onStart")) return;
             try { InvokeJs("onStart", LifecycleBudgetMs, SerializeInstances(instances)); }
             catch (Exception e) { Trip("onStart", e); }
         }
 
         public void OnTrigger(IParamSnapshot instance, TriggerContext ctx)
         {
-            if (_faulted || _disposed || !HasFunction("onTrigger")) return;
+            if (!Live || !HasFunction("onTrigger")) return;
             try
             {
                 string instJson = SerializeInstance(instance);
@@ -180,7 +194,7 @@ namespace PEV.Runtime
 
         public void OnFrameUpdate(FrameContext ctx)
         {
-            if (_faulted || _disposed || !HasFunction("onUpdate")) return;
+            if (!Live || !HasFunction("onUpdate")) return;
             try
             {
                 string ctxJson = JsonConvert.SerializeObject(new
@@ -202,7 +216,7 @@ namespace PEV.Runtime
 
         public void OnLateUpdate(FrameContext ctx)
         {
-            if (_faulted || _disposed || !HasFunction("onLateUpdate")) return;
+            if (!Live || !HasFunction("onLateUpdate")) return;
             try
             {
                 string ctxJson = JsonConvert.SerializeObject(new
@@ -222,15 +236,15 @@ namespace PEV.Runtime
 
         public void OnPauseChanged(bool paused)
         {
-            if (_faulted || _disposed || !HasFunction("onPause")) return;
+            if (!Live || !HasFunction("onPause")) return;
             try { InvokeJs("onPause", FrameBudgetMs, paused ? "true" : "false"); }
             catch (Exception e) { Trip("onPause", e); }
         }
 
         public void OnRewind(RewindContext ctx)
         {
+            if (!Live) return;
             ClearVisualResources();
-            if (_faulted || _disposed) return;
             if (HasFunction("onRewind"))
             {
                 try { InvokeJs("onRewind", FrameBudgetMs, JsonConvert.SerializeObject(new { floor = ctx.TargetFloor, isRestart = ctx.IsRestart, reason = ctx.Reason.ToString() })); }
@@ -240,14 +254,14 @@ namespace PEV.Runtime
 
         internal void RunEditorPreview(IReadOnlyList<IParamSnapshot> instances, float dt)
         {
-            if (_faulted || _disposed || !HasFunction("onEditorPreview")) return;
+            if (!Live || !HasFunction("onEditorPreview")) return;
             try { InvokeJs("onEditorPreview", FrameBudgetMs, SerializeInstances(instances), SafeNum(dt).ToString(CultureInfo.InvariantCulture)); }
             catch (Exception e) { Trip("onEditorPreview", e); }
         }
 
         public void Dispose()
         {
-            if (_disposed) return;
+            if (_disposed || !ResourceScopeRegistry.IsMainThread) return;
             _disposed = true;
             try
             {
@@ -257,10 +271,10 @@ namespace PEV.Runtime
             catch { }
             finally
             {
-                ClearVisualResources();
-                _shaderCache.Clear();
-                _engine?.Dispose();
-                _engine = null;
+                if (ResourceScopeRegistry.IsActive(_scopeOwnerId)) ResourceScopeRegistry.CleanupOwner(_scopeOwnerId);
+                if (_leased) { _leased = false; --_liveEngines; }
+                try { ClearVisualResources(); }
+                finally { _engine?.Dispose(); _engine = null; }
             }
         }
 
@@ -268,11 +282,8 @@ namespace PEV.Runtime
         {
             _cameraChannel?.Dispose();
             _cameraChannel = null;
-            _core.Controls.ClearOwner(_scopeOwnerId);
-            Core.ResourceScopeRegistry.CleanupOwner(_scopeOwnerId);
-
-            foreach (var go in _overlaySprites.Values)
-                if (go != null) UnityEngine.Object.Destroy(go);
+            ClearControls();
+            Output.OverlayHostImpl.ClearOwner(_scopeOwnerId);
             _overlaySprites.Clear();
 
             foreach (var item in _decoQuads.Values)
@@ -311,20 +322,32 @@ namespace PEV.Runtime
         private void Trip(string stage, Exception e)
         {
             _faulted = true;
-            ClearVisualResources();
-            _package.Log.Error($"script faulted in {stage}; isolated", e);
+            try { Dispose(); } catch { }
+            try { _package.Log.Error($"script faulted in {stage}; isolated", e); } catch { }
         }
 
         // ---- Host Bridge Methods Invoked from JS ----
 
-        private List<(int floor, string type, Dictionary<string, object> values)> _activeCompilerList;
+        private void ClearControls()
+        {
+            _core.Controls.ClearOwner(_scopeOwnerId);
+            _controls.Clear();
+            _controlBytes = 0;
+        }
+
+        private static bool Key(string key) => !string.IsNullOrEmpty(key) && key.Length <= MaxKeyLength;
 
         internal sealed class JsHostBridge
         {
             private readonly ScriptSandbox _owner;
             internal JsHostBridge(ScriptSandbox owner) { _owner = owner; }
 
-            public void log(string msg) => _owner._package.Log.Info(msg ?? "");
+            public void log(string msg)
+            {
+                if (!_owner.Live || msg == null || msg.Length > 4096 || _owner._logBytes >= MaxJsonBytes) return;
+                _owner._logBytes += Encoding.UTF8.GetByteCount(msg) + 1;
+                _owner._package.Log.Info(msg);
+            }
 
             public string getClock()
             {
@@ -375,6 +398,7 @@ namespace PEV.Runtime
 
             public void setCameraDelta(double dx, double dy, double rotDeg, double zoomMul)
             {
+                if (!_owner.Writable) return;
                 if (_owner._cameraChannel == null)
                     _owner._cameraChannel = _owner._core.CameraArbitrator.AcquireAdditiveChannel(_owner._scopeOwnerId);
                 _owner._core.CameraArbitrator.SetAdditiveDelta(_owner._cameraChannel, new CameraTransformDelta
@@ -387,25 +411,34 @@ namespace PEV.Runtime
 
             public void clearCameraDelta()
             {
+                if (!_owner.Writable) return;
                 _owner._cameraChannel?.Dispose();
                 _owner._cameraChannel = null;
             }
 
             public bool triggerNative(string eventType, int floor, string propsJson)
             {
+                if (!_owner.Writable || floor < 0 || !Key(eventType)) return false;
                 var props = ParseShallowDict(propsJson);
-                return _owner._core.Game.Mutator.TriggerNativeEvent(eventType, floor, props);
+                return props != null && _owner._core.Game.Mutator.TriggerNativeEvent(eventType, floor, props);
             }
 
-            public void emitCompile(int floor, string eventType, string propsJson)
+            public bool emitCompile(int floor, string eventType, string propsJson)
             {
-                if (_owner._activeCompilerList == null || _owner._activeCompilerList.Count >= MaxCompileEmits) return;
-                _owner._activeCompilerList.Add((floor, eventType, ParseShallowDict(propsJson)));
+                var compiler = _owner._compiler;
+                if (!_owner.Live || compiler == null || _owner._compileRejected) return false;
+                string error = "invalid native action or compile limit exceeded";
+                if (++_owner._emits <= MaxCompileEmits && floor >= 0 && Key(eventType) &&
+                    ParseShallowDict(propsJson) is { } props && compiler.EmitNativeEvent(floor, eventType, props, out error))
+                    return true;
+                _owner._compileRejected = true;
+                try { _owner._package.Log.Warn("compile batch rejected: " + error); } catch { }
+                return false;
             }
 
             public void setOverlayBox(string key, string optsJson)
             {
-                if (string.IsNullOrEmpty(key)) return;
+                if (!_owner.Writable || !Key(key)) return;
                 var obj = ParseSafeObject(optsJson);
                 if (obj == null) return;
 
@@ -441,7 +474,7 @@ namespace PEV.Runtime
 
             public void clearOverlayBox(string key)
             {
-                if (string.IsNullOrEmpty(key)) return;
+                if (!_owner.Writable || !Key(key)) return;
                 if (_owner._overlaySprites.TryGetValue(key, out var go))
                 {
                     if (go != null) UnityEngine.Object.Destroy(go);
@@ -451,22 +484,25 @@ namespace PEV.Runtime
 
             public void setDecorationShader(string uid, string bundlePath, string shaderName, string uniformsJson)
             {
-                if (string.IsNullOrEmpty(uid) || string.IsNullOrEmpty(bundlePath) || string.IsNullOrEmpty(shaderName)) return;
-                if (!_owner._core.DecorationVisuals.TryGetVisual(new EventUid(uid), out var handle) || handle.Transform == null)
+                if (!_owner.Writable || !Key(uid) || !Key(bundlePath) || !Key(shaderName)) return;
+                if (!_owner._decoQuads.TryGetValue(uid, out var entry) && _owner._decoQuads.Count >= MaxDecoQuads) return;
+                var uniforms = ParseSafeObject(uniformsJson);
+                if (uniforms == null || uniforms.Count > 128 ||
+                    !_owner._core.DecorationVisuals.TryGetVisual(new EventUid(uid), out var handle) || handle.Transform == null)
                     return;
 
-                string shaderKey = bundlePath + "|" + shaderName;
-                if (!_owner._shaderCache.TryGetValue(shaderKey, out var shader) || shader == null)
+                var cache = Shaders.GetOrCreateValue(_owner._package);
+                var shaderKey = (bundlePath, shaderName);
+                if (!cache.TryGetValue(shaderKey, out var shader))
                 {
+                    if (cache.Count >= MaxShaderKeys) return;
+                    cache.Add(shaderKey, null); // failed loads also consume a slot
                     var bundle = _owner._package.Assets.LoadAssetBundle(bundlePath);
-                    shader = bundle != null ? bundle.LoadAsset<Shader>(shaderName) : null;
-                    if (shader == null) return;
-                    _owner._shaderCache[shaderKey] = shader;
+                    if (bundle != null) cache[shaderKey] = shader = bundle.LoadAsset<Shader>(shaderName);
                 }
-
-                if (!_owner._decoQuads.TryGetValue(uid, out var entry) || entry.Quad == null || entry.Mat == null || entry.Mat.shader != shader)
+                if (shader == null) return;
+                if (entry.Quad == null || entry.Mat == null || entry.Mat.shader != shader)
                 {
-                    if (!_owner._decoQuads.ContainsKey(uid) && _owner._decoQuads.Count >= MaxDecoQuads) return;
                     if (entry.Quad != null) UnityEngine.Object.Destroy(entry.Quad);
                     if (entry.Mat != null) UnityEngine.Object.Destroy(entry.Mat);
 
@@ -491,13 +527,12 @@ namespace PEV.Runtime
                     mr2.sortingOrder = handle.SortingOrder;
                 }
 
-                var uniforms = ParseSafeObject(uniformsJson);
-                if (uniforms != null) ApplyUniforms(entry.Mat, uniforms);
+                ApplyUniforms(entry.Mat, uniforms);
             }
 
             public void clearDecorationShader(string uid)
             {
-                if (string.IsNullOrEmpty(uid)) return;
+                if (!_owner.Writable || !Key(uid)) return;
                 if (_owner._decoQuads.TryGetValue(uid, out var entry))
                 {
                     if (entry.Quad != null) UnityEngine.Object.Destroy(entry.Quad);
@@ -532,32 +567,28 @@ namespace PEV.Runtime
                 return JsonConvert.SerializeObject(buf);
             }
 
-            public void setControl(string key, string valueJson, int priority)
+            public bool setControl(string key, string valueJson, int priority)
             {
-                if (string.IsNullOrEmpty(key)) return;
-                object val = null;
-                if (!string.IsNullOrEmpty(valueJson) && valueJson != "null")
-                {
-                    if (valueJson.Length > MaxJsonBytes) return;
-                    try
-                    {
-                        using (var sr = new System.IO.StringReader(valueJson))
-                        using (var jr = new JsonTextReader(sr) { MaxDepth = MaxJsonDepth, DateParseHandling = DateParseHandling.None })
-                            val = Storage.EventInstanceData.Unwrap(JToken.ReadFrom(jr));
-                    }
-                    catch { return; }
-                }
-                Bridge.GameControlArbitratorHost.Instance.SetOrReplaceOverride(_owner._scopeOwnerId, key, val, priority);
+                if (!_owner.Writable || !Key(key) || string.IsNullOrEmpty(valueJson) || valueJson.Length > MaxJsonBytes) return false;
+                if (!_owner._controls.TryGetValue(key, out var old) && _owner._controls.Count >= MaxControlKeys) return false;
+                int bytes = Encoding.UTF8.GetByteCount(key) + Encoding.UTF8.GetByteCount(valueJson);
+                int next = _owner._controlBytes - old + bytes;
+                if (next > MaxJsonBytes || ParseJson(valueJson) is not { } token) return false;
+                var val = Storage.EventInstanceData.Unwrap(token);
+                GameControlArbitratorHost.Instance.SetOrReplaceOverride(_owner._scopeOwnerId, key, val, priority);
+                _owner._controls[key] = bytes;
+                _owner._controlBytes = next;
+                return true;
             }
 
             public string getControl(string key)
             {
-                if (string.IsNullOrEmpty(key) || !_owner._core.Controls.TryGetEffective(key, out var val))
+                if (!_owner.Live || !Key(key) || !_owner._core.Controls.TryGetEffective(key, out var val))
                     return "null";
                 return JsonConvert.SerializeObject(val);
             }
 
-            public void clearControls() => _owner._core.Controls.ClearOwner(_owner._scopeOwnerId);
+            public void clearControls() { if (_owner.Writable) _owner.ClearControls(); }
         }
 
         private static void ApplyUniforms(Material mat, JObject uniforms)
@@ -565,6 +596,7 @@ namespace PEV.Runtime
             foreach (var prop in uniforms.Properties())
             {
                 string key = prop.Name;
+                if (!Key(key) || !mat.HasProperty(key)) continue;
                 var val = prop.Value;
                 if (val.Type == JTokenType.Float || val.Type == JTokenType.Integer)
                 {
@@ -655,23 +687,27 @@ namespace PEV.Runtime
             };
         }
 
-        private static JObject ParseSafeObject(string json)
+        private static JToken ParseJson(string json)
         {
-            if (string.IsNullOrWhiteSpace(json) || json.Length > MaxJsonBytes) return null;
+            if (string.IsNullOrWhiteSpace(json) || json.Length > MaxJsonBytes || Encoding.UTF8.GetByteCount(json) > MaxJsonBytes)
+                return null;
             try
             {
-                using (var sr = new System.IO.StringReader(json))
-                using (var jr = new JsonTextReader(sr) { MaxDepth = MaxJsonDepth })
-                    return JObject.Load(jr);
+                using var sr = new System.IO.StringReader(json);
+                using var jr = new JsonTextReader(sr) { MaxDepth = MaxJsonDepth, DateParseHandling = DateParseHandling.None };
+                var token = JToken.ReadFrom(jr, new JsonLoadSettings { DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error });
+                return jr.Read() ? null : token;
             }
             catch { return null; }
         }
 
+        private static JObject ParseSafeObject(string json) => ParseJson(json) as JObject;
+
         private static Dictionary<string, object> ParseShallowDict(string json)
         {
-            var dict = new Dictionary<string, object>(StringComparer.Ordinal);
             var obj = ParseSafeObject(json);
-            if (obj == null) return dict;
+            if (obj == null || obj.Count > 32) return null;
+            var dict = new Dictionary<string, object>(StringComparer.Ordinal);
             foreach (var p in obj.Properties())
                 dict[p.Name] = Storage.EventInstanceData.Unwrap(p.Value);
             return dict;
@@ -682,6 +718,8 @@ namespace PEV.Runtime
         private const string BootstrapJs = @"
 var pev = (function(h) {
   function parse(s) { return s && s !== 'null' ? JSON.parse(s) : null; }
+  function tile(f) { return typeof f === 'number' && f >= 0 && f === (f | 0) ? f : -1; }
+  function properties(p) { try { return p === undefined ? '{}' : JSON.stringify(p) || ''; } catch (_) { return ''; } }
   return {
     log: function(m) { h.log(String(m)); },
     clock: function() { return parse(h.getClock()); },
@@ -698,8 +736,8 @@ var pev = (function(h) {
       clearDelta: function() { h.clearCameraDelta(); }
     },
     native: {
-      trigger: function(type, floor, props) { return h.triggerNative(String(type), floor | 0, JSON.stringify(props || {})); },
-      emitCompile: function(floor, type, props) { h.emitCompile(floor | 0, String(type), JSON.stringify(props || {})); }
+      trigger: function(type, floor, props) { return h.triggerNative(String(type), tile(floor), properties(props)); },
+      emitCompile: function(floor, type, props) { return h.emitCompile(tile(floor), String(type), properties(props)); }
     },
     overlay: {
       setBox: function(key, opts) { h.setOverlayBox(String(key), JSON.stringify(opts || {})); },
@@ -714,7 +752,7 @@ var pev = (function(h) {
       spectrum: function(bins) { return parse(h.getAudioSpectrum(bins | 0)); }
     },
     controls: {
-      set: function(key, val, priority) { h.setControl(String(key), JSON.stringify(val), priority | 0); },
+      set: function(key, val, priority) { return h.setControl(String(key), JSON.stringify(val), priority | 0); },
       get: function(key) { return parse(h.getControl(String(key))); },
       clear: function() { h.clearControls(); }
     }

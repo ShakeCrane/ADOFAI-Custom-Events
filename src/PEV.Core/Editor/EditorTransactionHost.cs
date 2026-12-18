@@ -6,7 +6,9 @@ using HarmonyLib;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Storage;
 using PEV.Core;
+using PEV.Model;
 using PEV.Registry;
+using PEV.Util;
 using PEV.Storage;
 
 namespace PEV.Editor
@@ -111,252 +113,356 @@ namespace PEV.Editor
             }
         }
 
+        internal static bool AllowsFloor(EventManifest manifest, int floor, int count) =>
+            manifest != null && !manifest.IsPlaceholder && floor >= 0 && floor < count &&
+            (floor != 0 || manifest.AllowFirstFloor);
+
+        internal static bool CanPlace(scnEditor editor, EventManifest manifest, int floor) =>
+            AllowsFloor(manifest, floor, editor.floors?.Count ?? 0) && editor.floors[floor] != null &&
+            editor.floors[floor].seqID == floor;
+
+        private static bool CanEdit(scnEditor editor) => IsEditing(editor) && editor.levelData != null &&
+            ReferenceEquals(editor.levelData, LevelStorage.Current);
+
         public EventUid? CreateInstance(string eventId, int floor, IReadOnlyDictionary<string, object> initialParams = null)
         {
-            var editor = ADOBase.editor;
-            var level = editor?.levelData;
-            if (editor == null || level == null || string.IsNullOrEmpty(eventId)) return null;
-            if (!EventRegistry.TryGetById(eventId, out var manifest) || manifest.IsPlaceholder) return null;
+            if (string.IsNullOrEmpty(eventId) || !EventRegistry.TryGetById(eventId, out var manifest)) return null;
+            return Place(ADOBase.editor, manifest, floor, initialParams);
+        }
 
+        // No write to the level, undo stack or UID index until every supplied value and default
+        // has survived the same host projection used by the loader and mutation handles.
+        internal static EventInstanceData PrepareRow(LevelEvent row, EventManifest manifest,
+            IReadOnlyDictionary<string, object> initialParams)
+        {
+            var data = new EventInstanceData
+            {
+                Id = manifest.Id, PackageId = manifest.PackageId, Version = manifest.Version, Uid = StableId.NewUid()
+            };
+            if (initialParams != null)
+            {
+                foreach (var kv in initialParams)
+                {
+                    var spec = manifest.Params.Find(p => p.Name == kv.Key);
+                    if (spec == null || spec.Type == "Note" || EventManifest.IsReservedParam(manifest.Kind, kv.Key))
+                        throw new ArgumentException($"Not a writable parameter: '{kv.Key}'");
+                    var key = manifest.DecorationBacked ? DecorationParams.PanelKey(manifest, kv.Key) : kv.Key;
+                    row.info.propertiesInfo.TryGetValue(key, out var pi);
+                    if (!ParamCoercion.TryParameter(spec, pi, kv.Value, out var value, out var reason))
+                        throw new ArgumentException($"Invalid '{kv.Key}': {reason}");
+                    data.Raw.Add(spec.Name, StorageValue.Canonical(null, value));
+                }
+            }
+            if (manifest.DecorationBacked) LevelStorage.SeedDecorationProperties(row, manifest, data);
+            else LevelStorage.SeedActionProperties(row, manifest, data);
+            return data;
+        }
+
+        internal static EventUid? Place(scnEditor editor, EventManifest manifest, int? floor,
+            IReadOnlyDictionary<string, object> initialParams)
+        {
+            if (!CanEdit(editor) || manifest.IsPlaceholder ||
+                (floor.HasValue ? !CanPlace(editor, manifest, floor.Value) : !manifest.DecorationBacked)) return null;
             try
             {
-                var virtualType = EventRegistry.GetVirtualType(manifest.Id);
-                LevelEvent created = null;
-                if (manifest.DecorationBacked)
-                {
-                    var before = new HashSet<LevelEvent>(level.decorations ?? Enumerable.Empty<LevelEvent>());
-                    editor.AddEventAtSelected(virtualType);
-                    created = level.decorations?.FirstOrDefault(d => d != null && !before.Contains(d));
-                    if (created != null && floor >= 0) created.floor = floor;
-                }
-                else
-                {
-                    var addMethod = AccessTools.Method(typeof(scnEditor), "AddEvent", new[] { typeof(int), typeof(LevelEventType) });
-                    var before = new HashSet<LevelEvent>(level.levelEvents ?? Enumerable.Empty<LevelEvent>());
-                    addMethod?.Invoke(editor, new object[] { Math.Max(0, floor), virtualType });
-                    created = level.levelEvents?.LastOrDefault(e => e != null && !before.Contains(e));
-                }
-
-                if (created == null || !LevelStorage.TryCreateMutation(created, out var mut, out _))
-                    return null;
-
-                if (initialParams != null)
-                {
-                    foreach (var kv in initialParams)
-                        mut.TrySet(kv.Key, kv.Value, out _);
-                }
-                EditorPreviewHost.MarkDirty(mut.Uid);
-                return mut.Uid;
+                var row = manifest.DecorationBacked ? DecorationPlacement.Draft(editor, manifest, floor)
+                    : new LevelEvent(floor.Value, EventRegistry.GetVirtualType(manifest.Id));
+                var data = PrepareRow(row, manifest, initialParams);
+                return Insert(editor, new[] { (row, data) }) ? new EventUid(data.Uid) : (EventUid?)null;
             }
             catch (Exception e)
             {
-                Plugin.Log($"CreateInstance('{eventId}', {floor}) failed: {e.Message}");
+                Plugin.Log($"CreateInstance('{manifest.Id}', {floor}) failed: {e.Message}");
                 return null;
             }
+        }
+
+        private static bool Find(scnEditor editor, EventUid uid, out LevelEvent row, out EventManifest manifest)
+        {
+            row = null;
+            manifest = null;
+            if (!CanEdit(editor) || !uid.IsValid) return false;
+            var level = editor.levelData;
+            foreach (var ev in level.levelEvents.Concat(level.decorations))
+            {
+                if (!LevelStorage.TryGetData(ev, out var data) || data.Uid != uid.Value) continue;
+                if (row != null || !LevelStorage.IsEventActive(ev, data) ||
+                    !LevelStorage.TryProvider(ev, data, out manifest)) return false;
+                row = ev;
+            }
+            return row != null;
+        }
+
+        private static bool Contains(LevelData level, LevelEvent row) =>
+            row.IsDecoration ? level.decorations.Contains(row) : level.levelEvents.Contains(row);
+
+        private static void Add(scnEditor editor, LevelEvent row, EventInstanceData data, int index = -1)
+        {
+            LevelStorage.Attach(row, data, editor.levelData);
+            if (row.IsDecoration)
+            {
+                row["maskingTarget"] = DecorationCarrier.Pack(data);
+                if (row.disabled != null) row.disabled["maskingTarget"] = false;
+                editor.AddDecoration(row, index);
+            }
+            else if (index < 0) editor.levelData.levelEvents.Add(row);
+            else editor.levelData.levelEvents.Insert(index, row);
+            if (!LevelStorage.TryCreateMutation(row, out var handle, out _) || !handle.IsAlive || handle.Uid.Value != data.Uid)
+                throw new InvalidOperationException("Inserted row was not bound to the active document");
+        }
+
+        private static bool Insert(scnEditor editor, IReadOnlyList<(LevelEvent row, EventInstanceData data)> batch)
+        {
+            return Edit(editor, "insert", () =>
+            {
+                foreach (var item in batch) Add(editor, item.row, item.data);
+            }, () =>
+            {
+                for (int i = batch.Count - 1; i >= 0; i--)
+                {
+                    var row = batch[i].row;
+                    if (Contains(editor.levelData, row)) editor.RemoveEvent(row, false);
+                    LevelStorage.Detach(row);
+                }
+            }, batch.Select(item => item.row));
+        }
+
+        public IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids)
+        {
+            var editor = ADOBase.editor;
+            if (uids == null || uids.Count == 0 || !CanEdit(editor)) return Array.Empty<EventUid>();
+            var batch = new List<(LevelEvent row, EventInstanceData data)>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            try
+            {
+                foreach (var uid in uids)
+                {
+                    if (!seen.Add(uid.Value) || !Find(editor, uid, out var src, out var manifest) ||
+                        (!(src.IsDecoration && src.floor == -1) && !CanPlace(editor, manifest, src.floor)) ||
+                        !LevelStorage.TryCreateSnapshot(src, out _, out _) || !LevelStorage.TryGetData(src, out var data))
+                        return Array.Empty<EventUid>();
+                    var copy = src.Copy();
+                    if (copy == null || copy.eventType != src.eventType || copy.floor != src.floor) return Array.Empty<EventUid>();
+                    batch.Add((copy, data.Clone(StableId.NewUid())));
+                }
+                if (batch.Count > 0 && Insert(editor, batch)) return batch.Select(b => new EventUid(b.data.Uid)).ToArray();
+            }
+            catch (Exception e) { Plugin.Log("DuplicateInstances failed: " + e.Message); }
+            return Array.Empty<EventUid>();
         }
 
         public bool DeleteInstance(EventUid uid)
         {
             var editor = ADOBase.editor;
-            var level = editor?.levelData;
-            if (editor == null || level == null || !uid.IsValid) return false;
-            var target = FindLiveEventByUid(level, uid);
-            if (target == null) return false;
-            try
+            if (!Find(editor, uid, out var row, out _) || !LevelStorage.TryGetData(row, out var data)) return false;
+            var level = editor.levelData;
+            int index = row.IsDecoration ? level.decorations.IndexOf(row) : level.levelEvents.IndexOf(row);
+            return Edit(editor, "delete", () =>
             {
-                var rem = AccessTools.Method(typeof(scnEditor), "RemoveEvent", new[] { typeof(LevelEvent), typeof(bool) });
-                if (rem != null)
-                {
-                    rem.Invoke(editor, new object[] { target, true });
-                    EditorPreviewHost.MarkDirty(uid);
-                    return true;
-                }
-            }
-            catch (Exception e) { Plugin.Log($"DeleteInstance({uid}) failed: {e.Message}"); }
-            return false;
+                editor.RemoveEvent(row, false);
+                if (Contains(level, row)) throw new InvalidOperationException("Host did not remove the requested row");
+                LevelStorage.Detach(row);
+            }, () =>
+            {
+                if (Contains(level, row)) LevelStorage.Attach(row, data, level);
+                else Add(editor, row, data, index);
+            }, new[] { row });
         }
 
         public bool MoveInstance(EventUid uid, int targetFloor)
         {
             var editor = ADOBase.editor;
-            var level = editor?.levelData;
-            if (editor == null || level == null || !uid.IsValid || targetFloor < 0) return false;
-            var target = FindLiveEventByUid(level, uid);
-            if (target == null) return false;
-            try
+            if (!Find(editor, uid, out var row, out var manifest) || !CanPlace(editor, manifest, targetFloor)) return false;
+            int before = row.floor;
+            return before == targetFloor || Edit(editor, "move", () => row.floor = targetFloor,
+                () => row.floor = before, new[] { row }, before);
+        }
+
+        public bool SetTag(EventUid uid, string tag)
+        {
+            var editor = ADOBase.editor;
+            if (!Find(editor, uid, out var row, out _)) return false;
+            string value = tag ?? string.Empty;
+            bool hadValue = row.GetData().TryGetValue("tag", out var previous);
+            bool disabled = false;
+            bool hadFlag = row.disabled?.TryGetValue("tag", out disabled) == true;
+            if (hadValue && Equals(previous, value) && !disabled) return true;
+            return Edit(editor, "set-tag", () =>
             {
-                using (BeginTransaction("move-instance"))
-                {
-                    target.floor = targetFloor;
-                }
-                EditorPreviewHost.MarkDirty(uid);
-                return true;
-            }
-            catch (Exception e) { Plugin.Log($"MoveInstance({uid}, {targetFloor}) failed: {e.Message}"); return false; }
+                row["tag"] = value;
+                if (row.disabled != null) row.disabled["tag"] = false;
+                if (!LevelStorage.TryCreateSnapshot(row, out var snapshot, out _) || snapshot.Tag != value)
+                    throw new InvalidOperationException("Tag did not round-trip through the panel");
+            }, () =>
+            {
+                if (hadValue) row["tag"] = previous; else row.GetData().Remove("tag");
+                if (hadFlag) row.disabled["tag"] = disabled; else row.disabled?.Remove("tag");
+            }, new[] { row });
+        }
+
+        public bool SetEnabled(EventUid uid, bool enabled)
+        {
+            var editor = ADOBase.editor;
+            if (!Find(editor, uid, out var row, out _)) return false;
+            bool before = row.active;
+            return before == enabled || Edit(editor, "set-enabled", () => row.active = enabled,
+                () => row.active = before, new[] { row });
         }
 
         public void SelectInstances(IReadOnlyList<EventUid> uids)
         {
             var editor = ADOBase.editor;
-            var level = editor?.levelData;
-            if (editor == null || level == null) return;
+            if (!CanEdit(editor)) return;
+            var rows = new List<LevelEvent>();
+            foreach (var uid in uids ?? Array.Empty<EventUid>())
+            {
+                if (!Find(editor, uid, out var row, out var manifest) || rows.Contains(row) ||
+                    (!row.IsDecoration && (!CanPlace(editor, manifest, row.floor) || uids.Count != 1 || editor.levelEventsPanel == null)))
+                {
+                    Plugin.Log("Selection requires a single live action or a set of live decorations");
+                    return;
+                }
+                rows.Add(row);
+            }
             try
             {
                 editor.DeselectAllDecorations();
-                if (uids == null || uids.Count == 0) return;
-                foreach (var uid in uids)
+                if (rows.Count == 1 && !rows[0].IsDecoration)
                 {
-                    var ev = FindLiveEventByUid(level, uid);
-                    if (ev == null) continue;
-                    if (ev.IsDecoration)
-                        editor.SelectDecoration(ev, jumpToDecoration: false, showPanel: false, ignoreDeselection: true);
-                    else
-                        editor.levelEventsPanel?.ShowPanelOfEvent(ev);
+                    editor.SelectFloor(editor.floors[rows[0].floor], false);
+                    editor.levelEventsPanel.ShowPanelOfEvent(rows[0]);
+                }
+                else
+                {
+                    editor.DeselectFloors(true);
+                    for (int i = 0; i < rows.Count; ++i)
+                        editor.SelectDecoration(rows[i], jumpToDecoration: false, showPanel: i == rows.Count - 1, ignoreDeselection: true);
                 }
                 InspectorSlotHost.InvalidateSelection();
                 EditorPreviewHost.MarkDirty(null);
             }
-            catch (Exception e) { Plugin.Log($"SelectInstances failed: {e.Message}"); }
+            catch (Exception e) { Plugin.Log("SelectInstances failed: " + e.Message); }
         }
 
-        public bool SetTag(EventUid uid, string tag)
+        private static bool Edit(scnEditor editor, string label, Action apply, Action rollback,
+            IEnumerable<LevelEvent> rows, int previousFloor = -1)
         {
-            var level = ADOBase.editor?.levelData;
-            if (level == null || !uid.IsValid) return false;
-            var target = FindLiveEventByUid(level, uid);
-            if (target == null) return false;
+            if (!CanEdit(editor)) return false;
+            var level = editor.levelData;
             try
             {
-                using (BeginTransaction("set-tag"))
+                LevelStorage.SyncDecorations(level);
+                using (var transaction = new EditorSaveStateTransaction(label, operation: true))
                 {
-                    target["tag"] = tag ?? string.Empty;
-                    if (target.disabled != null) target.disabled["tag"] = false;
-                }
-                EditorPreviewHost.MarkDirty(uid);
-                return true;
-            }
-            catch (Exception e) { Plugin.Log($"SetTag({uid}) failed: {e.Message}"); return false; }
-        }
-
-        public bool SetEnabled(EventUid uid, bool enabled)
-        {
-            var level = ADOBase.editor?.levelData;
-            if (level == null || !uid.IsValid) return false;
-            var target = FindLiveEventByUid(level, uid);
-            if (target == null) return false;
-            try
-            {
-                using (BeginTransaction("set-enabled"))
-                {
-                    target.active = enabled;
-                }
-                EditorPreviewHost.MarkDirty(uid);
-                return true;
-            }
-            catch (Exception e) { Plugin.Log($"SetEnabled({uid}) failed: {e.Message}"); return false; }
-        }
-
-        public IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids)
-        {
-            var result = new List<EventUid>();
-            var editor = ADOBase.editor;
-            var level = editor?.levelData;
-            if (editor == null || level == null || uids == null || uids.Count == 0) return result;
-            try
-            {
-                var copyEvent = AccessTools.Method(typeof(scnEditor), "CopyEvent", new[] { typeof(LevelEvent), typeof(int) });
-                using (BeginTransaction("duplicate-instances"))
-                {
-                    foreach (var uid in uids)
+                    if (!transaction.Valid) return false;
+                    try
                     {
-                        var src = FindLiveEventByUid(level, uid);
-                        if (src == null) continue;
-                        if (src.IsDecoration)
+                        apply();
+                        LevelStorage.SyncDecorations(level);
+                        transaction.Complete();
+                    }
+                    catch
+                    {
+                        if (ReferenceEquals(editor.levelData, level))
                         {
-                            var copy = src.Copy();
-                            level.decorations.Add(copy);
-                            LevelStorage.EnsureUniqueIdentities(level);
-                            if (LevelStorage.TryGetData(copy, out var cd)) result.Add(new EventUid(cd.Uid));
+                            rollback();
+                            LevelStorage.SyncDecorations(level);
                         }
-                        else if (copyEvent != null)
-                        {
-                            var copy = copyEvent.Invoke(editor, new object[] { src, src.floor }) as LevelEvent;
-                            if (copy != null)
-                            {
-                                level.levelEvents.Add(copy);
-                                if (LevelStorage.TryGetData(copy, out var cd)) result.Add(new EventUid(cd.Uid));
-                            }
-                        }
+                        throw;
+                    }
+                    finally
+                    {
+                        if (ReferenceEquals(editor.levelData, level)) Refresh(editor, rows, previousFloor);
                     }
                 }
-                EditorPreviewHost.MarkDirty(null);
+                return true;
             }
-            catch (Exception e) { Plugin.Log($"DuplicateInstances failed: {e.Message}"); }
-            return result;
+            catch (Exception e) { Plugin.Log($"{label} failed: {e.Message}"); return false; }
         }
 
-        private static LevelEvent FindLiveEventByUid(LevelData level, EventUid uid)
+        private static void Refresh(scnEditor editor, IEnumerable<LevelEvent> rows, int previousFloor)
         {
-            if (level.decorations != null)
-                foreach (var d in level.decorations)
-                    if (d != null && LevelStorage.TryGetData(d, out var data) && data.Uid == uid.Value) return d;
-            if (level.levelEvents != null)
-                foreach (var e in level.levelEvents)
-                    if (e != null && LevelStorage.TryGetData(e, out var data) && data.Uid == uid.Value) return e;
-            return null;
+            EditorPreviewHost.MarkDirty(null);
+            InspectorSlotHost.InvalidateSelection();
+            try
+            {
+                var floors = new HashSet<int> { previousFloor };
+                foreach (var row in rows)
+                    if (!row.IsDecoration) floors.Add(row.floor);
+                    else if (Contains(editor.levelData, row)) editor.UpdateDecorationObject(row);
+                if (floors.Count == 1 && previousFloor == -1) return;
+                editor.ApplyEventsToFloors();
+                foreach (int floor in floors)
+                    if (floor >= 0 && floor < editor.floors.Count) editor.ShowEventIndicators(editor.floors[floor]);
+                editor.DecideInspectorTabsAtSelected();
+            }
+            catch (Exception e) { Plugin.Log("Editor refresh failed: " + e.Message); }
         }
 
+        // v2's public IDisposable groups native undo records; it cannot signal an exception in
+        // the caller's using block. Structural operations explicitly complete only on success.
         private sealed class EditorSaveStateTransaction : IDisposable
         {
+            [ThreadStatic] private static EditorSaveStateTransaction _current;
+            private readonly EditorSaveStateTransaction _parent;
+            private readonly LevelData _level;
+            private readonly object _session;
+            private readonly bool _operation;
             private readonly IDisposable _scope;
-            private readonly bool _valid;
-            private bool _disposed;
+            private bool _changed, _disposed;
+            internal bool Valid => _scope != null && !_disposed && ReferenceEquals(_session, LevelStorage.Session) &&
+                ReferenceEquals(_level, ADOBase.editor?.levelData);
+            internal void Complete() => _changed = true;
+            internal static void NoteWrite()
+            {
+                if (_current != null && !_current._operation && _current.Valid) _current.Complete();
+            }
 
-            internal EditorSaveStateTransaction(string label)
+            internal EditorSaveStateTransaction(string label, bool operation = false)
             {
                 var editor = ADOBase.editor;
-                if (editor == null) return;
+                if (!CanEdit(editor) || _current?._operation == true) return;
+                _parent = _current;
+                _level = editor.levelData;
+                _session = LevelStorage.Session;
+                _operation = operation;
                 try
                 {
                     _scope = new SaveStateScope(editor, clearRedo: true, dataHasChanged: true, skipSaving: false);
-                    _valid = true;
+                    _current = this;
                 }
-                catch (Exception e)
-                {
-                    Plugin.Log($"SaveStateScope({label ?? "edit"}) start failed: {e.Message}");
-                }
+                catch (Exception e) { Plugin.Log($"SaveStateScope({label ?? "edit"}) start failed: {e.Message}"); }
             }
 
             public void Dispose()
             {
-                if (_disposed) return;
+                if (_scope == null || _disposed) return;
+                bool commit = _changed && Valid;
                 _disposed = true;
-                if (!_valid) return;
-
-                bool syncedOk = true;
+                if (ReferenceEquals(_current, this))
+                    do { _current = _current._parent; } while (_current?._disposed == true);
                 try
                 {
-                    var level = ADOBase.editor?.levelData;
-                    if (level != null) LevelStorage.SyncDecorations(level);
+                    try { if (commit && !_operation) LevelStorage.SyncDecorations(_level); }
+                    finally { _scope.Dispose(); }
                 }
-                catch (Exception e)
-                {
-                    syncedOk = false;
-                    Plugin.Log($"SaveStateScope sync failed: {e.Message}");
-                }
+                catch (Exception e) { Plugin.Log("SaveStateScope close failed: " + e.Message); return; }
+                if (!commit) return;
+                if (_current?.Valid == true) { _current.Complete(); return; }
+                EditorPreviewHost.BroadcastTransaction(EditorTransactionKind.Commit);
+                InspectorSlotHost.BroadcastTransaction(EditorTransactionKind.Commit);
+            }
+        }
 
-                try { _scope?.Dispose(); }
-                catch (Exception e)
-                {
-                    syncedOk = false;
-                    Plugin.Log($"SaveStateScope dispose failed: {e.Message}");
-                }
-
-                if (syncedOk)
-                {
-                    EditorPreviewHost.BroadcastTransaction(EditorTransactionKind.Commit);
-                    InspectorSlotHost.BroadcastTransaction(EditorTransactionKind.Commit);
-                }
+        [HarmonyPatch(typeof(LevelEvent), "set_Item")]
+        private static class PanelWritePatch
+        {
+            private static void Postfix(LevelEvent __instance)
+            {
+                if (!LevelStorage.TryGetData(__instance, out var data) || data.IsCopyPendingReUid) return;
+                EditorSaveStateTransaction.NoteWrite();
+                EditorPreviewHost.MarkDirty(null);
+                InspectorSlotHost.InvalidateSelection();
             }
         }
 
@@ -386,32 +492,4 @@ namespace PEV.Editor
         }
     }
 
-    internal sealed class ScopedEditorHost : IEditorHost
-    {
-        private readonly IEditorHost _inner;
-        private readonly string _ownerId;
-
-        internal ScopedEditorHost(IEditorHost inner, string ownerId)
-        {
-            _inner = inner ?? throw new ArgumentNullException(nameof(inner));
-            _ownerId = ownerId;
-        }
-
-        public string ResourceOwnerId => _ownerId;
-        public bool IsInEditor => _inner.IsInEditor;
-        public bool IsPlayingInEditor => _inner.IsPlayingInEditor;
-        public int CurrentFloor => _inner.CurrentFloor;
-        public IReadOnlyList<IParamSnapshot> AllInstances => _inner.AllInstances;
-        public IReadOnlyList<IParamSnapshot> SelectedInstances => _inner.SelectedInstances;
-        public IDisposable BeginTransaction(string label = null) => _inner.BeginTransaction(label);
-        public void NotifyPreviewDirty(EventUid? uid = null) => _inner.NotifyPreviewDirty(uid);
-        public void ReportDiagnostic(DiagnosticLevel level, string message) => _inner.ReportDiagnostic(level, message);
-        public EventUid? CreateInstance(string eventId, int floor, IReadOnlyDictionary<string, object> initialParams = null) => _inner.CreateInstance(eventId, floor, initialParams);
-        public bool DeleteInstance(EventUid uid) => _inner.DeleteInstance(uid);
-        public bool MoveInstance(EventUid uid, int targetFloor) => _inner.MoveInstance(uid, targetFloor);
-        public void SelectInstances(IReadOnlyList<EventUid> uids) => _inner.SelectInstances(uids);
-        public bool SetTag(EventUid uid, string tag) => _inner.SetTag(uid, tag);
-        public bool SetEnabled(EventUid uid, bool enabled) => _inner.SetEnabled(uid, enabled);
-        public IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids) => _inner.DuplicateInstances(uids);
-    }
 }

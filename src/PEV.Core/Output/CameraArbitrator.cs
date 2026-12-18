@@ -28,7 +28,7 @@ namespace PEV.Output
             {
                 if (Disposed) return;
                 Disposed = true;
-                Channels.Remove(this);
+                if (Channels.Remove(this)) Refresh();
             }
         }
 
@@ -36,9 +36,10 @@ namespace PEV.Output
         private static CameraArbitratorHost _runner;
 
         private static Camera _appliedCamera;
-        private static Vector3 _appliedPosOffset;
-        private static float _appliedRotOffset;
-        private static float _appliedZoomFactor = 1f;
+        private static Vector3 _nativePosition, _lastPosition;
+        private static Quaternion _nativeRotation, _lastRotation;
+        private static float _nativeSize, _lastSize;
+        private static float _controlZoom = 1f;
 
         internal static void EnsureRunner()
         {
@@ -59,14 +60,44 @@ namespace PEV.Output
         internal static void ClearOwner(string ownerId)
         {
             if (string.IsNullOrEmpty(ownerId)) return;
-            Channels.RemoveAll(c => string.Equals(c.OwnerId, ownerId, StringComparison.Ordinal));
-            RevertApplied();
+            int removed = Channels.RemoveAll(c =>
+            {
+                if (!string.Equals(c.OwnerId, ownerId, StringComparison.Ordinal)) return false;
+                c.Disposed = true;
+                return true;
+            });
+            if (removed != 0) Refresh();
         }
 
         internal static void ClearAll()
         {
+            foreach (var channel in Channels) channel.Disposed = true;
             Channels.Clear();
+            _controlZoom = 1f;
+            Refresh();
+        }
+
+        internal static void SyncZoom(float zoom)
+        {
+            if (zoom == _controlZoom && (zoom == 1f || _runner != null)) return;
+            _controlZoom = zoom;
+            Refresh();
+        }
+
+        private static void Refresh()
+        {
+            if (Channels.Count != 0 || _controlZoom != 1f)
+            {
+                EnsureRunner();
+                if (_appliedCamera != null) ApplyCurrent();
+                return;
+            }
             RevertApplied();
+            var runner = _runner;
+            _runner = null;
+            if (runner == null) return;
+            runner.enabled = false;
+            Destroy(runner.gameObject);
         }
 
         public IDisposable AcquireAdditiveChannel(string ownerId, int priority = 0) => Acquire(ownerId, priority);
@@ -87,21 +118,14 @@ namespace PEV.Output
 
         internal static void ApplyCurrent()
         {
-            Camera cam = DecorationVisualHostImpl.Instance.MainCamera;
-            if (cam != _appliedCamera)
-            {
-                RevertApplied();
-                _appliedCamera = cam;
-            }
-            if (cam == null) return;
-
             RevertApplied();
-            float controlZoom = Bridge.GameControlArbitratorHost.GetEffectiveCameraZoomMultiplier();
-            if (Channels.Count == 0 && Mathf.Abs(controlZoom - 1f) < 1e-5f) return;
+            if (Channels.Count == 0 && _controlZoom == 1f) return;
+            Camera cam = DecorationVisualHostImpl.Instance.MainCamera;
+            if (cam == null) return;
 
             Vector2 pos = Vector2.zero;
             float rot = 0f;
-            float zoom = controlZoom;
+            float zoom = _controlZoom;
             for (int i = 0; i < Channels.Count; i++)
             {
                 var d = Channels[i].Delta;
@@ -109,21 +133,22 @@ namespace PEV.Output
                     pos += d.PositionOffset;
                 if (IsFinite(d.RotationOffsetDegrees))
                     rot += d.RotationOffsetDegrees;
-                if (IsFinite(d.ZoomMultiplier) && d.ZoomMultiplier > 0.05f && d.ZoomMultiplier < 20f)
+                if (IsFinite(d.ZoomMultiplier) && d.ZoomMultiplier >= 0.05f && d.ZoomMultiplier <= 20f)
                     zoom *= d.ZoomMultiplier;
             }
 
+            if (!IsFinite(pos.x) || !IsFinite(pos.y)) pos = Vector2.zero;
+            if (!IsFinite(rot)) rot = 0f;
             zoom = Mathf.Clamp(zoom, 0.05f, 20f);
             if (pos.sqrMagnitude < 1e-10f && Mathf.Abs(rot) < 1e-5f && Mathf.Abs(zoom - 1f) < 1e-5f)
                 return;
 
             var tr = cam.transform;
             _appliedCamera = cam;
-            _appliedPosOffset = new Vector3(pos.x, pos.y, 0f);
-            _appliedRotOffset = rot;
-            _appliedZoomFactor = zoom;
-
-            tr.position += _appliedPosOffset;
+            _nativePosition = tr.position;
+            _nativeRotation = tr.rotation;
+            _nativeSize = cam.orthographicSize;
+            if (pos.sqrMagnitude > 1e-10f) tr.position += new Vector3(pos.x, pos.y, 0f);
             if (Mathf.Abs(rot) > 1e-5f)
             {
                 var e = tr.eulerAngles;
@@ -131,35 +156,28 @@ namespace PEV.Output
             }
             if (cam.orthographic && Mathf.Abs(zoom - 1f) > 1e-5f)
                 cam.orthographicSize *= zoom;
+            _lastPosition = tr.position;
+            _lastRotation = tr.rotation;
+            _lastSize = cam.orthographicSize;
         }
 
         internal static void RevertApplied()
         {
-            if (_appliedCamera == null)
-            {
-                _appliedPosOffset = Vector3.zero;
-                _appliedRotOffset = 0f;
-                _appliedZoomFactor = 1f;
-                return;
-            }
-
-            if (_appliedPosOffset.sqrMagnitude > 1e-10f)
-                _appliedCamera.transform.position -= _appliedPosOffset;
-            if (Mathf.Abs(_appliedRotOffset) > 1e-5f)
-            {
-                var e = _appliedCamera.transform.eulerAngles;
-                _appliedCamera.transform.eulerAngles = new Vector3(e.x, e.y, e.z - _appliedRotOffset);
-            }
-            if (_appliedCamera.orthographic && Mathf.Abs(_appliedZoomFactor - 1f) > 1e-5f && _appliedZoomFactor > 1e-4f)
-                _appliedCamera.orthographicSize /= _appliedZoomFactor;
-
-            _appliedPosOffset = Vector3.zero;
-            _appliedRotOffset = 0f;
-            _appliedZoomFactor = 1f;
+            var cam = _appliedCamera;
+            _appliedCamera = null;
+            if (cam == null) return;
+            // A native write since our last frame supersedes that field's original value.
+            var tr = cam.transform;
+            if (!_nativePosition.Equals(_lastPosition) && tr.position.Equals(_lastPosition)) tr.position = _nativePosition;
+            if (!_nativeRotation.Equals(_lastRotation) && tr.rotation.Equals(_lastRotation)) tr.rotation = _nativeRotation;
+            if (_nativeSize != _lastSize && cam.orthographicSize == _lastSize) cam.orthographicSize = _nativeSize;
         }
 
-        private void OnDisable() => RevertApplied();
-        private void OnDestroy() => RevertApplied();
+        private void OnDisable()
+        {
+            if (ReferenceEquals(this, _runner)) RevertApplied();
+        }
+
 
         private static bool IsFinite(float v) => !float.IsNaN(v) && !float.IsInfinity(v);
 

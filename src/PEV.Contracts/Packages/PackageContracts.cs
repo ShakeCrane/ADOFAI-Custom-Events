@@ -25,7 +25,8 @@ namespace PEV.Contracts.Packages
         Texture2D LoadTexture(string packageRelativePath, TextureLoadOptions options = default);
     }
 
-    /// <summary>Per-package persistent mod settings declared in manifest.json.</summary>
+    /// <summary>v2 manifests and the built-in settings panel declare booleans. String and float
+    /// accessors read optional pre-existing values; they do not imply editable controls.</summary>
     public interface IModSettings
     {
         bool GetBool(string name, bool fallback = false);
