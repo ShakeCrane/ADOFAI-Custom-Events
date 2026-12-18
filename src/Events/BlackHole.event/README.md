@@ -19,8 +19,8 @@ Place **Black Hole** from the decoration event list. Its position, scale, rotati
 | Radius Scale | Lens radius relative to the decoration's smaller dimension |
 | Event Horizon | Radius of the opaque black core |
 | Photon Ring Width | Thickness of the bright ring |
-| Accretion Glow | Brightness of the ring and halo |
-| Lensing Falloff | How quickly refraction weakens toward the edge |
+| Photon Ring Brightness | Brightness of the ring and halo |
+| Falloff | How quickly refraction weakens toward the edge |
 
 ## Rendering model
 

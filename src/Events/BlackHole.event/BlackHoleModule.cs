@@ -32,6 +32,7 @@ namespace PEV.Events.BlackHole
         private ICoreServices _core;
         private ComputeShader _compute;
         private bool _computeKernelValid;
+        private int _lensKernel = -1;
         private Shader _shader;
 
         public void Initialize(IPackageContext package, ICoreServices core)
@@ -50,6 +51,7 @@ namespace PEV.Events.BlackHole
                 {
                     int k = _compute.FindKernel("BuildLensData");
                     _computeKernelValid = k >= 0 && _compute.IsSupported(k);
+                    if (_computeKernelValid) _lensKernel = k;
                 }
                 catch { _computeKernelValid = false; }
             }
@@ -61,7 +63,7 @@ namespace PEV.Events.BlackHole
             (session != null && session.IsCompileOnly) ? null : new BlackHoleDriver(this);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new BlackHoleDriver(this);
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
-        public void Dispose() { _compute = null; _shader = null; _computeKernelValid = false; }
+        public void Dispose() { _compute = null; _shader = null; _computeKernelValid = false; _lensKernel = -1; }
 
         private sealed class BlackHoleDepthLayer : IDisposable
         {
@@ -149,8 +151,46 @@ namespace PEV.Events.BlackHole
                 {
                     var inst = _instances[i];
                     if (inst == null || !inst.Enabled || inst.Kind != EventKind.Decoration) continue;
+                    // Single lookup per instance per frame: TryGetVisual yields everything the
+                    // direct viewport projection below needs, so no second resolve is required.
                     if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible) continue;
-                    if (!_mod._core.DecorationVisuals.TryProjectViewportRect(inst.Uid, cam, out var rect)) continue;
+                    if (vis.Transform == null) continue;
+
+                    // Project the oriented quad directly instead of the clamped host AABB helper:
+                    // the lens needs the true off-screen center/radius when a hole partially or fully
+                    // straddles a viewport edge, and the smaller half-extent defines its radius.
+                    Transform baseTr = vis.NativeRenderer != null ? vis.NativeRenderer.transform : vis.Transform;
+                    Vector3 c = baseTr.position;
+                    Vector3 right = baseTr.right * (0.5f * Mathf.Abs(baseTr.lossyScale.x));
+                    Vector3 up = baseTr.up * (0.5f * Mathf.Abs(baseTr.lossyScale.y));
+
+                    Vector3 p0 = cam.WorldToViewportPoint(c - right - up);
+                    Vector3 p1 = cam.WorldToViewportPoint(c + right - up);
+                    Vector3 p2 = cam.WorldToViewportPoint(c - right + up);
+                    Vector3 p3 = cam.WorldToViewportPoint(c + right + up);
+                    if (!Finite(p0.z) || !Finite(p1.z) || !Finite(p2.z) || !Finite(p3.z)) continue;
+                    if (p0.z <= 0f && p1.z <= 0f && p2.z <= 0f && p3.z <= 0f) continue;
+
+                    // Viewport-space oriented axes: unclamped, so edge/center-of-screen holes keep
+                    // their exact geometry; rotation projects as a real rotated ellipse rather than
+                    // an inflated axis-aligned box.
+                    float minX = Mathf.Min(Mathf.Min(p0.x, p1.x), Mathf.Min(p2.x, p3.x));
+                    float maxX = Mathf.Max(Mathf.Max(p0.x, p1.x), Mathf.Max(p2.x, p3.x));
+                    float minY = Mathf.Min(Mathf.Min(p0.y, p1.y), Mathf.Min(p2.y, p3.y));
+                    float maxY = Mathf.Max(Mathf.Max(p0.y, p1.y), Mathf.Max(p2.y, p3.y));
+                    if (maxX <= 0f || minX >= 1f || maxY <= 0f || minY >= 1f) continue;
+
+                    // Exact oriented center/half-extents: center from the projected quad centre,
+                    // half-extents from projected edge midpoints of the rotated quad.
+                    Vector3 cVp = cam.WorldToViewportPoint(c);
+                    Vector3 eX = cam.WorldToViewportPoint(c + right);
+                    Vector3 eY = cam.WorldToViewportPoint(c + up);
+                    float cx = cVp.x, cy = cVp.y;
+                    float hx = Mathf.Max(Mathf.Abs(eX.x - cVp.x), Mathf.Abs(eY.x - cVp.x));
+                    float hy = Mathf.Max(Mathf.Abs(eX.y - cVp.y), Mathf.Abs(eY.y - cVp.y));
+                    // Rotate the sampling frame into the quad's local axes so radiusScale acts on
+                    // the true minor axis regardless of decoration rotation.
+                    float angle = baseTr.eulerAngles.z * Mathf.Deg2Rad;
 
                     long key = ((long)vis.SortingLayerId << 32) | (uint)vis.SortingOrder;
                     if (!_layers.TryGetValue(key, out var layer))
@@ -159,11 +199,11 @@ namespace PEV.Events.BlackHole
                     Color tint = vis.Tint;
                     layer.Holes.Add(new HoleData
                     {
-                        centerX = rect.center.x * 2f - 1f,
-                        centerY = (rect.center.y * 2f - 1f) / aspect,
-                        halfX = rect.width,
-                        halfY = rect.height / aspect,
-                        angle = vis.Transform.eulerAngles.z * Mathf.Deg2Rad,
+                        centerX = cx * 2f - 1f,
+                        centerY = (cy * 2f - 1f) / aspect,
+                        halfX = hx * 2f,
+                        halfY = hy * 2f / aspect,
+                        angle = angle,
                         distortion = inst.GetFloat("distortion", 1f),
                         radiusScale = inst.GetFloat("radiusScale", 1f),
                         coreSize = inst.GetFloat("coreSize", 0.26f),
@@ -226,7 +266,7 @@ namespace PEV.Events.BlackHole
                 }
                 layer.Buffer.SetData(layer.Holes);
 
-                int kernel = _mod._compute.FindKernel("BuildLensData");
+                int kernel = _mod._lensKernel >= 0 ? _mod._lensKernel : _mod._compute.FindKernel("BuildLensData");
                 _mod._compute.SetInts("_Dimensions", w, h);
                 _mod._compute.SetInt("_HoleCount", layer.Holes.Count);
                 _mod._compute.SetFloat("_Aspect", aspect);
@@ -332,6 +372,8 @@ namespace PEV.Events.BlackHole
             }
 
             private static byte ToByte(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(v) * 255f);
+
+            private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
 
             private void HideAll()
             {

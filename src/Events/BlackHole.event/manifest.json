@@ -22,11 +22,11 @@
     "entryType": "PEV.Events.BlackHole.BlackHoleModule"
   },
   "params": [
-    { "name": "distortion", "type": "Float", "default": 1.0, "min": 0.0, "max": 2.5, "group": "Lens", "order": 0, "label": { "en": "Gravitational Lensing", "zh-CN": "引力扭曲强度" } },
-    { "name": "radiusScale", "type": "Float", "default": 1.0, "min": 0.2, "max": 1.0, "group": "Lens", "order": 1, "label": { "en": "Radius Scale", "zh-CN": "影响半径" } },
-    { "name": "coreSize", "type": "Float", "default": 0.26, "min": 0.08, "max": 0.65, "group": "Appearance", "order": 2, "label": { "en": "Event Horizon", "zh-CN": "事件视界大小" } },
-    { "name": "ringWidth", "type": "Float", "default": 0.06, "min": 0.015, "max": 0.2, "group": "Appearance", "order": 3, "label": { "en": "Photon Ring Width", "zh-CN": "光子环宽度" } },
-    { "name": "ringIntensity", "type": "Float", "default": 1.6, "min": 0.0, "max": 3.0, "group": "Appearance", "order": 4, "label": { "en": "Photon Ring Brightness", "zh-CN": "光子环亮度" } },
-    { "name": "falloff", "type": "Float", "default": 1.8, "min": 0.5, "max": 4.0, "group": "Appearance", "order": 5, "label": { "en": "Falloff", "zh-CN": "衰减曲线" } }
+    { "name": "distortion", "type": "Float", "default": 1.0, "min": 0.0, "max": 2.5, "order": 0, "label": { "en": "Gravitational Lensing", "zh-CN": "引力扭曲强度" } },
+    { "name": "radiusScale", "type": "Float", "default": 1.0, "min": 0.2, "max": 1.0, "order": 1, "label": { "en": "Radius Scale", "zh-CN": "影响半径" } },
+    { "name": "coreSize", "type": "Float", "default": 0.26, "min": 0.08, "max": 0.65, "order": 2, "label": { "en": "Event Horizon", "zh-CN": "事件视界大小" } },
+    { "name": "ringWidth", "type": "Float", "default": 0.06, "min": 0.015, "max": 0.2, "order": 3, "label": { "en": "Photon Ring Width", "zh-CN": "光子环宽度" } },
+    { "name": "ringIntensity", "type": "Float", "default": 1.6, "min": 0.0, "max": 3.0, "order": 4, "label": { "en": "Photon Ring Brightness", "zh-CN": "光子环亮度" } },
+    { "name": "falloff", "type": "Float", "default": 1.8, "min": 0.5, "max": 4.0, "order": 5, "label": { "en": "Falloff", "zh-CN": "衰减曲线" } }
   ]
 }

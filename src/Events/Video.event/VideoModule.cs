@@ -323,6 +323,17 @@ namespace PEV.Events.Video
                     e.AudioChannel.Mute = _editorPreview || e.Muted;
                     e.AudioChannel.Volume = e.Volume01;
                 }
+                else if (!_editorPreview && !e.Muted && e.Volume01 > 0.001f && e.Player != null)
+                {
+                    // Un-muting after the player was built must still produce sound: attach the
+                    // managed channel late instead of requiring a chart re-open.
+                    e.AudioChannel = _mod._core.Audio.CreateChannel(_ownerId, "vid_" + inst.Uid.Value);
+                    e.AudioChannel.FollowSongPitch = false;
+                    e.AudioChannel.Volume = e.Volume01;
+                    e.Player.audioOutputMode = VideoAudioOutputMode.AudioSource;
+                    e.Player.EnableAudioTrack(0, true);
+                    e.Player.SetTargetAudioSource(0, e.AudioChannel.Source);
+                }
             }
 
             private void StepPreview()
@@ -408,13 +419,16 @@ namespace PEV.Events.Video
                         continue;
                     }
 
-                    e.Quad.transform.SetParent(vis.Transform, worldPositionStays: false);
+                    // Parent to the native child transform (as NoiseField does) so pivotOffset and
+                    // the vanilla decoration pivot are honored; the root pivot can differ.
+                    Transform baseTr = vis.NativeRenderer != null ? vis.NativeRenderer.transform : vis.Transform;
+                    e.Quad.transform.SetParent(baseTr, worldPositionStays: false);
                     e.Quad.transform.localPosition = Vector3.zero;
                     e.Quad.transform.localRotation = Quaternion.identity;
 
                     float vidAspect = e.TargetRt != null && e.TargetRt.height > 0 ? (float)e.TargetRt.width / e.TargetRt.height : 16f / 9f;
-                    float boxAspect = Mathf.Abs(vis.Transform.lossyScale.y) > 1e-4f
-                        ? Mathf.Abs(vis.Transform.lossyScale.x / vis.Transform.lossyScale.y)
+                    float boxAspect = Mathf.Abs(baseTr.lossyScale.y) > 1e-4f
+                        ? Mathf.Abs(baseTr.lossyScale.x / baseTr.lossyScale.y)
                         : 1f;
 
                     Vector2 uvScale = Vector2.one;

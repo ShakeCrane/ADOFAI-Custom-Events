@@ -13,7 +13,7 @@ namespace PEV.EventSDK.Visual
             get
             {
                 if (_unitQuad != null) return _unitQuad;
-                _unitQuad = new Mesh { name = "PEV.SDK.UnitQuad" };
+                _unitQuad = new Mesh { name = "PEV.SDK.UnitQuad", hideFlags = HideFlags.HideAndDontSave };
                 _unitQuad.vertices = new[]
                 {
                     new Vector3(-0.5f, -0.5f, 0f),

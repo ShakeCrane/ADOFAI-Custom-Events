@@ -200,5 +200,59 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 pack_event.validate_package(str(p))
 
 
-if __name__ == "__main__":
-    unittest.main(verbosity=2)
+    def test_colorgrading_gamma_clamp_matches_manifest(self):
+        """CG-4: runtime clamp floor must equal manifest min (both 0.2)."""
+        import ast, re
+        src = (REPO / "src/Events/ColorGrading.event/ColorGradingModule.cs").read_text(encoding="utf-8-sig")
+        m = re.search(r'Mathf\.Clamp\(snap\.GetFloat\("gamma".*?,\s*([\d.]+)f,', src)
+        self.assertIsNotNone(m, "gamma clamp not found in ColorGradingModule.cs")
+        clamp_min = float(m.group(1))
+
+        mf = (REPO / "src/Events/ColorGrading.event/manifest.json").read_text(encoding="utf-8")
+        manifest = json.loads(mf)
+        # multi-event manifests use events[], single-event manifests have params[] at root
+        params = manifest.get("params") or []
+        for ev in manifest.get("events", []):
+            params += ev.get("params", [])
+        gamma_param = next((p for p in params if p["name"] == "gamma"), None)
+        self.assertIsNotNone(gamma_param, "gamma param not in manifest")
+        manifest_min = float(gamma_param.get("min", 0.0))
+        self.assertAlmostEqual(clamp_min, manifest_min, places=4,
+            msg=f"runtime gamma clamp min {clamp_min} != manifest min {manifest_min}")
+
+    def test_blackhole_manifest_no_groups(self):
+        """BH-8: group fields removed from decoration-backed BlackHole manifest."""
+        mf = json.loads((REPO / "src/Events/BlackHole.event/manifest.json").read_text(encoding="utf-8"))
+        for p in mf.get("params", []):
+            self.assertNotIn("group", p,
+                f"param '{p['name']}' has a group field (groups are silently discarded for decoration events)")
+
+    def test_blackhole_readme_labels_match_manifest(self):
+        """BH-7: README table must use the manifest labels."""
+        mf = json.loads((REPO / "src/Events/BlackHole.event/manifest.json").read_text(encoding="utf-8"))
+        readme = (REPO / "src/Events/BlackHole.event/README.md").read_text(encoding="utf-8")
+        for p in mf.get("params", []):
+            en_label = p.get("label", {}).get("en", "")
+            if en_label:
+                self.assertIn(en_label, readme,
+                    f"manifest label '{en_label}' (param '{p['name']}') not found in README")
+
+    def test_parade_srcbin_no_band_edge_wrap(self):
+        """CG-6: RGB parade srcBin mapping must not produce srcBin >= Bins at band edges."""
+        import ast, re
+        src = (REPO / "src/PEV.EventSDK/Color/LiveScopeAnalyzer.cs").read_text(encoding="utf-8-sig")
+        m = re.search(r'int srcBin\s*=\s*([^\n;]+)', src)
+        self.assertIsNotNone(m, "srcBin assignment not found in LiveScopeAnalyzer.cs")
+        expr = m.group(1).strip()
+        # Verify the expression contains Bins/third as the multiplier, not *3
+        self.assertNotIn("* 3", expr.replace("* 3f", "").replace("*3f", ""),
+            "parade srcBin still uses *3 which wraps at band edge (x=85,170,255)")
+
+    def test_widgets_use_hideanddontssave_flags(self):
+        """CG-3: static _white texture and UnitQuad mesh must set HideAndDontSave."""
+        imgui = (REPO / "src/PEV.EventSDK/UI/ImGuiColorControls.cs").read_text(encoding="utf-8-sig")
+        self.assertIn("HideAndDontSave", imgui, "_white Texture2D missing HideFlags.HideAndDontSave")
+        quad = (REPO / "src/PEV.EventSDK/Visual/QuadVisualHelpers.cs").read_text(encoding="utf-8-sig")
+        self.assertIn("HideAndDontSave", quad, "UnitQuad Mesh missing HideFlags.HideAndDontSave")
+
+

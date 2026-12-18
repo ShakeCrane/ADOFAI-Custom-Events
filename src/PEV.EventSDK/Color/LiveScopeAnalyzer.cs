@@ -133,10 +133,11 @@ namespace PEV.EventSDK.Color
                     _histPx[idx] = new Color32(rr, gg, bb, 255);
                 }
 
-                // RGB Parade (three 85px bands across 256px)
+                // RGB Parade: three equal bands of `third` pixels, each mapping its local x back to
+                // the full [0,255] histogram bin range. x%third gives local offset in [0,third-1],
+                // scaling by Bins/third maps it to [0,Bins-1] without the band-edge wrap of *3.
                 int third = Bins / 3;
-                int srcBin = (x % third) * 3;
-                if (srcBin >= Bins) srcBin = Bins - 1;
+                int srcBin = Mathf.Min((x % third) * Bins / third, Bins - 1);
                 if (x < third)
                 {
                     int hh = Mathf.RoundToInt(Mathf.Log(1f + _r[srcBin]) * invHist * (Height - 1));
