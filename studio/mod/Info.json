@@ -1,0 +1,10 @@
+{
+  "Id": "PEV.Studio",
+  "DisplayName": "PEV Studio · 事件工坊",
+  "Author": "ShakeCrane",
+  "Version": "0.1.0",
+  "ManagerVersion": "0.27.0",
+  "Requirements": ["PEV.Core-2.1.0"],
+  "AssemblyName": "PEV.Studio.dll",
+  "EntryMethod": "PEV.Studio.Plugin.Load"
+}

@@ -1,0 +1,262 @@
+import assert from 'node:assert/strict'
+import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { unpack } from '../server/packages.js'
+import type { Diagnostic, Project } from '../shared/model.js'
+import { validate } from '../shared/validate.js'
+
+function project(fields: Record<string, unknown> = {}): Project {
+  return {
+    format: 1, sources: { 'script/main.js': '' }, assets: [], graphs: {},
+    manifest: { schema: 2, id: 'demo.test', version: '1', runtime: { script: 'script/main.js' }, ...fields },
+  }
+}
+
+function errors(p: Project) {
+  return validate(p).filter(d => d.severity === 'error').map(d => d.path).sort()
+}
+
+function at(ds: Diagnostic[], path: string, severity: Diagnostic['severity'] = 'error') {
+  const found = ds.find(d => d.path === path && d.severity === severity)
+  assert.ok(found, `Missing ${severity} at ${path}: ${JSON.stringify(ds)}`)
+  assert.ok(found.code)
+  assert.match(found.message, /\p{Script=Han}/u)
+}
+
+test('all seven shipped archives validate without changing imported data', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pev-validate-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const dir = join(import.meta.dirname, '../../template-events')
+  const names = (await readdir(dir)).filter(name => name.endsWith('.event'))
+  assert.equal(names.length, 7)
+  for (const name of names) {
+    const p = await unpack(await readFile(join(dir, name)), join(root, name))
+    const before = structuredClone(p)
+    assert.deepEqual(validate(p), [], name)
+    assert.deepEqual(p, before)
+  }
+})
+
+test('schema, fallback package ID and normalized paths for single-event imports without params', () => {
+  assert.deepEqual(validate(project()), [])
+  assert.deepEqual(validate(project({ events: [], kind: 'Action' })), [])
+  assert.deepEqual(errors(project({ schema: '2', version: ' ', id: 'bad id', kind: 'other',
+    preferredSlot: 2147483648, allowFirstFloor: 0, icon: 'missing.png' })), [
+    '/events/0/allowFirstFloor', '/events/0/icon', '/events/0/id', '/events/0/kind',
+    '/events/0/preferredSlot', '/packageId', '/schema', '/version',
+  ])
+  for (const packageId of ['.', 'x..y', 'a*b', 'a|b', 'a\x7fb', null]) {
+    assert.deepEqual(errors(project({ packageId })), ['/packageId'])
+  }
+  for (const id of ['pev.missing', 'a/b', 'a:b', 'a\\b', 'a b', 42]) {
+    assert.deepEqual(errors(project({ packageId: 'valid', id })), ['/events/0/id'])
+  }
+})
+
+test('malformed collections report their own paths and keep checking other entries', () => {
+  assert.deepEqual(errors(project({ events: {} })), ['/events'])
+  const p = project({ events: [null, { id: 'one', params: {} }, { id: 'two', params: [1, null, {}] }] })
+  assert.deepEqual(errors(p), ['/events/0', '/events/1/params', '/events/2/params/0', '/events/2/params/1',
+    '/events/2/params/2/name', '/events/2/params/2/type'])
+  assert.deepEqual(errors(project({ runtime: { tier: 'unknown' } })), ['/runtime/tier'])
+  assert.deepEqual(errors(project({ icon: 0, script: false, decoration: { defaultColor: false } })),
+    ['/events/0/decoration/defaultColor', '/events/0/icon', '/events/0/script'])
+})
+
+test('event IDs are case-sensitive but decoration markers are not; inherited icons are checked once', () => {
+  const p = project({ icon: 'ICON.PNG', events: [
+    { id: 'demo', kind: 'decoration' }, { id: 'Demo', kind: 'action' },
+    { id: 'DEMO', kind: 'Decoration', decoration: { defaultTag: 'internal' } }, { id: 'Demo' },
+  ] })
+  assert.deepEqual(errors(p), ['/events/2/decoration/defaultTag', '/events/2/id', '/events/3/id', '/icon'])
+  p.assets.push('icon.png')
+  p.manifest.events.length = 2
+  assert.deepEqual(validate(p), [])
+})
+
+test('a graph supplies its own script, not the script required by a different event', () => {
+  const p = project({ events: [{ id: 'a', script: 'stale.js' }] })
+  p.sources = {}
+  p.graphs.a = { nodes: [] }
+  assert.deepEqual(validate(p), [])
+  delete p.manifest.runtime.script
+  assert.deepEqual(validate(p), [])
+  p.manifest.events.push({ id: 'b' })
+  assert.deepEqual(errors(p), ['/runtime/script'])
+  p.manifest.events[1].script = 'other.js'
+  assert.deepEqual(errors(p), ['/events/1/script'])
+  p.sources['other.js'] = ''
+  assert.deepEqual(validate(p), [])
+  p.graphs = {}
+  assert.deepEqual(errors(p), ['/events/0/script', '/runtime/script'])
+})
+
+for (const tier of ['native', 'hybrid']) {
+  test(`${tier}: C# sources downgrade only a missing assembly, never invalid declarations`, () => {
+    const runtime = { tier, assembly: 'runtime/Example.dll', entryType: 'Example.Module', script: 'script/main.js' }
+    const p = project({ runtime })
+    p.sources = {}
+    if (tier === 'hybrid') {
+      at(validate(p), '/runtime/script')
+      p.sources['script/main.js'] = ''
+    }
+    assert.deepEqual(errors(p), ['/runtime/assembly'])
+    p.sources[tier === 'native' ? 'src/Example.cs' : 'src/Example.CS'] = 'class Example {}'
+    const ds = validate(p)
+    assert.equal(ds.length, 1)
+    at(ds, '/runtime/assembly', 'warning')
+    if (tier === 'hybrid') {
+      delete p.sources['script/main.js']
+      assert.deepEqual(errors(p), ['/runtime/script'])
+      p.sources['script/main.js'] = ''
+    }
+    p.assets.push('Runtime/Example.DLL')
+    assert.deepEqual(validate(p), [])
+    p.assets.push('runtime/other/EXAMPLE.dll')
+    assert.deepEqual(errors(p), ['/assets/1'])
+    p.assets = []
+    runtime.entryType = ' '
+    for (const path of ['', '../bad.dll', 'bad.dll', 'runtime/Example.exe', 'runtime/CONIN$.dll']) {
+      runtime.assembly = path
+      assert.deepEqual(errors(p), ['/runtime/assembly', '/runtime/entryType'])
+    }
+  })
+}
+
+test('carrier names, type overrides and duplicate parameters are scoped to each event', () => {
+  const names = ['eventType', 'Floor', 'ACTIVE', 'visible', 'locked', 'selectTarget', '__PeVprivate', 'x\x7fy']
+  const params = [...names, 'maskingTarget', 'decorationImage', 'angleOffset', 'tag', 'Tag']
+    .map(name => ({ name, type: 'Int' }))
+  params.push({ name: ' tag ', type: 'String' })
+  const ds = validate(project({ events: [{ id: 'a', params }, { id: 'b', kind: 'decoration', params }] }))
+  const expected: string[] = []
+  for (const i of [0, 1]) {
+    const path = `/events/${i}/params/`
+    names.forEach((_, j) => expected.push(path + j + '/name'))
+    expected.push(path + '11/type', path + '13/name')
+  }
+  expected.push('/events/0/params/10/type', '/events/1/params/8/name', '/events/1/params/9/name')
+  assert.deepEqual(ds.map(d => d.path).sort(), expected.sort())
+})
+
+test('Choice keys use ordinal equality, identifier rules, a matching default and at most 64 entries', () => {
+  const choice = (options: unknown, value?: unknown) => project({ params: [{ name: 'mode', type: 'Choice', options, default: value }] })
+  const path = '/events/0/params/0/'
+  assert.deepEqual(validate(choice(['Foo', 'foo', { value: ' _1 ', label: 'One' }], '_1')), [])
+  const ds = validate(choice(['On', { value: 'On' }, 'value__', '9x', 'bad-key', null, 'A'.repeat(65)], 'on'))
+  for (const name of ['options/1/value', 'options/2', 'options/3', 'options/4', 'options/5', 'options/6', 'default']) {
+    at(ds, path + name)
+  }
+  for (const list of [null, [], 'One', Array.from({ length: 65 }, (_, i) => 'A' + i)]) {
+    at(validate(choice(list)), path + 'options')
+  }
+  at(validate(choice(['One'])), path + 'default')
+})
+
+test('conditions resolve forward references, scalar pairs, choices and native decoration properties', () => {
+  const p = project({ kind: 'decoration', params: [
+    { name: 'amount', type: 'Float', showIf: ['mode', 'On', 'enabled', 'true'], hideIf: ['opacity', 0] },
+    { name: 'mode', type: 'Choice', options: ['On', 'Off'], default: 'On' },
+    { name: 'enabled', type: 'Bool', default: true },
+  ] })
+  assert.deepEqual(validate(p), [])
+  const [first, second, third] = p.manifest.params
+  first.showIf = ['mode', 'Other', 'enabled', 4, 'missing', 'yes']
+  first.hideIf = ['mode']
+  second.showIf = 'enabled'
+  third.hideIf = ['amount', {}]
+  assert.deepEqual(errors(p), ['0/hideIf', '0/showIf/1', '0/showIf/3', '0/showIf/4', '1/showIf', '2/hideIf/1']
+    .map(path => '/events/0/params/' + path))
+})
+
+test('parameter defaults are type checked and numeric bounds are inclusive', () => {
+  const params = [
+    { name: 'power', type: 'Float', default: 1, min: -1, max: 1 },
+    { name: 'count', type: 'Int', default: 0, min: 0 },
+    { name: 'tile', type: 'Tile', default: [-1, 'End'] },
+    { name: 'point', type: 'Vector2', default: [0, -1] },
+    { name: 'pair', type: 'FloatPair', default: [1, 2] },
+    { name: 'flag', type: 'Bool', default: false },
+    { name: 'tint', type: 'Color', default: 'FFaa45ff' },
+    { name: 'note', type: 'LongString', default: '' },
+    { name: 'ease', type: 'Enum:Ease', default: 'OutQuad' },
+  ]
+  assert.deepEqual(validate(project({ params })), [])
+  const bad = [2, 1.1, [1, 'Nowhere'], [0, Infinity], [1], 1, 'orange', false, {}]
+  assert.deepEqual(errors(project({ params: params.map((p, i) => ({ ...p, default: bad[i] })) })),
+    params.map((_, i) => `/events/0/params/${i}/default`))
+  const ds = validate(project({ params: [
+    { name: 'x', type: 'Float', min: 4, max: 2 },
+    { name: 'y', type: 'Int', min: '2', max: NaN, default: 2147483648 },
+    { name: 'z', type: 'Float', default: Infinity },
+    { name: 'badBound', type: 'Float', default: 2, min: { toString: null }, max: 1 },
+  ] }))
+  for (const path of ['0/min', '1/min', '1/max', '1/default', '2/default', '3/min', '3/default']) {
+    at(ds, '/events/0/params/' + path)
+  }
+})
+
+test('locale maps support partial translations and plain strings; file defaults are chart-relative', () => {
+  const p = project({
+    name: 'Demo', groups: [{ name: 'main', default: true, label: { ja: '主' } }],
+    settings: [{ name: 'preview', default: false, label: 'Preview' }],
+    params: [
+      { name: 'image', type: 'File', fileType: 'Image', default: 'tiles/image.png' },
+      { name: 'lut', type: 'String', fileKind: 'Asset', default: 'custom.cube' },
+      { name: 'description', type: 'String', default: '../not-a-path' },
+      { name: 'info', type: 'Note', note: { 'zh-TW': '說明' } },
+    ],
+  })
+  assert.deepEqual(validate(p), [])
+  p.manifest.params[0].default = 'C:\\private.png'
+  p.manifest.params[1].default = '../custom.cube'
+  p.manifest.params[2].fileKind = 42
+  p.manifest.params[3].note = { 'en/us~x': 3 }
+  p.manifest.settings[0].label = []
+  p.manifest.groups[0].label.ja = ' '
+  assert.deepEqual(errors(p), ['/events/0/groups/0/label/ja', '/events/0/params/0/default', '/events/0/params/1/default',
+    '/events/0/params/2/fileKind', '/events/0/params/3/note/en~1us~0x', '/settings/0/label'])
+})
+
+test('required capabilities must be supported by the tier; optional names can target future versions', () => {
+  const p = project({ capabilities: { required: ['STORAGE.v2', 'runtime.stable-floor-order'], optional: ['future'] } })
+  assert.deepEqual(validate(p), [])
+  p.manifest.capabilities = {
+    required: ['storage.v2', 'camera.pass-stages', 'unknown'], optional: ['Storage.v2', ' x', 'a'.repeat(129), false], 'a/b': [],
+  }
+  assert.deepEqual(errors(p), ['a~1b', 'optional/0', 'optional/1', 'optional/2', 'optional/3', 'required/1', 'required/2']
+    .map(path => '/capabilities/' + path))
+  p.manifest.capabilities = { required: 'storage.v2' }
+  assert.deepEqual(errors(p), ['/capabilities/required'])
+  p.manifest.capabilities = { optional: Array.from({ length: 129 }, (_, i) => 'feature' + i) }
+  assert.deepEqual(errors(p), ['/capabilities'])
+})
+
+test('package inventory checks safe paths, file conflicts, case folding and JSON pointers', () => {
+  const p = project({ runtime: { script: 'SCRIPT\\Main.js' } })
+  assert.deepEqual(validate(p), [])
+  const unsafe = ['../x', 'C:/x', 'aux.txt', 'COM¹.dll', 'dir /x', 'dir//x', 'x/'.repeat(64) + 'y', '😀'.repeat(128)]
+  p.sources['a/~b/../c'] = ''
+  p.assets = [...unsafe, 'Script/MAIN.js', 'Manifest.JSON', 'script']
+  const ds = validate(p)
+  at(ds, '/sources/a~1~0b~1..~1c')
+  p.assets.forEach((_, i) => at(ds, '/assets/' + i))
+  for (const script of unsafe) {
+    const [d] = validate(project({ runtime: { script } }))
+    assert.equal(d.path, '/runtime/script')
+    assert.equal(d.code, 'file.path')
+  }
+})
+
+test('script limits count UTF-8 bytes and runtime DLLs have a package-wide limit', () => {
+  const p = project()
+  p.sources['script/main.js'] = '界'.repeat(Math.ceil(4 * 1024 * 1024 / 3))
+  assert.deepEqual(errors(p), ['/runtime/script'])
+  p.manifest.runtime = { tier: 'native', assembly: 'runtime/0.dll', entryType: 'Demo.Module' }
+  p.assets = Array.from({ length: 65 }, (_, i) => 'runtime/' + i + '.dll')
+  assert.deepEqual(errors(p), ['/runtime/assembly'])
+  p.assets.pop()
+  assert.deepEqual(validate(p), [])
+})
