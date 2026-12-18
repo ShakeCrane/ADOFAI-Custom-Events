@@ -374,9 +374,14 @@ namespace PEV.Events.ColorGrading
                 double durSec = _mod.Core.Game.Chart.BeatsToSeconds(beats, ctx.Floor);
                 string ease = instance.GetString("ease", "OutCubic");
 
+                double eventTime = (!double.IsNaN(ctx.TriggerTimeSeconds) && !double.IsInfinity(ctx.TriggerTimeSeconds))
+                    ? ctx.TriggerTimeSeconds
+                    : ctx.SongPositionSeconds;
+                bool alreadyCompleted = durSec <= 1e-4 || (ctx.SongPositionSeconds >= eventTime + durSec);
+
                 if (!isStack)
                 {
-                    if (durSec <= 1e-4)
+                    if (alreadyCompleted)
                     {
                         ClearLayers();
                     }
@@ -385,7 +390,7 @@ namespace PEV.Events.ColorGrading
                         foreach (var old in _layers)
                         {
                             old.IsFadingOut = true;
-                            old.FadeOutStart = ctx.SongPositionSeconds;
+                            old.FadeOutStart = eventTime;
                             old.FadeOutDuration = durSec;
                             old.FadeOutFromWeight = old.Weight;
                         }
@@ -394,11 +399,13 @@ namespace PEV.Events.ColorGrading
 
                 var layer = new GradeLayer(_mod)
                 {
-                    StartTime = ctx.SongPositionSeconds,
+                    StartTime = eventTime,
                     DurationSec = durSec,
                     EaseName = ease
                 };
-                float initialW = durSec <= 1e-4 ? 1f : 0f;
+                float initialW = alreadyCompleted
+                    ? 1f
+                    : EvaluateEase(ease, Mathf.Clamp01((float)((ctx.SongPositionSeconds - eventTime) / durSec)));
                 layer.Configure(instance, initialW);
                 if (layer.Active) _layers.Add(layer);
                 else layer.Dispose();
@@ -473,6 +480,8 @@ namespace PEV.Events.ColorGrading
             private readonly ColorGradingModule _mod;
             private readonly GradeLayer _layer;
             private readonly IDisposable _pass;
+            private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
+            private string _selectedUid;
 
             internal ColorGradingEditorPreview(ColorGradingModule mod, string ownerId)
             {
@@ -497,18 +506,49 @@ namespace PEV.Events.ColorGrading
 
             public void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances)
             {
-                IParamSnapshot active = null;
-                if (instances != null)
+                _instances = instances ?? Array.Empty<IParamSnapshot>();
+                RefreshPreview();
+            }
+
+            public void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection)
+            {
+                _selectedUid = null;
+                if (selection != null)
                 {
-                    foreach (var s in instances)
-                        if (s != null && s.Enabled && s.GetBool("enabled", true)) active = s;
+                    for (int i = 0; i < selection.Count; i++)
+                    {
+                        var s = selection[i];
+                        if (s != null && string.Equals(s.EventId, "pev.color-grading", StringComparison.Ordinal))
+                        {
+                            _selectedUid = s.Uid.Value;
+                            break;
+                        }
+                    }
                 }
+                RefreshPreview();
+            }
+
+            private void RefreshPreview()
+            {
+                IParamSnapshot selectedMatch = null;
+                IParamSnapshot fallbackLast = null;
+                if (_instances != null)
+                {
+                    for (int i = 0; i < _instances.Count; i++)
+                    {
+                        var s = _instances[i];
+                        if (s == null || !s.Enabled || !s.GetBool("enabled", true)) continue;
+                        fallbackLast = s;
+                        if (!string.IsNullOrEmpty(_selectedUid) && string.Equals(s.Uid.Value, _selectedUid, StringComparison.Ordinal))
+                            selectedMatch = s;
+                    }
+                }
+                var active = selectedMatch ?? fallbackLast;
                 if (active != null) _layer.Configure(active, 1f);
                 else _layer.Active = false;
             }
 
-            public void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection) { }
-            public void OnTransactionApplied(EditorTransactionKind kind) { }
+            public void OnTransactionApplied(EditorTransactionKind kind) => RefreshPreview();
             public void OnEditorUpdate(float dt) { }
             public void OnEditorLateUpdate(float dt) { }
 

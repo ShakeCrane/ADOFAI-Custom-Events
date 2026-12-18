@@ -1,8 +1,13 @@
 // ScreenShake (Light Tier — pure JS, target-tile BPM-aware composable camera delta)
 var scheduledShakes = [];
+var wasActive = false;
 
 function onStart(instances) {
   scheduledShakes = [];
+  if (wasActive) {
+    pev.camera.clearDelta();
+    wasActive = false;
+  }
   if (!instances) return;
   for (var i = 0; i < instances.length; i++) {
     var inst = instances[i];
@@ -10,7 +15,7 @@ function onStart(instances) {
     var p = inst.params || {};
     var strength = Math.max(0, Number(p.strength != null ? p.strength : 1.0));
     var beats = Math.max(0, Number(p.duration != null ? p.duration : 0.5));
-    if (strength <= 0 || beats <= 0) continue;
+    if (!isFinite(strength) || !isFinite(beats) || strength <= 0 || beats <= 0) continue;
 
     var target = p.target;
     var offset = 0;
@@ -21,8 +26,12 @@ function onStart(instances) {
     }
     var targetFloor = pev.chart.resolveTargetFloor(inst.floor | 0, rel, offset);
     var startTime = pev.chart.floorToSeconds(targetFloor);
+    var angleOffset = Number(p.angleOffset != null ? p.angleOffset : 0);
+    if (isFinite(angleOffset) && angleOffset !== 0) {
+      startTime += pev.chart.beatsToSeconds(angleOffset / 180.0, targetFloor);
+    }
     var durSec = pev.chart.beatsToSeconds(beats, targetFloor);
-    if (durSec <= 0.001) continue;
+    if (!isFinite(durSec) || durSec <= 0.001) continue;
 
     scheduledShakes.push({
       startTime: startTime,
@@ -34,16 +43,26 @@ function onStart(instances) {
 }
 
 function onRewind() {
-  pev.camera.clearDelta();
+  if (wasActive) {
+    pev.camera.clearDelta();
+    wasActive = false;
+  }
 }
 
 function onDispose() {
   scheduledShakes = [];
   pev.camera.clearDelta();
+  wasActive = false;
 }
 
 function onUpdate(ctx) {
-  if (scheduledShakes.length === 0) return;
+  if (scheduledShakes.length === 0) {
+    if (wasActive) {
+      pev.camera.clearDelta();
+      wasActive = false;
+    }
+    return;
+  }
   var dx = 0, dy = 0, rot = 0;
   var any = false;
 
@@ -60,6 +79,11 @@ function onUpdate(ctx) {
     rot += Math.sin(phase * 0.89) * s.strength * 1.4 * decay;
   }
 
-  if (any) pev.camera.setDelta(dx, dy, rot, 1);
-  else pev.camera.clearDelta();
+  if (any) {
+    pev.camera.setDelta(dx, dy, rot, 1);
+    wasActive = true;
+  } else if (wasActive) {
+    pev.camera.clearDelta();
+    wasActive = false;
+  }
 }

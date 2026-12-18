@@ -65,6 +65,8 @@ namespace PEV.Events.Video
         {
             internal readonly EventUid Uid;
             internal string OriginalFile;
+            internal long OriginalStampTicks;
+            internal long OriginalLength;
             internal string ActiveFile;
             internal VideoMediaConverter.ConversionState PendingConversion;
             internal bool TriedTranscodeFallback;
@@ -103,6 +105,13 @@ namespace PEV.Events.Video
             internal void OpenSource(string originalPath)
             {
                 OriginalFile = originalPath;
+                try
+                {
+                    var fi = new FileInfo(originalPath);
+                    OriginalStampTicks = fi.Exists ? fi.LastWriteTimeUtc.Ticks : 0L;
+                    OriginalLength = fi.Exists ? fi.Length : 0L;
+                }
+                catch { OriginalStampTicks = 0L; OriginalLength = 0L; }
                 TriedTranscodeFallback = false;
                 if (VideoMediaConverter.NeedsPreConversion(originalPath))
                 {
@@ -268,7 +277,11 @@ namespace PEV.Events.Video
                         string key = inst.Uid.Value;
                         alive.Add(key);
 
-                        if (!_entries.TryGetValue(key, out var entry) || !string.Equals(entry.OriginalFile, full, StringComparison.OrdinalIgnoreCase))
+                        long stamp = 0L, len = 0L;
+                        try { var fi = new FileInfo(full); stamp = fi.LastWriteTimeUtc.Ticks; len = fi.Length; } catch { }
+                        if (!_entries.TryGetValue(key, out var entry) ||
+                            !string.Equals(entry.OriginalFile, full, StringComparison.OrdinalIgnoreCase) ||
+                            entry.OriginalStampTicks != stamp || entry.OriginalLength != len)
                         {
                             entry?.Dispose();
                             entry = new VideoSurfaceEntry(inst.Uid, _mod, _editorPreview, _ownerId);

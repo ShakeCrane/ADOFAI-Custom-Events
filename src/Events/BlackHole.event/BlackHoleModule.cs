@@ -63,30 +63,60 @@ namespace PEV.Events.BlackHole
         public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
         public void Dispose() { _compute = null; _shader = null; _computeKernelValid = false; }
 
+        private sealed class BlackHoleDepthLayer : IDisposable
+        {
+            internal readonly int SortingLayerId;
+            internal readonly int SortingOrder;
+            internal readonly List<HoleData> Holes = new List<HoleData>();
+            internal ComputeBuffer Buffer;
+            internal RenderTexture LensRt, StyleRt, ColorRt;
+            internal Texture2D LensCpu, StyleCpu, ColorCpu;
+            internal Color32[] LensPixels, StylePixels, ColorPixels;
+            internal Material Mat;
+            internal GameObject Quad;
+            internal MeshRenderer Renderer;
+            internal int IdleFrames;
+
+            internal BlackHoleDepthLayer(Shader shader, int sortingLayerId, int sortingOrder)
+            {
+                SortingLayerId = sortingLayerId;
+                SortingOrder = sortingOrder;
+                if (shader != null)
+                {
+                    Mat = new Material(shader);
+                    Quad = QuadVisualHelpers.CreateQuad($"PEV.BlackHole.Layer.{sortingLayerId}.{sortingOrder}", Mat, out Renderer);
+                    UnityEngine.Object.DontDestroyOnLoad(Quad);
+                    Quad.SetActive(false);
+                }
+            }
+
+            internal void Hide() => QuadVisualHelpers.SyncFullscreenQuad(Quad, Renderer, null, 0, 0, visible: false);
+
+            public void Dispose()
+            {
+                Hide();
+                Buffer?.Release(); Buffer = null;
+                if (LensRt != null) { LensRt.Release(); UnityEngine.Object.Destroy(LensRt); LensRt = null; }
+                if (StyleRt != null) { StyleRt.Release(); UnityEngine.Object.Destroy(StyleRt); StyleRt = null; }
+                if (ColorRt != null) { ColorRt.Release(); UnityEngine.Object.Destroy(ColorRt); ColorRt = null; }
+                if (LensCpu != null) { UnityEngine.Object.Destroy(LensCpu); LensCpu = null; }
+                if (StyleCpu != null) { UnityEngine.Object.Destroy(StyleCpu); StyleCpu = null; }
+                if (ColorCpu != null) { UnityEngine.Object.Destroy(ColorCpu); ColorCpu = null; }
+                if (Quad != null) { UnityEngine.Object.Destroy(Quad); Quad = null; }
+                if (Mat != null) { UnityEngine.Object.Destroy(Mat); Mat = null; }
+            }
+        }
+
         private sealed class BlackHoleDriver : IEventRuntime, IEditorPreviewSession
         {
             private readonly BlackHoleModule _mod;
             private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
-            private readonly List<HoleData> _holes = new List<HoleData>();
-            private ComputeBuffer _buffer;
-            private RenderTexture _lensRt, _styleRt, _colorRt;
-            private Texture2D _lensCpu, _styleCpu, _colorCpu;
-            private Color32[] _lensPixels, _stylePixels, _colorPixels;
-            private Material _mat;
-            private GameObject _quad;
-            private MeshRenderer _renderer;
+            private readonly Dictionary<long, BlackHoleDepthLayer> _layers = new Dictionary<long, BlackHoleDepthLayer>();
             private float _time;
 
             internal BlackHoleDriver(BlackHoleModule mod)
             {
                 _mod = mod;
-                if (mod._shader != null)
-                {
-                    _mat = new Material(mod._shader);
-                    _quad = QuadVisualHelpers.CreateQuad("PEV.BlackHole.Layer", _mat, out _renderer);
-                    UnityEngine.Object.DontDestroyOnLoad(_quad);
-                    _quad.SetActive(false);
-                }
             }
 
             public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances) { }
@@ -95,7 +125,7 @@ namespace PEV.Events.BlackHole
             public void OnFrameUpdate(FrameContext ctx) { _time = (float)ctx.SongPositionSeconds; }
             public void OnLateUpdate(FrameContext ctx) => RenderFrame();
             public void OnPauseChanged(bool paused) { }
-            public void OnRewind(RewindContext ctx) => Hide();
+            public void OnRewind(RewindContext ctx) => HideAll();
 
             public void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances) => _instances = instances ?? Array.Empty<IParamSnapshot>();
             public void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection) { }
@@ -106,17 +136,15 @@ namespace PEV.Events.BlackHole
             private void RenderFrame()
             {
                 Camera cam = _mod._core.DecorationVisuals.MainCamera;
-                if (cam == null || _mat == null || _instances == null || _instances.Count == 0)
+                if (cam == null || _mod._shader == null || _instances == null || _instances.Count == 0)
                 {
-                    Hide();
+                    HideAll();
                     return;
                 }
 
-                float aspect = Mathf.Max(0.1f, cam.aspect);
-                _holes.Clear();
-                int sortingLayer = 0, sortingOrder = 0;
-                bool hasSort = false;
+                foreach (var l in _layers.Values) l.Holes.Clear();
 
+                float aspect = Mathf.Max(0.1f, cam.aspect);
                 for (int i = 0; i < _instances.Count; i++)
                 {
                     var inst = _instances[i];
@@ -124,10 +152,12 @@ namespace PEV.Events.BlackHole
                     if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible) continue;
                     if (!_mod._core.DecorationVisuals.TryProjectViewportRect(inst.Uid, cam, out var rect)) continue;
 
-                    if (!hasSort) { sortingLayer = vis.SortingLayerId; sortingOrder = vis.SortingOrder; hasSort = true; }
+                    long key = ((long)vis.SortingLayerId << 32) | (uint)vis.SortingOrder;
+                    if (!_layers.TryGetValue(key, out var layer))
+                        _layers[key] = layer = new BlackHoleDepthLayer(_mod._shader, vis.SortingLayerId, vis.SortingOrder);
 
                     Color tint = vis.Tint;
-                    _holes.Add(new HoleData
+                    layer.Holes.Add(new HoleData
                     {
                         centerX = rect.center.x * 2f - 1f,
                         centerY = (rect.center.y * 2f - 1f) / aspect,
@@ -148,62 +178,80 @@ namespace PEV.Events.BlackHole
                     });
                 }
 
-                if (_holes.Count == 0) { Hide(); return; }
-
-                if (_mod._computeKernelValid && _mod._compute != null)
+                List<long> staleKeys = null;
+                var timeVec = new Vector4(_time * 0.05f, _time, _time * 2f, _time * 3f);
+                foreach (var kv in _layers)
                 {
-                    DispatchGpu(cam, aspect);
-                }
-                else
-                {
-                    BakeCpu(aspect);
+                    var layer = kv.Value;
+                    if (layer.Holes.Count == 0 || layer.Mat == null)
+                    {
+                        layer.Hide();
+                        if (++layer.IdleFrames > 120)
+                            (staleKeys ?? (staleKeys = new List<long>())).Add(kv.Key);
+                        continue;
+                    }
+                    layer.IdleFrames = 0;
+
+                    if (_mod._computeKernelValid && _mod._compute != null)
+                        DispatchGpu(layer, cam, aspect);
+                    else
+                        BakeCpu(layer, aspect);
+
+                    layer.Mat.SetVector("_PEVTime", timeVec);
+                    QuadVisualHelpers.SyncFullscreenQuad(layer.Quad, layer.Renderer, cam, layer.SortingLayerId, layer.SortingOrder, visible: true);
                 }
 
-                _mat.SetVector("_PEVTime", new Vector4(_time * 0.05f, _time, _time * 2f, _time * 3f));
-                QuadVisualHelpers.SyncFullscreenQuad(_quad, _renderer, cam, sortingLayer, sortingOrder, visible: true);
+                if (staleKeys != null)
+                {
+                    for (int i = 0; i < staleKeys.Count; i++)
+                    {
+                        _layers[staleKeys[i]].Dispose();
+                        _layers.Remove(staleKeys[i]);
+                    }
+                }
             }
 
-            private void DispatchGpu(Camera cam, float aspect)
+            private void DispatchGpu(BlackHoleDepthLayer layer, Camera cam, float aspect)
             {
                 int w = Mathf.Clamp(cam.pixelWidth / 2, 160, 1920);
                 int h = Mathf.Clamp(cam.pixelHeight / 2, 90, 1080);
-                _lensRt = QuadVisualHelpers.EnsureRenderTexture(_lensRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
-                _styleRt = QuadVisualHelpers.EnsureRenderTexture(_styleRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
-                _colorRt = QuadVisualHelpers.EnsureRenderTexture(_colorRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                layer.LensRt = QuadVisualHelpers.EnsureRenderTexture(layer.LensRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                layer.StyleRt = QuadVisualHelpers.EnsureRenderTexture(layer.StyleRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                layer.ColorRt = QuadVisualHelpers.EnsureRenderTexture(layer.ColorRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
 
-                if (_buffer == null || _buffer.count < _holes.Count)
+                if (layer.Buffer == null || layer.Buffer.count < layer.Holes.Count)
                 {
-                    _buffer?.Release();
-                    _buffer = new ComputeBuffer(Mathf.Max(8, _holes.Count), 64);
+                    layer.Buffer?.Release();
+                    layer.Buffer = new ComputeBuffer(Mathf.Max(8, layer.Holes.Count), 64);
                 }
-                _buffer.SetData(_holes);
+                layer.Buffer.SetData(layer.Holes);
 
                 int kernel = _mod._compute.FindKernel("BuildLensData");
                 _mod._compute.SetInts("_Dimensions", w, h);
-                _mod._compute.SetInt("_HoleCount", _holes.Count);
+                _mod._compute.SetInt("_HoleCount", layer.Holes.Count);
                 _mod._compute.SetFloat("_Aspect", aspect);
-                _mod._compute.SetBuffer(kernel, "_Holes", _buffer);
-                _mod._compute.SetTexture(kernel, "_LensData", _lensRt);
-                _mod._compute.SetTexture(kernel, "_StyleData", _styleRt);
-                _mod._compute.SetTexture(kernel, "_ColorData", _colorRt);
+                _mod._compute.SetBuffer(kernel, "_Holes", layer.Buffer);
+                _mod._compute.SetTexture(kernel, "_LensData", layer.LensRt);
+                _mod._compute.SetTexture(kernel, "_StyleData", layer.StyleRt);
+                _mod._compute.SetTexture(kernel, "_ColorData", layer.ColorRt);
                 _mod._compute.Dispatch(kernel, (w + 7) / 8, (h + 7) / 8, 1);
 
-                _mat.SetTexture("_LensData", _lensRt);
-                _mat.SetTexture("_StyleData", _styleRt);
-                _mat.SetTexture("_ColorData", _colorRt);
+                layer.Mat.SetTexture("_LensData", layer.LensRt);
+                layer.Mat.SetTexture("_StyleData", layer.StyleRt);
+                layer.Mat.SetTexture("_ColorData", layer.ColorRt);
             }
 
-            private void BakeCpu(float aspect)
+            private void BakeCpu(BlackHoleDepthLayer layer, float aspect)
             {
                 const int w = 160, h = 90;
-                if (_lensCpu == null)
+                if (layer.LensCpu == null)
                 {
-                    _lensCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                    _styleCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                    _colorCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
-                    _lensPixels = new Color32[w * h];
-                    _stylePixels = new Color32[w * h];
-                    _colorPixels = new Color32[w * h];
+                    layer.LensCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    layer.StyleCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    layer.ColorCpu = new Texture2D(w, h, TextureFormat.RGBA32, false, true) { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                    layer.LensPixels = new Color32[w * h];
+                    layer.StylePixels = new Color32[w * h];
+                    layer.ColorPixels = new Color32[w * h];
                 }
 
                 float invAspect = 1f / Mathf.Max(aspect, 0.01f);
@@ -221,9 +269,9 @@ namespace PEV.Events.BlackHole
                         int bestIdx = -1;
                         float bestDx = 0f, bestDy = 0f, bestDist = 0f, bestRad = 0f;
 
-                        for (int i = 0; i < _holes.Count; i++)
+                        for (int i = 0; i < layer.Holes.Count; i++)
                         {
-                            var hole = _holes[i];
+                            var hole = layer.Holes[i];
                             float rad = Mathf.Min(Mathf.Abs(hole.halfX), Mathf.Abs(hole.halfY)) * Mathf.Clamp(hole.radiusScale, 0.2f, 1f);
                             if (rad <= 1e-5f) continue;
                             float dx = px - hole.centerX;
@@ -239,13 +287,13 @@ namespace PEV.Events.BlackHole
 
                         if (bestIdx < 0)
                         {
-                            _lensPixels[row + x] = neutralLens;
-                            _stylePixels[row + x] = zero;
-                            _colorPixels[row + x] = zero;
+                            layer.LensPixels[row + x] = neutralLens;
+                            layer.StylePixels[row + x] = zero;
+                            layer.ColorPixels[row + x] = zero;
                             continue;
                         }
 
-                        var hData = _holes[bestIdx];
+                        var hData = layer.Holes[bestIdx];
                         float core = Mathf.Clamp(hData.coreSize, 0.08f, 0.65f);
                         float rw = Mathf.Clamp(hData.ringWidth, 0.015f, 0.2f);
                         float edgeFade = 1f - Mathf.SmoothStep(0.94f, 1f, bestR);
@@ -256,17 +304,17 @@ namespace PEV.Events.BlackHole
                         float offU = Mathf.Clamp(bestDx * invD * bend * 0.5f, -0.075f, 0.075f);
                         float offV = Mathf.Clamp(bestDy * invD * bend * aspect * 0.5f, -0.075f, 0.075f);
 
-                        _lensPixels[row + x] = new Color32(
+                        layer.LensPixels[row + x] = new Color32(
                             ToByte(0.5f + offU / 0.15f),
                             ToByte(0.5f + offV / 0.15f),
                             ToByte(bestR),
                             ToByte(hData.opacity * edgeFade));
-                        _stylePixels[row + x] = new Color32(
+                        layer.StylePixels[row + x] = new Color32(
                             ToByte(core),
                             ToByte(rw),
                             ToByte(Mathf.Clamp01(hData.ringIntensity / 3f)),
                             255);
-                        _colorPixels[row + x] = new Color32(
+                        layer.ColorPixels[row + x] = new Color32(
                             ToByte(hData.red),
                             ToByte(hData.green),
                             ToByte(hData.blue),
@@ -274,31 +322,26 @@ namespace PEV.Events.BlackHole
                     }
                 }
 
-                _lensCpu.SetPixels32(_lensPixels); _lensCpu.Apply(false, false);
-                _styleCpu.SetPixels32(_stylePixels); _styleCpu.Apply(false, false);
-                _colorCpu.SetPixels32(_colorPixels); _colorCpu.Apply(false, false);
+                layer.LensCpu.SetPixels32(layer.LensPixels); layer.LensCpu.Apply(false, false);
+                layer.StyleCpu.SetPixels32(layer.StylePixels); layer.StyleCpu.Apply(false, false);
+                layer.ColorCpu.SetPixels32(layer.ColorPixels); layer.ColorCpu.Apply(false, false);
 
-                _mat.SetTexture("_LensData", _lensCpu);
-                _mat.SetTexture("_StyleData", _styleCpu);
-                _mat.SetTexture("_ColorData", _colorCpu);
+                layer.Mat.SetTexture("_LensData", layer.LensCpu);
+                layer.Mat.SetTexture("_StyleData", layer.StyleCpu);
+                layer.Mat.SetTexture("_ColorData", layer.ColorCpu);
             }
 
             private static byte ToByte(float v) => (byte)Mathf.RoundToInt(Mathf.Clamp01(v) * 255f);
 
-            private void Hide() => QuadVisualHelpers.SyncFullscreenQuad(_quad, _renderer, null, 0, 0, visible: false);
+            private void HideAll()
+            {
+                foreach (var l in _layers.Values) l.Hide();
+            }
 
             public void Dispose()
             {
-                Hide();
-                _buffer?.Release(); _buffer = null;
-                if (_lensRt != null) { _lensRt.Release(); UnityEngine.Object.Destroy(_lensRt); _lensRt = null; }
-                if (_styleRt != null) { _styleRt.Release(); UnityEngine.Object.Destroy(_styleRt); _styleRt = null; }
-                if (_colorRt != null) { _colorRt.Release(); UnityEngine.Object.Destroy(_colorRt); _colorRt = null; }
-                if (_lensCpu != null) { UnityEngine.Object.Destroy(_lensCpu); _lensCpu = null; }
-                if (_styleCpu != null) { UnityEngine.Object.Destroy(_styleCpu); _styleCpu = null; }
-                if (_colorCpu != null) { UnityEngine.Object.Destroy(_colorCpu); _colorCpu = null; }
-                if (_quad != null) { UnityEngine.Object.Destroy(_quad); _quad = null; }
-                if (_mat != null) { UnityEngine.Object.Destroy(_mat); _mat = null; }
+                foreach (var l in _layers.Values) l.Dispose();
+                _layers.Clear();
             }
         }
     }

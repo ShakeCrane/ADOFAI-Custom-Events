@@ -1,5 +1,6 @@
 // Pulse (Light Tier — pure JS, smooth fade-in/out overlay pulse with clean disposal)
 var activePulses = [];
+var pulseSeq = 0;
 
 function clearAll() {
   for (var i = 0; i < activePulses.length; i++) {
@@ -14,15 +15,25 @@ function onDispose() { clearAll(); }
 function onTrigger(inst, ctx) {
   var p = inst.params || {};
   var duration = Math.max(0.05, Number(p.duration != null ? p.duration : 4));
-  var startTime = ctx.isStartReplay && ctx.triggerTime > 0 ? ctx.triggerTime : ctx.songPosition;
+  if (!isFinite(duration)) duration = 4;
+
+  // Honor exact triggerTime even on floor 0 (triggerTime === 0), avoiding replay drift.
+  var hasExactTime = typeof ctx.triggerTime === "number" && isFinite(ctx.triggerTime);
+  var startTime = (ctx.isStartReplay && hasExactTime) ? ctx.triggerTime : (hasExactTime ? ctx.triggerTime : ctx.songPosition);
   if (ctx.isStartReplay && ctx.songPosition >= startTime + duration) return;
+
   var cycles = Math.max(0.25, Number(p.cycles != null ? p.cycles : 2));
   var size = Math.max(0.01, Number(p.size != null ? p.size : 0.8));
   var drift = Math.max(0, Number(p.drift != null ? p.drift : 0.25));
+  if (!isFinite(cycles)) cycles = 2;
+  if (!isFinite(size)) size = 0.8;
+  if (!isFinite(drift)) drift = 0.25;
   var color = String(p.color || "66ddff").replace(/^#/, "");
 
+  // Unique per-trigger overlay key prevents RepeatEvents re-triggers from clearing each other.
+  pulseSeq++;
   activePulses.push({
-    key: "pulse_" + inst.uid,
+    key: "pulse_" + inst.uid + "_" + pulseSeq,
     startTime: startTime,
     duration: duration,
     cycles: cycles,
@@ -38,11 +49,12 @@ function onUpdate(ctx) {
   for (var i = 0; i < activePulses.length; i++) {
     var b = activePulses[i];
     var elapsed = ctx.songPosition - b.startTime;
-    if (elapsed < 0 || elapsed >= b.duration) {
+    if (elapsed >= b.duration) {
       pev.overlay.clearBox(b.key);
       continue;
     }
     alive.push(b);
+    if (elapsed < 0) continue;
 
     var t = elapsed / b.duration;
     var fadeIn = Math.min(1, t / 0.12);
