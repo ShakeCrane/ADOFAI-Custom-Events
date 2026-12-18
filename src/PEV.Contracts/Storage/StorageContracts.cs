@@ -88,6 +88,7 @@ namespace PEV.Contracts.Storage
     /// <summary>Optional interface implemented by native modules to declare external chart assets required during export.</summary>
     public interface IExportAssetProvider
     {
+        /// <summary>An empty list confirms no sidecars. Null or an exception aborts this export.</summary>
         IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances);
     }
 }

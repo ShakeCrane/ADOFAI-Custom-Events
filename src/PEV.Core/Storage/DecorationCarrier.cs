@@ -1,4 +1,5 @@
 using System;
+using ADOFAI;
 using PEV.Model;
 
 namespace PEV.Storage
@@ -25,13 +26,39 @@ namespace PEV.Storage
             data = null;
             if (string.IsNullOrEmpty(maskingTarget)) return false;
             if (!maskingTarget.StartsWith(PayloadPrefix, StringComparison.Ordinal)) return false;
-            string body = maskingTarget.Substring(PayloadPrefix.Length).Trim();
+            string body = maskingTarget.Substring(PayloadPrefix.Length);
             data = EventInstanceData.ParseBody(body, out _);
             return data != null;
         }
 
+        // A path alone is only a candidate: ordinary charts can use e.g. pev/logo.png.
         public static bool IsOurs(string decorationImage) =>
             !string.IsNullOrEmpty(decorationImage) &&
-            decorationImage.StartsWith(MarkerPrefix, StringComparison.OrdinalIgnoreCase);
+            decorationImage.StartsWith(MarkerPrefix, StringComparison.Ordinal);
+
+        public static bool IsOurs(LevelEvent row) => row != null && row.eventType == LevelEventType.AddDecoration &&
+            IsOurs(row.GetString("decorationImage"), row.GetString("maskingTarget"));
+
+        public static bool IsOurs(string image, string maskingTarget) =>
+            Read(image, maskingTarget, out _) is EventInstanceData data && !data.IsPlaceholder;
+
+        // null = vanilla; a damaged pair remains attached read-only, without repairing either field.
+        internal static EventInstanceData Read(string image, string maskingTarget, out string error)
+        {
+            error = null;
+            if (!IsOurs(image) || maskingTarget == null || !maskingTarget.StartsWith(PayloadPrefix, StringComparison.Ordinal))
+                return null;
+            string body = maskingTarget.Substring(PayloadPrefix.Length);
+            var data = EventInstanceData.ParseBody(body, out error);
+            if (data == null)
+                data = new EventInstanceData { OriginalBody = body, UnparsedPayload = maskingTarget, IsPlaceholder = true };
+            else if (image != MarkerPrefix + data.Id)
+            {
+                error = $"decoration marker '{image}' does not match '{data.Id}'";
+                data.IsPlaceholder = true;
+            }
+            data.DecorationImage = image;
+            return data;
+        }
     }
 }

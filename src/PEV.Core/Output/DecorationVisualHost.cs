@@ -54,19 +54,15 @@ namespace PEV.Output
 
                 var go = deco.gameObject;
                 var tr = deco.transform;
-                var sr = go != null ? go.GetComponentInChildren<SpriteRenderer>(true) : null;
+                var sr = NativeSprite(deco);
                 int sortingLayer = sr != null ? sr.sortingLayerID : 0;
                 int sortingOrder = sr != null ? sr.sortingOrder : 0;
                 Color tint = sr != null ? sr.color : Color.white;
-                float opacity = 1f;
-                try { opacity = deco.opacity / 100f; } catch { }
+                float opacity = deco.opacity;
                 int depth = 0;
                 try { depth = deco.sourceLevelEvent != null ? deco.sourceLevelEvent.GetInt("depth") : 0; } catch { }
                 bool active = go != null && go.activeInHierarchy;
-                bool visible = active && opacity > 0.0001f &&
-                               tr != null &&
-                               Mathf.Abs(tr.lossyScale.x) > 1e-5f &&
-                               Mathf.Abs(tr.lossyScale.y) > 1e-5f;
+                bool visible = IsVisible(deco, sr);
 
                 handle = new DecorationVisualHandle(
                     uid, go, tr, sr, sortingLayer, sortingOrder, depth, active, visible, tint, opacity);
@@ -75,10 +71,26 @@ namespace PEV.Output
             return false;
         }
 
+        internal static SpriteRenderer NativeSprite(scrDecoration deco) =>
+            deco is scrVisualDecoration visual ? visual.spriteRenderer : deco.GetComponent<SpriteRenderer>();
+
+        internal static bool IsVisible(scrDecoration deco, SpriteRenderer renderer)
+        {
+            if (!deco.gameObject.activeInHierarchy || !deco.GetVisible()) return false;
+            // A mask uses its SpriteMask instead of the (deliberately disabled) sprite renderer.
+            if (!(deco is scrVisualDecoration visual && visual.isMask()))
+            {
+                if (!(deco.opacity > 0f)) return false;
+                if (renderer != null && (!renderer.enabled || !renderer.gameObject.activeInHierarchy)) return false;
+            }
+            var scale = deco.transform.lossyScale;
+            return Mathf.Abs(scale.x) > 1e-5f && Mathf.Abs(scale.y) > 1e-5f;
+        }
+
         public bool TryProjectViewportRect(EventUid uid, Camera camera, out Rect viewportRect)
         {
             viewportRect = default;
-            camera = camera ?? MainCamera;
+            if (camera == null) camera = MainCamera;
             if (camera == null || !TryGetVisual(uid, out var h) || h.Transform == null || !h.IsVisible)
                 return false;
 

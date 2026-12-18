@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using HarmonyLib;
 using PEV.Contracts.Output;
 using UnityEngine;
 
@@ -25,8 +26,7 @@ namespace PEV.Output
             {
                 if (Disposed) return;
                 Disposed = true;
-                Ducks.Remove(this);
-                ApplySongDuck();
+                if (Ducks.Remove(this)) ApplySongDuck();
             }
         }
 
@@ -120,7 +120,7 @@ namespace PEV.Output
                 if (!_disposed && Source != null)
                 {
                     Source.Stop();
-                    Source.time = 0f;
+                    if (Source.clip != null) Source.time = 0f;
                 }
             }
 
@@ -137,13 +137,14 @@ namespace PEV.Output
         private static readonly List<ManagedChannel> Channels = new List<ManagedChannel>();
         private static readonly List<DuckRequest> Ducks = new List<DuckRequest>();
         private static AudioSource _baseVolumeSource;
-        private static float _baseSongVolume = 1f;
+        private static SongVolume _volume;
+        private static SongDuckRunner _runner;
 
         private static scrConductor Conductor => ADOBase.conductor;
 
         public double SongDspZeroTime => Conductor != null ? Conductor.dspTimeSongPosZero : 0.0;
         public double CurrentDspTime => AudioSettings.dspTime;
-        public double SongPositionSeconds => Conductor != null ? Conductor.songposition_minusv : 0.0;
+        public double SongPositionSeconds => Conductor != null ? Conductor.songposition_minusi : 0.0;
         public float EffectivePitch => Conductor?.song != null ? Conductor.song.pitch : 1f;
         public bool IsSongPlaying => Conductor?.song != null && Conductor.song.isPlaying;
         public bool IsPaused
@@ -176,12 +177,15 @@ namespace PEV.Output
 
         public IDisposable RequestSongDuck(string ownerId, float gainMultiplier, int priority = 0)
         {
+            if (float.IsNaN(gainMultiplier) || float.IsInfinity(gainMultiplier))
+                throw new ArgumentOutOfRangeException(nameof(gainMultiplier));
             var req = new DuckRequest
             {
                 OwnerId = ownerId ?? "",
                 Gain = Mathf.Clamp01(gainMultiplier),
                 Priority = priority
             };
+            EnsureRunner();
             Ducks.Add(req);
             ApplySongDuck();
             return req;
@@ -197,10 +201,19 @@ namespace PEV.Output
             foreach (var ch in Channels) ch.Resume();
         }
 
-        internal static void OnRewindAll()
+        internal static void OnRewindOwner(string ownerId)
         {
-            foreach (var ch in Channels) ch.Rewind();
-            ApplySongDuck();
+            if (string.IsNullOrEmpty(ownerId)) return;
+            foreach (var ch in Channels)
+                if (string.Equals(ch.OwnerId, ownerId, StringComparison.Ordinal)) ch.Rewind();
+            // A rewind keeps the session and its duck handles alive. A playback
+            // exit disposes them via ClearOwner instead.
+            foreach (var duck in Ducks)
+                if (string.Equals(duck.OwnerId, ownerId, StringComparison.Ordinal))
+                {
+                    ApplySongDuck();
+                    break;
+                }
         }
 
         internal static void ClearOwner(string ownerId)
@@ -208,46 +221,121 @@ namespace PEV.Output
             if (string.IsNullOrEmpty(ownerId)) return;
             foreach (var ch in Channels.ToArray())
                 if (string.Equals(ch.OwnerId, ownerId, StringComparison.Ordinal)) ch.Dispose();
-            Ducks.RemoveAll(d => string.Equals(d.OwnerId, ownerId, StringComparison.Ordinal));
-            ApplySongDuck();
+            int removed = Ducks.RemoveAll(d =>
+            {
+                if (!string.Equals(d.OwnerId, ownerId, StringComparison.Ordinal)) return false;
+                d.Disposed = true;
+                return true;
+            });
+            if (removed != 0) ApplySongDuck();
         }
 
         internal static void ClearAll()
         {
             foreach (var ch in Channels.ToArray()) ch.Dispose();
-            Channels.Clear();
+            foreach (var d in Ducks) d.Disposed = true;
             Ducks.Clear();
-            RestoreBaseVolume();
+            ApplySongDuck();
+        }
+
+        // Never infer a baseline by dividing (gain can be zero). A host write
+        // between two samples, or immediately before Dispose, supersedes ours.
+        internal struct SongVolume
+        {
+            private bool _applied;
+            private float _native, _last;
+
+            internal float Apply(float current, float gain)
+            {
+                if (!_applied || current != _last) _native = current;
+                _applied = true;
+                return _last = _native * gain;
+            }
+
+            internal float Release(float current)
+            {
+                float result = _applied && current == _last ? _native : current;
+                _applied = false;
+                return result;
+            }
+        }
+
+        private static void EnsureRunner()
+        {
+            if (_runner != null) return;
+            var go = new GameObject("PEV.SongDuck");
+            UnityEngine.Object.DontDestroyOnLoad(go);
+            _runner = go.AddComponent<SongDuckRunner>();
         }
 
         private static void ApplySongDuck()
         {
-            var song = Conductor?.song;
-            if (song == null) return;
-            if (_baseVolumeSource != null && !ReferenceEquals(_baseVolumeSource, song))
-                RestoreBaseVolume();
-
             if (Ducks.Count == 0)
             {
                 RestoreBaseVolume();
+                if (!ReferenceEquals(_runner, null) && _runner != null)
+                {
+                    _runner.enabled = false;
+                    UnityEngine.Object.Destroy(_runner.gameObject);
+                }
+                _runner = null;
                 return;
             }
-            if (_baseVolumeSource == null)
-            {
-                _baseVolumeSource = song;
-                _baseSongVolume = song.volume;
-            }
-            float minGain = 1f;
-            for (int i = 0; i < Ducks.Count; i++)
-                if (Ducks[i].Gain < minGain) minGain = Ducks[i].Gain;
-            song.volume = Mathf.Clamp01(_baseSongVolume * minGain);
+            var song = Conductor?.song;
+            if (!ReferenceEquals(song, _baseVolumeSource)) RestoreBaseVolume();
+            if (song == null) return;
+            _baseVolumeSource = song;
+            float gain = 1f;
+            foreach (var request in Ducks) gain = Math.Min(gain, request.Gain);
+            float current = song.volume;
+            float next = _volume.Apply(current, gain);
+            if (next != current) song.volume = next;
         }
 
         private static void RestoreBaseVolume()
         {
-            if (_baseVolumeSource == null) return;
-            try { _baseVolumeSource.volume = _baseSongVolume; } catch { }
+            var song = _baseVolumeSource;
             _baseVolumeSource = null;
+            if (!ReferenceEquals(song, null) && song != null)
+            {
+                float current = song.volume;
+                float next = _volume.Release(current);
+                if (current != next) song.volume = next;
+            }
+            _volume = default;
+        }
+
+        [DefaultExecutionOrder(30000)]
+        private sealed class SongDuckRunner : MonoBehaviour
+        {
+            // Pick up new sources, music start coroutines and native volume tweens.
+            private void LateUpdate() => ApplySongDuck();
+        }
+
+        // Native code snapshots the volume at Start and DuckSongStart. Checkpoint
+        // writes can coincide with our last value (especially during a full mute).
+        [HarmonyPatch]
+        private static class NativeSongVolumePatch
+        {
+            private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(scrConductor), "Start");
+                yield return AccessTools.Method(typeof(scrConductor), "SetupConductorWithLevelData");
+                yield return AccessTools.Method(typeof(scrConductor), "DuckSongStart");
+                yield return AccessTools.Method(typeof(scrConductor), "DuckSongStop");
+                yield return AccessTools.Method(typeof(scrController), "Checkpoint_Update");
+                yield return AccessTools.Method(typeof(scrController), "Checkpoint_Exit");
+            }
+
+            private static void Prefix()
+            {
+                if (Ducks.Count != 0) RestoreBaseVolume();
+            }
+
+            private static void Finalizer()
+            {
+                if (Ducks.Count != 0) ApplySongDuck();
+            }
         }
     }
 }

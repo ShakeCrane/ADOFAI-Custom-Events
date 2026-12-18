@@ -2,227 +2,170 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
+using ADOFAI;
 using HarmonyLib;
-using Newtonsoft.Json.Linq;
-using PEV.Contracts.Storage;
 using PEV.Core;
 using PEV.Loading;
 using PEV.Storage;
 
 namespace PEV.Editor
 {
-    /// <summary>
-    /// Adds chart-declared .event packages, explicit File parameters, and IExportAssetProvider assets
-    /// to ADOFAI's export file list while filtering out virtual carrier markers.
-    /// Never blindly includes arbitrary String parameters or non-.event files.
-    /// </summary>
+    // The vanilla collector and local export both save over the source before validating.
+    // Use the same read-only snapshot for missing-file checks, local ZIPs and Workshop staging.
     [HarmonyPatch]
     internal static class ChartExport
     {
-        private static System.Reflection.MethodBase TargetMethod() => AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles",
+        private static MethodBase TargetMethod() => AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles",
             new[] { typeof(string), typeof(bool).MakeByRefType(), typeof(DLCManager[]).MakeByRefType() });
 
-        private static void Prefix(out bool __state)
+        private static bool Prefix(scnEditor __instance, string __0, ref bool __1, ref DLCManager[] __2, ref List<string> __result)
         {
-            __state = ChartPackages.Exporting;
-            ChartPackages.Exporting = true;
-        }
-
-        private static void Postfix(ref List<string> __result, ref bool uploadable)
-        {
-            if (__result == null) return;
             try
             {
-                string directory = null;
-                try { directory = scnGame.instance != null ? Path.GetDirectoryName(scnGame.instance.levelPath) : null; } catch { }
-                if (string.IsNullOrEmpty(directory))
-                {
-                    try { directory = !string.IsNullOrEmpty(ADOBase.levelPath) ? Path.GetDirectoryName(ADOBase.levelPath) : null; } catch { }
-                }
-                if (string.IsNullOrEmpty(directory))
-                    directory = ChartPackages.CurrentChartDirectory;
-                if (string.IsNullOrEmpty(directory))
-                {
-                    string firstChart = __result.FirstOrDefault(p => p != null && p.EndsWith(".adofai", StringComparison.OrdinalIgnoreCase));
-                    if (!string.IsNullOrEmpty(firstChart)) directory = Path.GetDirectoryName(firstChart);
-                }
-                if (string.IsNullOrEmpty(directory)) return;
-                var known = new HashSet<string>(__result, StringComparer.OrdinalIgnoreCase);
-                ILookup<string, PEV.Model.EventManifest> definitions = null;
-
-                foreach (string level in __result.Where(path => path.EndsWith(".adofai", StringComparison.OrdinalIgnoreCase)).ToArray())
-                {
-                    if (!File.Exists(level)) continue;
-                    Dictionary<string, object> root;
-                    try
-                    {
-                        root = JObject.Parse(File.ReadAllText(level)).ToObject<Dictionary<string, object>>();
-                    }
-                    catch (Exception parseEx)
-                    {
-                        Plugin.Log($"export skipped unreadable chart '{level}': {parseEx.Message}");
-                        uploadable = false;
-                        continue;
-                    }
-
-                    var state = ChartDependencies.Read(root);
-                    foreach (var entry in state.Entries)
-                    {
-                        if (string.IsNullOrEmpty(entry.File) ||
-                            !entry.File.EndsWith(".event", StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        string path = ChartPackages.ResolveChartAsset(entry.File, directory);
-                        if (path != null && known.Add(path)) __result.Add(path);
-                    }
-
-                    foreach (var data in ChartDependencies.UsedEvents(root))
-                    {
-                        if (definitions == null)
-                            definitions = EventLoader.ScanChartDirectory(directory).Loaded
-                                .ToLookup(manifest => manifest.Id, StringComparer.Ordinal);
-                        var allForEvent = definitions[data.Id].ToList();
-                        if (allForEvent.Count == 0)
-                        {
-                            Plugin.Log($"export warning: missing .event package for '{data.Id}'");
-                            uploadable = false;
-                            continue;
-                        }
-
-                        var candidates = allForEvent.Where(manifest =>
-                        {
-                            string declaredFile = state.Entries.FirstOrDefault(item =>
-                                string.Equals(item.PackageId, manifest.PackageId, StringComparison.Ordinal))?.File;
-                            return string.IsNullOrEmpty(declaredFile) ||
-                                string.Equals(Path.GetFileName(manifest.SourcePath), declaredFile, StringComparison.OrdinalIgnoreCase);
-                        }).ToList();
-
-                        if (candidates.Count != 1)
-                        {
-                            Plugin.Log($"export warning: ambiguous provider ({candidates.Count}) for '{data.Id}'");
-                            uploadable = false;
-                            continue;
-                        }
-
-                        string source = candidates[0].SourcePath;
-                        if (known.Add(source)) __result.Add(source);
-
-                        // Only include explicitly typed File parameters (never arbitrary String params!).
-                        foreach (var param in candidates[0].Params)
-                        {
-                            bool isExplicitFile = string.Equals(param.Type, "File", StringComparison.Ordinal) ||
-                                !string.IsNullOrEmpty(param.FileKind);
-                            if (!isExplicitFile) continue;
-
-                            string value = null;
-                            if (data.Raw.TryGetValue(param.Name, out var stored))
-                            {
-                                if (stored == null || stored.Type == JTokenType.Null)
-                                {
-                                    value = null;
-                                }
-                                else if (stored.Type == JTokenType.String)
-                                {
-                                    value = stored.Value<string>();
-                                }
-                                else
-                                {
-                                    Plugin.Log($"export warning: file parameter '{param.Name}' on '{data.Id}' is not a string ({stored.Type})");
-                                    uploadable = false;
-                                    continue;
-                                }
-                            }
-                            else
-                            {
-                                value = param.Default as string;
-                            }
-                            if (!string.IsNullOrWhiteSpace(value))
-                                TryIncludeExternalAsset(value, required: true, directory, known, __result, ref uploadable);
-                        }
-                    }
-                }
-
-                // Collect explicitly declared external assets from active IExportAssetProvider modules.
-                var liveLevel = ADOBase.editor?.levelData ?? scnGame.instance?.levelData;
-                if (liveLevel != null)
-                {
-                    foreach (var pkg in ChartPackages.Active)
-                    {
-                        if (!(pkg.NativeModule is IExportAssetProvider provider)) continue;
-                        var instances = LevelStorage.CollectSnapshots(liveLevel, pkg.PackageId);
-                        if (instances.Count == 0) continue;
-                        IReadOnlyList<ExportAssetRequest> reqs = null;
-                        try { reqs = provider.CollectExportAssets(instances); }
-                        catch (Exception e) { Plugin.Log($"[{pkg.PackageId}] CollectExportAssets failed: {e.Message}"); }
-                        if (reqs == null) continue;
-                        foreach (var req in reqs)
-                            TryIncludeExternalAsset(req.RelativePath, req.Required, directory, known, __result, ref uploadable);
-                    }
-                }
-
-                // Drop virtual carrier markers (pev/<eventId>) which are not real image files.
-                string baseRoot = Path.GetFullPath(directory).TrimEnd(Path.DirectorySeparatorChar) +
-                                  Path.DirectorySeparatorChar;
-                __result.RemoveAll(path =>
-                {
-                    string full;
-                    try { full = Path.GetFullPath(path); } catch { return false; }
-                    if (!full.StartsWith(baseRoot, StringComparison.OrdinalIgnoreCase)) return false;
-                    if (File.Exists(full)) return false;
-                    string relative = full.Substring(baseRoot.Length).Replace('\\', '/');
-                    return DecorationCarrier.IsOurs(relative);
-                });
+                if (!NeedsExport(__instance.levelData, ADOBase.levelPath)) return true;
+                var archive = Collect(__instance, __0, out bool uploadable, out var dlc);
+                __result = archive.StagedFiles;
+                __2 = dlc;
+                // PublishToSteam copies files again by basename. Never send a flattened tree.
+                __1 = uploadable && !archive.HasSubdirectories;
+                if (archive.HasSubdirectories) Report(__instance, "Workshop cannot preserve subdirectories. Use local export.");
             }
             catch (Exception e)
             {
-                Plugin.Log("chart event export discovery failed: " + e.Message);
-                uploadable = false;
+                __1 = false;
+                __2 = Array.Empty<DLCManager>();
+                __result = new List<string>();
+                Report(__instance, e.Message);
+            }
+            return false;
+        }
+
+        // Only the in-memory main chart is authoritative. On a plain chart even a
+        // neighbouring .event file must not replace the host's save, ZIP or upload path.
+        internal static bool NeedsExport(LevelData level, string path)
+        {
+            if (ExportManifest.HasExtension(level)) return true;
+            if (string.IsNullOrEmpty(path)) return false;
+            path = Path.GetFullPath(path);
+            foreach (string world in scnGame.GetWorldPaths(path, excludeMain: true))
+                if (ExportManifest.HasExtension(ReadWorld(world))) return true;
+            return false;
+        }
+
+        private static string ReadWorld(string world)
+        {
+            string source = ChartPackages.ResolveChartAsset(Path.GetFileName(world), Path.GetDirectoryName(world));
+            if (source == null) throw new InvalidDataException("Missing or unsafe world: " + world);
+            return File.ReadAllText(source);
+        }
+
+        private static void Report(scnEditor editor, string error)
+        {
+            Plugin.Log("Export failed: " + error);
+            editor.ShowNotification(RDString.Get("editor.notification.exportFailed") + ": " + error, null, 6f);
+        }
+
+        private static string Snapshot(LevelData level)
+        {
+            // Encoding synchronizes carriers and identities. Work only on a detached
+            // history snapshot. LevelData.Copy omits this serialized setting.
+            var copy = level.Copy();
+            copy.disableV15Features = level.disableV15Features;
+            return copy.Encode();
+        }
+
+        private static ExportArchive Collect(scnEditor editor, string stage, out bool uploadable, out DLCManager[] required)
+        {
+            string path = Path.GetFullPath(ADOBase.levelPath);
+            if (!ChartPackages.CanSave(editor.levelData) ||
+                !string.Equals(ChartPackages.CurrentChartDirectory, Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidDataException("Changed chart directory or session. Save or reopen the chart before export.");
+            var archive = new ExportArchive(Path.GetDirectoryName(path), stage);
+            var plan = new ExportManifest(archive, Plugin.Log);
+            var dlc = new HashSet<DLCManager>();
+            bool canUpload = true;
+            bool previous = ChartPackages.Exporting;
+            ChartPackages.Exporting = true;
+            try
+            {
+                void Add(string name, string text)
+                {
+                    plan.AddChart(name, text);
+                    // Preserve the host's DLC and mod requirements without opening a new session.
+                    var root = GDMiniJSON.Json.Deserialize(text) as Dictionary<string, object>;
+                    if (root == null) throw new InvalidDataException("Unreadable chart: " + name);
+                    var level = new LevelData();
+                    level.Decode(root, out var status);
+                    if (status == LoadResult.ModRequired) canUpload = false;
+                    else if (status != LoadResult.Successful) throw new InvalidDataException(name + ": " + status);
+                    level.RefreshRequiredDLC();
+                    dlc.UnionWith(level.requiredDLC);
+                }
+
+                Add("main.adofai", Snapshot(editor.levelData));
+                int number = 0;
+                foreach (string world in scnGame.GetWorldPaths(path, excludeMain: true))
+                    Add("sub" + (++number) + ".adofai", ReadWorld(world));
+                uploadable = canUpload;
+                required = dlc.ToArray();
+                return archive;
+            }
+            finally { ChartPackages.Exporting = previous; }
+        }
+
+        [HarmonyPatch(typeof(scnEditor), "GetMissingFiles")]
+        internal static class Preflight
+        {
+            private static bool Prefix(scnEditor __instance, ref List<string> __result)
+            {
+                try
+                {
+                    if (!NeedsExport(__instance.levelData, ADOBase.levelPath)) return true;
+                    Collect(__instance, null, out _, out _);
+                    __result = new List<string>();
+                }
+                catch (Exception e)
+                {
+                    Plugin.Log("Export preflight failed: " + e.Message);
+                    __result = new List<string> { e.Message };
+                }
+                return false;
             }
         }
 
-        private static void TryIncludeExternalAsset(
-            string value,
-            bool required,
-            string directory,
-            HashSet<string> known,
-            List<string> result,
-            ref bool uploadable)
+        [HarmonyPatch(typeof(scnEditor), "ExportLevel")]
+        internal static class Local
         {
-            if (string.IsNullOrWhiteSpace(value)) return;
-            if (!EventLoader.IsPackageRelativePath(value))
+            private static bool Prefix(scnEditor __instance, bool __0)
             {
-                if (required)
+                if (__0) return true; // Keep the host's asynchronous Steam workflow.
+                string stage = null;
+                try
                 {
-                    Plugin.Log($"export warning: asset path '{value}' is not chart-relative");
-                    uploadable = false;
+                    if (!NeedsExport(__instance.levelData, ADOBase.levelPath)) return true;
+                    // UnityFileDialog is an optional game assembly, not part of the PEV ABI.
+                    var save = AccessTools.Method("UnityFileDialog.FileBrowser:SaveFile");
+                    string target = (string)save.Invoke(null, new object[] {
+                        Persistence.GetLastUsedFolder(), "level.adozip", RDString.Get("editor.dialog.adofaizipDescription"),
+                        new[] { "adozip" }, RDString.Get("editor.dialog.exportLevel") });
+                    if (string.IsNullOrEmpty(target)) return false;
+                    if (!target.EndsWith(".adozip", StringComparison.OrdinalIgnoreCase)) target += ".adozip";
+                    stage = Path.Combine(Path.GetTempPath(), "PEV-" + Guid.NewGuid().ToString("N"));
+                    Collect(__instance, stage, out _, out _).WriteZip(target);
+                    __instance.ShowNotification(RDString.Get("editor.notification.levelExported"));
                 }
-                return;
-            }
-            if (value.IndexOfAny(new[] { '/', '\\' }) >= 0)
-            {
-                // ADOFAI's built-in ZIP writer flattens basenames; flag clearly instead of silently dropping!
-                if (required)
+                catch (Exception e) { Report(__instance, e.Message); }
+                finally
                 {
-                    Plugin.Log($"export warning: subdirectory asset '{value}' cannot be packed flat by ADOFAI ZIP export");
-                    uploadable = false;
+                    if (stage != null && Directory.Exists(stage))
+                    {
+                        try { Directory.Delete(stage, true); }
+                        catch (Exception e) { Plugin.Log("Export temporary directory cleanup: " + e.Message); }
+                    }
                 }
-                return;
+                return false;
             }
-            string path = ChartPackages.ResolveChartAsset(value, directory);
-            if (path != null && File.Exists(path))
-            {
-                if (known.Add(path)) result.Add(path);
-            }
-            else if (required)
-            {
-                Plugin.Log($"export warning: required chart asset missing: {value}");
-                uploadable = false;
-            }
-        }
-
-        private static Exception Finalizer(Exception __exception, bool __state)
-        {
-            ChartPackages.Exporting = __state;
-            return __exception;
         }
     }
 }

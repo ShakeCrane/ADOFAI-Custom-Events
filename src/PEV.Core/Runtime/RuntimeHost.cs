@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using ADOFAI;
+using HarmonyLib;
+using PEV.Bridge;
 using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
 using PEV.Contracts.Storage;
@@ -14,21 +16,8 @@ using UnityEngine;
 
 namespace PEV.Runtime
 {
-    /// <summary>
-    /// Surface 4: Unified lifecycle host driving both Native (IEventRuntime) and Light Tier (ScriptSandbox)
-    /// packages across CompileChart, SessionStart, deterministic stable-ordered Trigger, FrameUpdate,
-    /// LateUpdate, Pause, and Rewind. Never instantiates idle packages with zero instances on the chart.
-    /// </summary>
     internal sealed class RuntimeHost : MonoBehaviour
     {
-        private sealed class ActivePackageRuntime
-        {
-            internal string PackageId;
-            internal IEventRuntime Runtime;
-            internal List<IParamSnapshot> Instances;
-            internal List<(int Floor, double TriggerTime, IParamSnapshot Snapshot, bool Fired)> ActionQueue;
-        }
-
         private sealed class SessionInfo : IRuntimeSession
         {
             public string ResourceOwnerId { get; set; }
@@ -38,143 +27,188 @@ namespace PEV.Runtime
             public IReadOnlyList<IParamSnapshot> PackageInstances { get; set; }
         }
 
+        private sealed class Playback
+        {
+            internal readonly TriggerSchedule Schedule;
+            internal readonly List<(string Owner, IEventRuntime Runtime, IReadOnlyList<IParamSnapshot> Instances)> Targets = new();
+            internal bool Started, Rewinding;
+            internal Playback(IReadOnlyList<IParamSnapshot> chart) => Schedule = new TriggerSchedule(chart);
+
+            internal void Add(string owner, IEventRuntime runtime, IReadOnlyList<IParamSnapshot> instances)
+            {
+                if (runtime == null) return;
+                if (this != _active) { runtime.Dispose(); return; }
+                Schedule.Add(runtime, instances);
+                Targets.Add((owner, runtime, instances));
+            }
+        }
+
         private static RuntimeHost _instance;
-        private static readonly List<ActivePackageRuntime> ActiveRuntimes = new List<ActivePackageRuntime>();
-        private static bool _sessionArmed;
-        private static bool _wasPlaying;
-        private static int _lastFloor = -1;
+        private static Playback _active;
 
         internal static RuntimeHost Ensure()
         {
             if (_instance != null) return _instance;
             var go = new GameObject("PEV.RuntimeHost");
             DontDestroyOnLoad(go);
-            _instance = go.AddComponent<RuntimeHost>();
-            return _instance;
+            return _instance = go.AddComponent<RuntimeHost>();
         }
 
         internal static void Shutdown()
         {
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
+            var old = _active;
+            _active = null;
+            if (_instance != null) Destroy(_instance.gameObject);
+            _instance = null;
+            if (old == null) return;
+            old.Schedule.Cancel();
+            foreach (var target in old.Targets)
             {
-                try { ActiveRuntimes[i].Runtime?.Dispose(); }
-                catch (Exception e) { Plugin.Log($"[{ActiveRuntimes[i].PackageId}] runtime dispose failed: {e.Message}"); }
+                try { target.Runtime.Dispose(); }
+                catch (Exception e) { FaultGuardedModule.Report(target.Owner, "Dispose", e); }
             }
-            ActiveRuntimes.Clear();
-            _sessionArmed = false;
-            _wasPlaying = false;
-            _lastFloor = -1;
-            CameraArbitratorHost.ClearAll();
-            Bridge.GameControlArbitratorHost.ClearAll();
+        }
+
+        private static List<IParamSnapshot> Enabled(LevelData level) =>
+            LevelStorage.CollectSnapshots(level).Where(s => s.Enabled).ToList();
+
+        // LINQ GroupBy preserves first appearance both across packages and within each slice.
+        private static IEnumerable<(ChartPackages.LoadedPackage Package, IReadOnlyList<IParamSnapshot> Rows)> Packages(
+            List<IParamSnapshot> all)
+        {
+            var packages = ChartPackages.Active.ToDictionary(p => p.PackageId, StringComparer.Ordinal);
+            foreach (var group in all.GroupBy(s => s.PackageId, StringComparer.Ordinal))
+                if (packages.TryGetValue(group.Key, out var package)) yield return (package, group.ToList().AsReadOnly());
+        }
+
+        internal static IEnumerable<(string Path, IReadOnlyList<IParamSnapshot> Rows)> ScriptSlices(
+            ChartPackages.LoadedPackage package, IReadOnlyList<IParamSnapshot> rows)
+        {
+            if (package.Primary.Tier != RuntimeTier.Script && package.Primary.Tier != RuntimeTier.Hybrid) yield break;
+            var paths = package.Events.Where(e => !string.IsNullOrWhiteSpace(e.ScriptEntry))
+                .ToDictionary(e => e.Id, e => e.ScriptEntry, StringComparer.Ordinal);
+            foreach (var group in rows.Where(s => s.Enabled && paths.ContainsKey(s.EventId))
+                         .GroupBy(s => paths[s.EventId], StringComparer.OrdinalIgnoreCase))
+                yield return (group.Key, group.ToList().AsReadOnly());
+        }
+
+        private static IEventRuntime Native(ChartPackages.LoadedPackage pkg, IReadOnlyList<IParamSnapshot> rows,
+            bool compile, int floor, out string owner)
+        {
+            owner = FaultGuardedModule.NextScopedOwner(pkg.PackageId, compile ? "compile" : "rt");
+            IEventRuntime rt = null;
+            try
+            {
+                return rt = pkg.NativeModule.CreateRuntime(new SessionInfo
+                {
+                    ResourceOwnerId = owner, IsCompileOnly = compile, IsEditorPlaytest = ADOBase.isLevelEditor,
+                    StartFloor = floor, PackageInstances = rows
+                });
+            }
+            finally
+            {
+                if (rt == null && ResourceScopeRegistry.IsActive(owner)) ResourceScopeRegistry.CleanupOwner(owner);
+            }
+        }
+
+        private static bool Prepare(LevelData level)
+        {
+            if (level == null || ChartPackages.Exporting || !ChartPackages.IsCurrent(level)) return false;
+            ChartPackages.RefreshActive(level);
+            return ChartPackages.IsCurrent(level) && ChartPackages.Active.Count != 0;
         }
 
         internal static void CompileChart(IChartCompiler compiler, LevelData level)
         {
-            if (compiler == null || level == null) return;
-            foreach (var pkg in ChartPackages.Active)
+            if (compiler == null || !Prepare(level)) return;
+            foreach (var (pkg, rows) in Packages(Enabled(level)))
             {
-                // Compile only enabled instances, and skip idle packages with zero instances.
-                var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId)
-                    .Where(s => s.Enabled)
-                    .ToList();
-                if (instances.Count == 0) continue;
-
-                if (pkg.NativeModule != null)
+                if (!ChartPackages.IsCurrent(level)) return;
+                using var package = (compiler as ChartCompilerHost)?.BeginBatch();
+                var emitter = package ?? compiler;
+                try
                 {
-                    string compileOwner = FaultGuardedModule.NextScopedOwner(pkg.PackageId, "compile");
-                    using (var tempRt = pkg.NativeModule.CreateRuntime(new SessionInfo
+                    if (pkg.NativeModule != null)
                     {
-                        ResourceOwnerId = compileOwner,
-                        IsCompileOnly = true,
-                        IsEditorPlaytest = ADOBase.isLevelEditor,
-                        StartFloor = 0,
-                        PackageInstances = instances
-                    }))
-                    {
-                        tempRt?.OnCompileChart(compiler, instances);
+                        using var native = Native(pkg, rows, true, 0, out _);
+                        native?.OnCompileChart(emitter, rows);
+                        if (pkg.NativeModule is FaultGuardedModule { Faulted: true } ||
+                            native is FaultGuardedRuntime { Faulted: true }) continue;
                     }
-                }
-
-                if (pkg.Primary.Tier == RuntimeTier.Script || pkg.Primary.Tier == RuntimeTier.Hybrid)
-                {
-                    foreach (var group in GroupScriptSlices(pkg, instances))
+                    foreach (var (path, instances) in ScriptSlices(pkg, rows))
                     {
-                        if (group.Instances.Count == 0) continue;
-                        string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
-                        if (!string.IsNullOrEmpty(js))
-                        {
-                            var staging = compiler as Bridge.ChartCompilerHost;
-                            int cp = staging?.BeginPackageTransaction() ?? 0;
-                            using (var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance))
-                            {
-                                sb.OnCompileChart(compiler, group.Instances);
-                                if (sb.IsFaulted) staging?.RollbackPackageTransaction(cp);
-                                else staging?.CommitPackageTransaction();
-                            }
-                        }
+                        if (package?.Rejected == true) break;
+                        var js = pkg.Context.Assets.ReadAllText(path);
+                        if (js == null) throw new InvalidOperationException("unreadable script: " + path);
+                        using var sandbox = new ScriptSandbox(pkg.PackageId, js, pkg.Context, CoreServices.Instance, compileOnly: true);
+                        sandbox.OnCompileChart(emitter, instances);
+                        if (sandbox.IsFaulted) package?.Reject();
                     }
+                    package?.Commit();
                 }
+                catch (Exception e) { FaultGuardedModule.Report(pkg.PackageId, "CompileChart", e); }
             }
         }
 
-        internal void Rebuild(LevelData level)
+        internal static void RebuildForLevel(LevelData level)
         {
-            Shutdown();
-            if (level == null || ChartPackages.Active.Count == 0) return;
+            if (ADOBase.isLevelEditor) { Shutdown(); return; }
+            StartPlayback(level);
+        }
 
-            int startFloor = ResolveStartFloor();
-            bool isEditor = ADOBase.isLevelEditor;
+        internal void Rebuild(LevelData level) => RebuildForLevel(level);
+        internal static void RebuildFromEditor()
+        {
+            var editor = ADOBase.editor;
+            if (editor != null && !editor.inStrictlyEditingMode) StartPlayback(editor.levelData);
+        }
 
-            foreach (var pkg in ChartPackages.Active)
+        // Escape enters this method before TogglePause and before the editor resumes previews.
+        // gameworld alone also changes during FreeRoam and cannot signal the end of a session.
+        [HarmonyPatch(typeof(scnEditor), nameof(scnEditor.SwitchToEditMode))]
+        private static class ExitPlayModePatch
+        {
+            private static void Prefix(scnEditor __instance)
             {
-                var instances = LevelStorage.CollectSnapshots(level, pkg.PackageId);
-                if (instances.Count == 0 || !instances.Any(i => i.Enabled)) continue;
-
-                if (pkg.NativeModule != null)
-                {
-                    string rtOwner = FaultGuardedModule.NextScopedOwner(pkg.PackageId, "rt");
-                    var nativeRt = pkg.NativeModule.CreateRuntime(new SessionInfo
-                    {
-                        ResourceOwnerId = rtOwner,
-                        IsCompileOnly = false,
-                        IsEditorPlaytest = isEditor,
-                        StartFloor = startFloor,
-                        PackageInstances = instances
-                    });
-                    if (nativeRt != null)
-                    {
-                        ActiveRuntimes.Add(new ActivePackageRuntime
-                        {
-                            PackageId = rtOwner,
-                            Runtime = nativeRt,
-                            Instances = instances,
-                            ActionQueue = BuildActionQueue(instances)
-                        });
-                    }
-                }
-
-                if (pkg.Primary.Tier == RuntimeTier.Script || pkg.Primary.Tier == RuntimeTier.Hybrid)
-                {
-                    foreach (var group in GroupScriptSlices(pkg, instances))
-                    {
-                        if (group.Instances.Count == 0) continue;
-                        string js = pkg.Context.Assets.ReadAllText(group.ScriptPath);
-                        if (string.IsNullOrEmpty(js)) continue;
-                        var sb = new ScriptSandbox(group.OwnerId, js, pkg.Context, CoreServices.Instance);
-                        ActiveRuntimes.Add(new ActivePackageRuntime
-                        {
-                            PackageId = group.OwnerId,
-                            Runtime = sb,
-                            Instances = group.Instances,
-                            ActionQueue = BuildActionQueue(group.Instances)
-                        });
-                    }
-                }
+                if (_active != null && __instance == ADOBase.editor) NotifyRewind(0, false);
             }
+        }
 
-            _sessionArmed = ActiveRuntimes.Count > 0;
-            _wasPlaying = false;
-            _lastFloor = -1;
+        private static void StartPlayback(LevelData level)
+        {
+            if (level == null || ChartPackages.Exporting || !ChartPackages.IsCurrent(level)) return;
+            Shutdown();
+            // A synchronous close or refresh callback can already have started a newer playback.
+            if (!Prepare(level) || _active != null) return;
+            var all = Enabled(level);
+            if (all.Count == 0) return;
+            var playback = _active = new Playback(all);
+            int floor = ResolveStartFloor();
+            foreach (var (pkg, rows) in Packages(all))
+            {
+                if (_active != playback) return;
+                try
+                {
+                    if (pkg.NativeModule != null)
+                    {
+                        var runtime = Native(pkg, rows, false, floor, out string owner);
+                        playback.Add(owner, runtime, rows);
+                    }
+                    foreach (var (path, instances) in ScriptSlices(pkg, rows))
+                    {
+                        if (_active != playback) return;
+                        string js = pkg.Context.Assets.ReadAllText(path);
+                        if (js == null) throw new InvalidOperationException("unreadable script: " + path);
+                        var sandbox = new ScriptSandbox(pkg.PackageId, js, pkg.Context, CoreServices.Instance);
+                        if (sandbox.IsFaulted) sandbox.Dispose();
+                        else playback.Add(sandbox.ScopeOwnerId, sandbox, instances);
+                    }
+                }
+                catch (Exception e) { FaultGuardedModule.Report(pkg.PackageId, "StartPlayback", e); }
+            }
+            if (_active != playback) return;
+            if (playback.Targets.Count > 0) Ensure();
+            else _active = null;
         }
 
         private static int ResolveStartFloor()
@@ -185,190 +219,90 @@ namespace PEV.Runtime
             return ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
         }
 
-        private static List<(string OwnerId, string ScriptPath, List<IParamSnapshot> Instances)> GroupScriptSlices(
-            ChartPackages.LoadedPackage pkg, List<IParamSnapshot> allInstances)
-        {
-            var byScript = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-            foreach (var ev in pkg.Events)
-            {
-                if (string.IsNullOrWhiteSpace(ev.ScriptEntry)) continue;
-                if (!byScript.TryGetValue(ev.ScriptEntry, out var ids))
-                    byScript[ev.ScriptEntry] = ids = new HashSet<string>(StringComparer.Ordinal);
-                ids.Add(ev.Id);
-            }
-
-            var slices = new List<(string, string, List<IParamSnapshot>)>(byScript.Count);
-            bool multi = byScript.Count > 1 || pkg.Primary.Tier == RuntimeTier.Hybrid;
-            foreach (var kv in byScript)
-            {
-                var matched = byScript.Count == 1
-                    ? allInstances
-                    : allInstances.Where(i => kv.Value.Contains(i.EventId)).ToList();
-                string ownerId = multi ? $"{pkg.PackageId}#{kv.Key}" : pkg.PackageId;
-                slices.Add((ownerId, kv.Key, matched));
-            }
-            return slices;
-        }
-
-        internal static void RebuildFromEditor()
-        {
-            var level = ADOBase.editor?.levelData;
-            if (level == null) return;
-            Ensure().Rebuild(level);
-        }
-
         internal static void NotifyPauseChanged(bool paused)
         {
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
-                ActiveRuntimes[i].Runtime.OnPauseChanged(paused);
+            var playback = _active;
+            if (playback == null) return;
+            foreach (var target in playback.Targets)
+            {
+                if (_active != playback) return;
+                target.Runtime.OnPauseChanged(paused);
+            }
         }
 
         internal static void NotifyRewind(int targetFloor, bool isRestart, RewindReason? reason = null)
         {
-            AudioHostImpl.OnRewindAll();
-            CameraArbitratorHost.ClearAll();
-            Bridge.GameControlArbitratorHost.ClearAll();
+            var playback = _active;
+            if (playback == null) return;
             var ctx = new RewindContext(Math.Max(0, targetFloor), isRestart, reason);
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
+            if (playback.Rewinding)
             {
-                var rt = ActiveRuntimes[i];
-                for (int j = 0; j < rt.ActionQueue.Count; j++)
-                {
-                    var item = rt.ActionQueue[j];
-                    rt.ActionQueue[j] = (item.Floor, item.TriggerTime, item.Snapshot, false);
-                }
-                rt.Runtime.OnRewind(ctx);
+                if (ctx.Reason == RewindReason.ExitPlayMode) Shutdown();
+                return;
             }
-            _wasPlaying = false;
-            _lastFloor = -1;
+            playback.Rewinding = true;
+            playback.Started = false;
+            playback.Schedule.Cancel();
+            try
+            {
+                foreach (var target in playback.Targets)
+                {
+                    if (_active != playback) return;
+                    if (ctx.Reason != RewindReason.ExitPlayMode)
+                    {
+                        AudioHostImpl.OnRewindOwner(target.Owner);
+                        CameraArbitratorHost.ClearOwner(target.Owner);
+                        GameControlArbitratorHost.Instance.ClearOwner(target.Owner);
+                    }
+                    target.Runtime.OnRewind(ctx);
+                }
+            }
+            finally
+            {
+                playback.Rewinding = false;
+                if (ctx.Reason == RewindReason.ExitPlayMode && _active == playback) Shutdown();
+            }
         }
+
+        private static bool Playing() => GameBridgeImpl.IsGameplayActive(ADOBase.controller) &&
+            (ADOBase.editor == null || Editor.EditorHostImpl.IsEditorPlayMode(ADOBase.editor));
 
         private void Update()
         {
-            if (!_sessionArmed || ActiveRuntimes.Count == 0) return;
-
-            var ctrl = ADOBase.controller;
-            var editor = ADOBase.editor;
-            bool playing = ctrl != null && ctrl.gameworld && (editor == null || Editor.EditorHostImpl.IsEditorPlayMode(editor));
-            if (!playing)
-            {
-                if (_wasPlaying) NotifyRewind(0, isRestart: false);
-                return;
-            }
-
-            if (!_wasPlaying)
-            {
-                _wasPlaying = true;
-                RebuildActionTimes();
-                for (int i = 0; i < ActiveRuntimes.Count; i++)
-                    ActiveRuntimes[i].Runtime.OnSessionStart(ActiveRuntimes[i].Instances);
-            }
-
+            var playback = _active;
+            if (_instance != this || playback == null || !Playing()) return;
             var frame = BuildFrameContext();
-            DispatchTriggers(frame);
+            if (!playback.Started)
+            {
+                if (frame.IsPaused) return;
+                playback.Started = true;
+                playback.Schedule.Reset(CoreServices.Instance.Game.Chart);
+                foreach (var target in playback.Targets)
+                {
+                    target.Runtime.OnSessionStart(target.Instances);
+                    if (_active != playback || !playback.Started) return;
+                }
+            }
+            playback.Schedule.Dispatch(frame);
+            if (_active != playback || !playback.Started) return;
             CameraPassHost.EnsureRunners();
-
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
-                ActiveRuntimes[i].Runtime.OnFrameUpdate(frame);
-
-            Bridge.GameControlArbitratorHost.SyncActiveFrame();
-            if (!frame.IsPaused) _lastFloor = frame.CurrentFloor;
+            foreach (var target in playback.Targets)
+            {
+                target.Runtime.OnFrameUpdate(frame);
+                if (_active != playback || !playback.Started) return;
+            }
+            GameControlArbitratorHost.SyncActiveFrame();
         }
 
         private void LateUpdate()
         {
-            if (!_wasPlaying || ActiveRuntimes.Count == 0) return;
+            var playback = _active;
+            if (_instance != this || playback == null || !playback.Started || !Playing()) return;
             var frame = BuildFrameContext();
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
-                ActiveRuntimes[i].Runtime.OnLateUpdate(frame);
-        }
-
-        private static void DispatchTriggers(FrameContext frame)
-        {
-            // Never dispatch gameplay triggers while paused!
-            if (frame.IsPaused) return;
-
-            int curFloor = frame.CurrentFloor;
-            double songPos = frame.SongPositionSeconds;
-
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
+            foreach (var target in playback.Targets)
             {
-                var rt = ActiveRuntimes[i];
-                for (int j = 0; j < rt.ActionQueue.Count; j++)
-                {
-                    var item = rt.ActionQueue[j];
-                    if (item.Fired || !item.Snapshot.Enabled) continue;
-
-                    // Support negative angleOffset firing ahead of the floor by allowing songPos >= TriggerTime
-                    // when TriggerTime precedes floor entry; otherwise require both curFloor >= Floor and songPos >= TriggerTime.
-                    double angleOffset = item.Snapshot.GetDouble("angleOffset", 0.0);
-                    bool ready;
-                    if (item.TriggerTime > 0.0)
-                    {
-                        ready = angleOffset < -1e-6
-                            ? (songPos >= item.TriggerTime)
-                            : (curFloor >= item.Floor && songPos >= item.TriggerTime);
-                    }
-                    else
-                    {
-                        ready = curFloor >= item.Floor;
-                    }
-                    if (!ready) continue;
-
-                    rt.ActionQueue[j] = (item.Floor, item.TriggerTime, item.Snapshot, true);
-                    var tCtx = new TriggerContext(
-                        item.Floor,
-                        songPos,
-                        item.TriggerTime,
-                        frame.Beat,
-                        frame.EffectiveBpm,
-                        frame.EffectivePitch,
-                        isStartReplay: _lastFloor < 0 && item.Floor < curFloor);
-                    rt.Runtime.OnTrigger(item.Snapshot, tCtx);
-                }
-            }
-        }
-
-        /// <summary>Builds a deterministically stable-sorted action queue preserving exact author order within each floor.</summary>
-        private static List<(int Floor, double TriggerTime, IParamSnapshot Snapshot, bool Fired)> BuildActionQueue(List<IParamSnapshot> instances)
-        {
-            var indexed = new List<(int Floor, int Order, IParamSnapshot Snapshot)>();
-            if (instances != null)
-            {
-                for (int i = 0; i < instances.Count; i++)
-                {
-                    var inst = instances[i];
-                    if (inst == null || inst.Kind != EventKind.Action || !inst.Floor.HasValue) continue;
-                    indexed.Add((inst.Floor.Value, i, inst));
-                }
-            }
-            indexed.Sort((a, b) =>
-            {
-                int c = a.Floor.CompareTo(b.Floor);
-                return c != 0 ? c : a.Order.CompareTo(b.Order);
-            });
-
-            var q = new List<(int, double, IParamSnapshot, bool)>(indexed.Count);
-            for (int i = 0; i < indexed.Count; i++)
-                q.Add((indexed[i].Floor, 0.0, indexed[i].Snapshot, false));
-            return q;
-        }
-
-        private static void RebuildActionTimes()
-        {
-            var chart = CoreServices.Instance.Game.Chart;
-            for (int i = 0; i < ActiveRuntimes.Count; i++)
-            {
-                var q = ActiveRuntimes[i].ActionQueue;
-                for (int j = 0; j < q.Count; j++)
-                {
-                    var item = q[j];
-                    double t = chart.FloorToSeconds(item.Floor);
-                    double angleOffset = item.Snapshot.GetDouble("angleOffset", 0.0);
-                    if (Math.Abs(angleOffset) > 1e-6)
-                        t += chart.BeatsToSeconds(angleOffset / 180.0, item.Floor);
-                    q[j] = (item.Floor, t, item.Snapshot, false);
-                }
+                target.Runtime.OnLateUpdate(frame);
+                if (_active != playback || !playback.Started) return;
             }
         }
 
@@ -376,16 +310,8 @@ namespace PEV.Runtime
         {
             var clock = CoreServices.Instance.Game.Clock;
             int floor = ADOBase.controller != null ? ADOBase.controller.currentSeqID : 0;
-            return new FrameContext(
-                clock.VisualSongPositionSeconds,
-                clock.DspTime,
-                clock.Beat,
-                Time.deltaTime,
-                Time.unscaledDeltaTime,
-                floor,
-                clock.CurrentBpm,
-                clock.EffectivePitch,
-                clock.IsPaused);
+            return new FrameContext(clock.VisualSongPositionSeconds, clock.DspTime, clock.Beat,
+                Time.deltaTime, Time.unscaledDeltaTime, floor, clock.CurrentBpm, clock.EffectivePitch, clock.IsPaused);
         }
     }
 }

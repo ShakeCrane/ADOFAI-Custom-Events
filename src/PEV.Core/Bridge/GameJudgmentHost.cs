@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using HarmonyLib;
+using PEV.Contracts.Arbitration;
 using PEV.Contracts.Game;
 using PEV.Core;
 
@@ -37,8 +38,8 @@ namespace PEV.Bridge
         [ThreadStatic]
         private static int _evalDepth;
 
-        /// <summary>Most recent timing margin in seconds observed during judgment evaluation.</summary>
-        internal static double LastObservedMarginSeconds { get; private set; }
+        [ThreadStatic]
+        private static Difficulty _difficulty;
 
         public IDisposable Register(string ownerId, Action<JudgmentRequest> handler, int priority = 0)
         {
@@ -62,13 +63,14 @@ namespace PEV.Bridge
         internal static void ClearOwner(string ownerId)
         {
             if (string.IsNullOrEmpty(ownerId)) return;
-            Handlers.RemoveAll(h => string.Equals(h.OwnerId, ownerId, StringComparison.Ordinal));
+            for (int i = Handlers.Count - 1; i >= 0; --i)
+                if (string.Equals(Handlers[i].OwnerId, ownerId, StringComparison.Ordinal)) Handlers[i].Dispose();
         }
 
         internal static void ClearAll()
         {
+            foreach (var h in Handlers) h.Disposed = true;
             Handlers.Clear();
-            LastObservedMarginSeconds = 0.0;
         }
 
         private static JudgmentRequest RunInterceptors(
@@ -79,17 +81,18 @@ namespace PEV.Bridge
             bool isAngleApprox,
             ref HitMargin result)
         {
-            LastObservedMarginSeconds = double.IsNaN(timeDiffSeconds) || double.IsInfinity(timeDiffSeconds) ? 0.0 : timeDiffSeconds;
+            double seconds = double.IsNaN(timeDiffSeconds) || double.IsInfinity(timeDiffSeconds) ? 0.0 : timeDiffSeconds;
+            var hitFloor = GameSignalsHost.RecordTiming(seconds);
             if (Handlers.Count == 0) return null;
 
-            int floor = 0;
+            int floor = hitFloor ?? 0;
             try
             {
-                if (!ReferenceEquals(ADOBase.controller, null) && ADOBase.controller != null)
+                if (!hitFloor.HasValue && !ReferenceEquals(ADOBase.controller, null) && ADOBase.controller != null)
                     floor = ADOBase.controller.currentSeqID;
             }
             catch { }
-            var req = new JudgmentRequest(floor, LastObservedMarginSeconds, floorBpm, conductorPitch, marginScale, result.ToString(), isAngleApprox);
+            var req = new JudgmentRequest(floor, seconds, floorBpm, conductorPitch, marginScale, result.ToString(), isAngleApprox);
             var snapshot = Handlers.ToArray();
             for (int i = 0; i < snapshot.Length; i++)
             {
@@ -106,8 +109,8 @@ namespace PEV.Bridge
                     // Faulted interceptor MUST NOT commit partial mutations (F13 / A8).
                     req.OverrideMargin = prevOverride;
                     req.MarginScale = prevScale;
-                    Plugin.Log($"[{h.OwnerId}] judgment interceptor faulted; mutations rolled back and handler removed: {e.Message}");
                     h.Dispose();
+                    Plugin.Log($"[{h.OwnerId}] judgment interceptor faulted; mutations rolled back and handler removed: {e.GetType().Name}");
                 }
             }
 
@@ -140,6 +143,27 @@ namespace PEV.Bridge
             }
         }
 
+        // Capture outer arguments before either path increments depth. A scale
+        // requested by an interceptor already includes the control multiplier.
+        [HarmonyPatch]
+        private static class JudgeScalePatch
+        {
+            private static IEnumerable<System.Reflection.MethodBase> TargetMethods()
+            {
+                yield return AccessTools.Method(typeof(scrMisc), nameof(scrMisc.GetHitMarginInSec));
+                yield return AccessTools.Method(typeof(scrMisc), nameof(scrMisc.GetHitMarginInDeg));
+            }
+
+            [HarmonyPriority(Priority.First)]
+            private static void Prefix(Difficulty difficulty, ref double marginScale)
+            {
+                if (_evalDepth != 0) return;
+                _difficulty = difficulty;
+                if (GameControlArbitratorHost.TryGetEffectiveDouble(ControlKeys.JudgeScale, out var scale))
+                    marginScale *= scale;
+            }
+        }
+
         [HarmonyPatch(typeof(scrMisc), nameof(scrMisc.GetHitMarginInSec))]
         private static class MarginSecInterceptorPatch
         {
@@ -161,7 +185,7 @@ namespace PEV.Bridge
                             !double.IsNaN(req.MarginScale) && !double.IsInfinity(req.MarginScale) &&
                             req.MarginScale > 0.0 && Math.Abs(req.MarginScale - marginScale) > 1e-9)
                         {
-                            try { __result = scrMisc.GetHitMarginInSec(GCS.difficulty, timeDiff, floorBpm, conductorPitch, req.MarginScale); }
+                            try { __result = scrMisc.GetHitMarginInSec(_difficulty, timeDiff, floorBpm, conductorPitch, req.MarginScale); }
                             catch { }
                         }
                     }
@@ -207,7 +231,7 @@ namespace PEV.Bridge
                             !double.IsNaN(req.MarginScale) && !double.IsInfinity(req.MarginScale) &&
                             req.MarginScale > 0.0 && Math.Abs(req.MarginScale - marginScale) > 1e-9)
                         {
-                            try { __result = scrMisc.GetHitMarginInDeg(GCS.difficulty, hitAngle, refAngle, clockwise, floorBpm, conductorPitch, req.MarginScale); }
+                            try { __result = scrMisc.GetHitMarginInDeg(_difficulty, hitAngle, refAngle, clockwise, floorBpm, conductorPitch, req.MarginScale); }
                             catch { }
                         }
                     }

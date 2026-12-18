@@ -18,7 +18,7 @@ namespace PEV.Contracts.Lifecycle
         IReadOnlyCollection<string> Capabilities { get; }
         bool HasCapability(string capabilityName);
 
-        /// <summary>Queries optional forward-compatible extension services without breaking binary compatibility.</summary>
+        /// <summary>Queries an optional service provided by this host. Not a package-to-package registry.</summary>
         bool TryGetExtension<T>(out T extension) where T : class;
 
         IGameBridge Game { get; }
@@ -119,7 +119,9 @@ namespace PEV.Contracts.Lifecycle
         public bool IsRestart { get; }
         public RewindReason Reason { get; }
 
-        public RewindContext(int targetFloor, bool isRestart, RewindReason? reason = null)
+        public RewindContext(int targetFloor, bool isRestart) : this(targetFloor, isRestart, null) { }
+
+        public RewindContext(int targetFloor, bool isRestart, RewindReason? reason)
         {
             TargetFloor = targetFloor;
             IsRestart = isRestart;

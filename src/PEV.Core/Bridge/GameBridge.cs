@@ -27,6 +27,24 @@ namespace PEV.Bridge
         public IJudgmentInterceptor Judgment => GameJudgmentHost.Instance;
         public IGameMutator Mutator { get; } = new GameMutatorImpl();
 
+        // A chart FreeRoam temporarily clears gameworld while PlayerControl keeps
+        // running. Do not mistake the game's standalone roaming/menu scenes for play.
+        internal static bool IsGameplayActive(scrController ctrl)
+        {
+            if (ctrl == null) return false;
+            if (ctrl.gameworld) return true;
+            if (ctrl.currentState != States.PlayerControl || ADOBase.isFreeroamScene || ADOBase.isCLS)
+                return false;
+            var players = ADOBase.playerManager?.players;
+            if (players != null)
+                foreach (var player in players)
+                {
+                    var floor = player?.planetarySystem?.chosenPlanet?.currfloor;
+                    if (floor != null && (floor.freeroam || floor.freeroamGenerated)) return true;
+                }
+            return false;
+        }
+
         private sealed class ChartQueryImpl : IChartQuery
         {
             private static List<scrFloor> Floors => ADOBase.lm?.listFloors;
@@ -145,7 +163,7 @@ namespace PEV.Bridge
 
         private sealed class PlayStateQueryImpl : IPlayStateQuery
         {
-            public bool IsPlaying => ADOBase.controller != null && ADOBase.controller.gameworld && !IsPaused;
+            public bool IsPlaying => IsGameplayActive(ADOBase.controller) && !IsPaused;
             public bool IsPaused => ADOBase.controller != null && ADOBase.controller.paused;
             public bool IsInEditor => ADOBase.isLevelEditor;
 
@@ -221,15 +239,13 @@ namespace PEV.Bridge
                     if (deco.sourceLevelEvent != null && LevelStorage.TryGetData(deco.sourceLevelEvent, out var d))
                         uid = new EventUid(d.Uid);
                     var tr = deco.transform;
-                    var sr = deco.GetComponentInChildren<SpriteRenderer>(true);
+                    var sr = DecorationVisualHostImpl.NativeSprite(deco);
                     Color tint = sr != null ? sr.color : Color.white;
-                    float op = 1f;
-                    try { op = deco.opacity / 100f; } catch { }
                     int depth = 0;
                     try { depth = deco.sourceLevelEvent != null ? deco.sourceLevelEvent.GetInt("depth") : 0; } catch { }
                     result.Add(new DecorationTransformInfo(
                         tag, uid, tr.position, tr.eulerAngles, tr.localScale, tr.lossyScale,
-                        tint, op, depth, deco.gameObject.activeInHierarchy && op > 0.0001f));
+                        tint, deco.opacity, depth, DecorationVisualHostImpl.IsVisible(deco, sr)));
                 }
                 return result;
             }
@@ -239,29 +255,20 @@ namespace PEV.Bridge
         {
             public bool AnyKeyDown => UnityEngine.Input.anyKeyDown;
 
+            // Sample Unity's current frame without touching the game's key limiter.
+            // Count logical keys (including mouse and any-joystick buttons) once;
+            // aliases and the per-device copies of JoystickButtonN are not extra keys.
+            private static readonly KeyCode[] Keys = Enum.GetValues(typeof(KeyCode)).Cast<KeyCode>()
+                .Where(k => k != KeyCode.None && k < KeyCode.Joystick1Button0).Distinct().ToArray();
+
             public int PressedKeyCount
             {
                 get
                 {
-                    // Pure read-only Unity input sampling; never calls scrPlayer.CountValidKeysPressed()
-                    // because that host method mutates key-limiter counters and frequency tracking (F14).
-                    if (!UnityEngine.Input.anyKey) return 0;
                     int total = 0;
-                    for (int k = (int)KeyCode.A; k <= (int)KeyCode.Z; k++)
-                        if (UnityEngine.Input.GetKey((KeyCode)k)) total++;
-                    for (int k = (int)KeyCode.Alpha0; k <= (int)KeyCode.Alpha9; k++)
-                        if (UnityEngine.Input.GetKey((KeyCode)k)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Space)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Return)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.LeftShift)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.RightShift)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.LeftControl)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.RightControl)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Semicolon)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Comma)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Period)) total++;
-                    if (UnityEngine.Input.GetKey(KeyCode.Slash)) total++;
-                    return total > 0 ? total : 1;
+                    foreach (var key in Keys)
+                        if (UnityEngine.Input.GetKey(key)) total++;
+                    return total;
                 }
             }
 
@@ -275,29 +282,17 @@ namespace PEV.Bridge
             {
                 var game = scnGame.instance;
                 if (game == null || string.IsNullOrWhiteSpace(eventTypeName)) return false;
-                if (!Enum.TryParse(eventTypeName, false, out LevelEventType type)) return false;
-                if (type == LevelEventType.None || type == LevelEventType.AddDecoration) return false;
                 try
                 {
-                    var ev = new LevelEvent(floor, type);
-                    var info = ev.info;
-                    if (properties != null && info?.propertiesInfo != null)
-                    {
-                        foreach (var kv in properties)
-                        {
-                            if (!info.propertiesInfo.TryGetValue(kv.Key, out var pi)) continue;
-                            ev[kv.Key] = ParamCoercion.Coerce(pi, kv.Value);
-                            if (ev.disabled != null) ev.disabled[kv.Key] = false;
-                        }
-                    }
                     var conductor = ADOBase.conductor;
                     var floors = ADOBase.lm?.listFloors;
-                    if (conductor == null || floors == null || floors.Count == 0) return false;
+                    if (conductor == null || floors == null ||
+                        !ChartCompilerHost.TryCreateAction(floors.Count, floor, eventTypeName, properties,
+                            out var ev, out _, immediate: true) || floors[floor] == null) return false;
                     float pitch = conductor.song != null ? conductor.song.pitch : 1f;
                     var effect = scnGame.ApplyEvent(ev, conductor.bpm, pitch, floors);
                     if (effect == null) return false;
-                    if (floor >= 0 && floor < floors.Count && floors[floor] != null)
-                        floors[floor].plusEffects.Remove(effect);
+                    floors[floor].plusEffects.Remove(effect);
                     effect.PrepVfx();
                     effect.startTime = conductor.songposition_minusi;
                     effect.StartEffect();
@@ -305,7 +300,7 @@ namespace PEV.Bridge
                 }
                 catch (Exception e)
                 {
-                    Plugin.Log($"TriggerNativeEvent({eventTypeName}) failed: {e.Message}");
+                    Plugin.Log($"TriggerNativeEvent({eventTypeName}) failed: {e.GetType().Name}");
                     return false;
                 }
             }
@@ -326,12 +321,7 @@ namespace PEV.Bridge
                 foreach (var deco in list)
                 {
                     if (deco == null) continue;
-                    if (position.HasValue) deco.transform.position = position.Value;
-                    if (rotation.HasValue) deco.transform.eulerAngles = rotation.Value;
-                    if (scale.HasValue) deco.transform.localScale = scale.Value;
-                    if (opacity.HasValue) deco.opacity = Mathf.Clamp(opacity.Value * 100f, 0f, 100f);
-                    if (visible.HasValue) deco.gameObject.SetActive(visible.Value);
-                    touched = true;
+                    touched |= ApplyDecoration(deco, position, rotation, scale, opacity, visible);
                 }
                 return touched;
             }
@@ -347,12 +337,21 @@ namespace PEV.Bridge
                 if (!uid.IsValid) return false;
                 if (!DecorationVisualHostImpl.Instance.TryGetVisual(uid, out var h) || h.Transform == null)
                     return false;
-                if (position.HasValue) h.Transform.position = position.Value;
-                if (rotation.HasValue) h.Transform.eulerAngles = rotation.Value;
-                if (scale.HasValue) h.Transform.localScale = scale.Value;
-                var deco = h.GameObject?.GetComponent<scrDecoration>();
-                if (opacity.HasValue && deco != null) deco.opacity = Mathf.Clamp(opacity.Value * 100f, 0f, 100f);
-                if (visible.HasValue && h.GameObject != null) h.GameObject.SetActive(visible.Value);
+                return ApplyDecoration(h.GameObject.GetComponent<scrDecoration>(), position, rotation, scale, opacity, visible);
+            }
+
+            private static bool ApplyDecoration(scrDecoration deco, Vector3? position, Vector3? rotation,
+                Vector3? scale, float? opacity, bool? visible)
+            {
+                if (deco == null || (opacity.HasValue && (float.IsNaN(opacity.Value) || float.IsInfinity(opacity.Value))))
+                    return false;
+                if (position.HasValue) deco.transform.position = position.Value;
+                if (rotation.HasValue) deco.transform.eulerAngles = rotation.Value;
+                if (scale.HasValue) deco.transform.localScale = scale.Value;
+                // Only the serialized event is in percent. The live setter expects
+                // unit alpha and applies it immediately to all native renderers.
+                if (opacity.HasValue) deco.SetOpacity(Mathf.Clamp01(opacity.Value));
+                if (visible.HasValue) deco.SetVisible(visible.Value);
                 return true;
             }
 
@@ -378,7 +377,12 @@ namespace PEV.Bridge
             {
                 private GameObject _go;
                 internal DisposableGo(GameObject go) { _go = go; }
-                public void Dispose() { if (_go != null) { UnityEngine.Object.Destroy(_go); _go = null; } }
+                public void Dispose()
+                {
+                    var go = _go;
+                    _go = null;
+                    if (!ReferenceEquals(go, null)) OverlayHostImpl.ReleaseRoot(go);
+                }
             }
         }
     }

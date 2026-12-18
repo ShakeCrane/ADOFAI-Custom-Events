@@ -32,7 +32,7 @@ namespace PEV.Core.Tests
     /// Covers S1-S12 regressions, data integrity, provider compatibility, migration,
     /// resource ownership isolation, security boundaries, and script budgets.
     /// </summary>
-    internal static class Program
+    internal static partial class Program
     {
         private static int _passed;
         private static int _failed;
@@ -53,6 +53,14 @@ namespace PEV.Core.Tests
             AppDomain.CurrentDomain.AssemblyResolve += ResolveGameAssembly;
 
             RunSuite();
+            RunRegressionProbes();
+            RunObjectTests();
+            RunStorageRoundTripTests();
+            RunRuntimeLtsTests();
+            Test("Editor_RegistrationAndPlacement", Test_EditorRegistrationAndPlacement);
+            RunBridgeRegressionTests();
+            RunExportTests();
+            RunLoadingTests();
 
             Console.WriteLine();
             Console.WriteLine($"HEADLESS SUMMARY pass={_passed} fail={_failed} total={_passed + _failed}");
@@ -120,7 +128,7 @@ namespace PEV.Core.Tests
             catch (Exception e)
             {
                 _failed++;
-                Console.WriteLine($"FAIL  {name}: {e.Message}");
+                Console.WriteLine($"FAIL  {name}: {e}");
             }
             finally
             {
@@ -582,7 +590,8 @@ namespace PEV.Core.Tests
             var guarded = new FaultGuardedModule("com.test.opt", new ThrowingOptionalHooksModule());
             Assert(!guarded.CanMigrate("a", "1", "2"), "throwing CanMigrate returns false");
             Assert(!guarded.TryMigrate("a", "1", "2", new Dictionary<string, object>(), out _), "throwing TryMigrate returns false");
-            Assert(guarded.CollectExportAssets(Array.Empty<IParamSnapshot>()).Count == 0, "throwing CollectExportAssets returns empty");
+            Assert(guarded.CollectExportAssets(Array.Empty<IParamSnapshot>()) == null,
+                "a failed export hook must signal failure rather than a confirmed empty asset list");
             Assert(!guarded.Faulted, "S11 REGRESSION: optional hook fault permanently tripped the entire module!");
         }
 

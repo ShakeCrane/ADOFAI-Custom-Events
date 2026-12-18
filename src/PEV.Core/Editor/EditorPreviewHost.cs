@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using HarmonyLib;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Storage;
 using PEV.Core;
@@ -19,8 +20,9 @@ namespace PEV.Editor
     {
         private sealed class ActivePreview
         {
-            internal string PackageId;
-            internal HashSet<string> AllowedEventIds; // null = all events of package
+            internal ChartPackages.LoadedPackage Package;
+            internal string PackageId => Package.PackageId;
+            internal string ScriptPath; // null only for the native session
             internal IEditorPreviewSession Session;
             internal bool Faulted;
         }
@@ -46,6 +48,17 @@ namespace PEV.Editor
             _selectionDirty = true;
         }
 
+        // EnableEvent writes active directly. Toggling one of several rows of the same type
+        // leaves the package active, so no session rebuild will invalidate the cached rows.
+        [HarmonyPatch(typeof(scnEditor), "EnableEvent", new[] { typeof(ADOFAI.LevelEvent), typeof(bool) })]
+        private static class EnableEventPatch
+        {
+            private static void Postfix()
+            {
+                if (Previews.Count != 0) MarkDirty(null);
+            }
+        }
+
         internal static void Clear()
         {
             foreach (var p in Previews)
@@ -69,26 +82,19 @@ namespace PEV.Editor
                 {
                     var session = pkg.NativeModule.CreateEditorPreview(EditorHostImpl.Instance);
                     if (session != null)
-                        Previews.Add(new ActivePreview { PackageId = pkg.PackageId, Session = session });
+                        Previews.Add(new ActivePreview { Package = pkg, Session = session });
                 }
 
                 if (pkg.Primary.Tier == Model.RuntimeTier.Script || pkg.Primary.Tier == Model.RuntimeTier.Hybrid)
                 {
-                    var byScript = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
-                    foreach (var ev in pkg.Events)
+                    var paths = pkg.Events.Select(e => e.ScriptEntry).Where(path => !string.IsNullOrWhiteSpace(path))
+                        .Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    bool multi = paths.Count > 1 || pkg.Primary.Tier == Model.RuntimeTier.Hybrid;
+                    foreach (var path in paths)
                     {
-                        if (string.IsNullOrWhiteSpace(ev.ScriptEntry)) continue;
-                        if (!byScript.TryGetValue(ev.ScriptEntry, out var ids))
-                            byScript[ev.ScriptEntry] = ids = new HashSet<string>(StringComparer.Ordinal);
-                        ids.Add(ev.Id);
-                    }
-
-                    bool multi = byScript.Count > 1 || pkg.Primary.Tier == Model.RuntimeTier.Hybrid;
-                    foreach (var kv in byScript)
-                    {
-                        string js = pkg.Context.Assets.ReadAllText(kv.Key);
+                        string js = pkg.Context.Assets.ReadAllText(path);
                         if (string.IsNullOrEmpty(js)) continue;
-                        string ownerId = multi ? $"{pkg.PackageId}#preview:{kv.Key}" : $"{pkg.PackageId}#preview";
+                        string ownerId = multi ? $"{pkg.PackageId}#preview:{path}" : $"{pkg.PackageId}#preview";
                         var adapter = new ScriptPreviewSession(ownerId, js, pkg.Context);
                         if (!adapter.HasPreviewHandler)
                         {
@@ -97,8 +103,8 @@ namespace PEV.Editor
                         }
                         Previews.Add(new ActivePreview
                         {
-                            PackageId = pkg.PackageId,
-                            AllowedEventIds = byScript.Count > 1 ? kv.Value : null,
+                            Package = pkg,
+                            ScriptPath = path,
                             Session = adapter
                         });
                     }
@@ -185,16 +191,7 @@ namespace PEV.Editor
             if (_dirty)
             {
                 _dirty = false;
-                var level = editor.levelData;
-                foreach (var p in Previews)
-                {
-                    if (p.Faulted) continue;
-                    var snapshots = LevelStorage.CollectSnapshots(level, p.PackageId);
-                    if (p.AllowedEventIds != null)
-                        snapshots = snapshots.Where(s => p.AllowedEventIds.Contains(s.EventId)).ToList();
-                    try { p.Session.OnInstancesChanged(snapshots); }
-                    catch (Exception e) { Trip(p, "OnInstancesChanged", e); }
-                }
+                DispatchRows(LevelStorage.CollectSnapshots(editor.levelData), selection: false);
             }
 
             SyncSelectionToPreviews();
@@ -219,18 +216,41 @@ namespace PEV.Editor
             _selectionDirty = false;
             _lastSelectionFp = fp;
 
-            foreach (var p in Previews)
+            DispatchRows(selected, selection: true);
+        }
+
+        // Both callbacks use the same enabled package rows and the same script slices as playback.
+        internal sealed class PreviewRows
+        {
+            private readonly IReadOnlyList<IParamSnapshot> _native;
+            private readonly Dictionary<string, IReadOnlyList<IParamSnapshot>> _scripts;
+
+            internal PreviewRows(ChartPackages.LoadedPackage package, IReadOnlyList<IParamSnapshot> source)
             {
-                if (p.Faulted) continue;
-                var filtered = new List<IParamSnapshot>();
-                foreach (var snap in selected)
+                _native = source.Where(s => s.Enabled && s.PackageId == package.PackageId).ToList().AsReadOnly();
+                _scripts = Runtime.RuntimeHost.ScriptSlices(package, _native)
+                    .ToDictionary(s => s.Path, s => s.Rows, StringComparer.OrdinalIgnoreCase);
+            }
+
+            internal IReadOnlyList<IParamSnapshot> For(string path) => path == null ? _native :
+                _scripts.TryGetValue(path, out var rows) ? rows : Array.Empty<IParamSnapshot>();
+        }
+
+        private static void DispatchRows(IReadOnlyList<IParamSnapshot> source, bool selection)
+        {
+            foreach (var group in Previews.Where(p => !p.Faulted).GroupBy(p => p.Package))
+            {
+                var rows = new PreviewRows(group.Key, source);
+                foreach (var p in group)
                 {
-                    if (!string.Equals(snap.PackageId, p.PackageId, StringComparison.Ordinal)) continue;
-                    if (p.AllowedEventIds != null && !p.AllowedEventIds.Contains(snap.EventId)) continue;
-                    filtered.Add(snap);
+                    var filtered = rows.For(p.ScriptPath);
+                    try
+                    {
+                        if (selection) p.Session.OnSelectionChanged(filtered);
+                        else p.Session.OnInstancesChanged(filtered);
+                    }
+                    catch (Exception e) { Trip(p, selection ? "OnSelectionChanged" : "OnInstancesChanged", e); }
                 }
-                try { p.Session.OnSelectionChanged(filtered); }
-                catch (Exception e) { Trip(p, "OnSelectionChanged", e); }
             }
         }
 

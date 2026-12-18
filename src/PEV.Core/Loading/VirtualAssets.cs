@@ -13,23 +13,24 @@ namespace PEV.Loading
     /// <summary>Read-only bounded virtual filesystem backed by one self-contained .event package.</summary>
     internal sealed class PackageVirtualAssets : IVirtualAssets, IDisposable
     {
-        private readonly string _packagePath;
+        private PackageFiles _files;
         private readonly Dictionary<string, AssetBundle> _bundles =
             new Dictionary<string, AssetBundle>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, Texture2D> _textures =
             new Dictionary<string, Texture2D>(StringComparer.OrdinalIgnoreCase);
         private bool _disposed;
 
-        internal PackageVirtualAssets(string packagePath)
+        internal PackageVirtualAssets(EventManifest manifest)
         {
-            _packagePath = packagePath;
+            _files = EventLoader.SnapshotOf(manifest)?.Files;
+            if (_files == null && (File.Exists(manifest.SourcePath) || Directory.Exists(manifest.SourcePath)))
+                _files = PackageFiles.Capture(manifest.SourcePath, new ScanBudget());
         }
 
-        public bool Exists(string packageRelativePath) =>
-            !_disposed && EventLoader.HasResource(_packagePath, packageRelativePath);
+        public bool Exists(string packageRelativePath) => !_disposed && _files?.Get(packageRelativePath) != null;
 
         public byte[] ReadAllBytes(string packageRelativePath) =>
-            _disposed ? null : EventLoader.ReadResource(_packagePath, packageRelativePath, EventLoader.MaxAssetBytes);
+            _disposed ? null : (byte[])_files?.Get(packageRelativePath)?.Clone();
 
         public string ReadAllText(string packageRelativePath)
         {
@@ -94,12 +95,15 @@ namespace PEV.Loading
         {
             if (_disposed) return;
             _disposed = true;
+            _files = null;
             foreach (var tex in _textures.Values)
-                if (tex != null) UnityEngine.Object.Destroy(tex);
+                try { if (tex != null) UnityEngine.Object.Destroy(tex); }
+                catch (Exception e) { Plugin.Log("texture release failed: " + e.Message); }
             _textures.Clear();
 
             foreach (var bundle in _bundles.Values)
-                if (bundle != null) bundle.Unload(unloadAllLoadedObjects: true);
+                try { if (bundle != null) bundle.Unload(unloadAllLoadedObjects: true); }
+                catch (Exception e) { Plugin.Log("bundle release failed: " + e.Message); }
             _bundles.Clear();
         }
 
@@ -185,7 +189,7 @@ namespace PEV.Loading
             _pinnedChartDirectory = chartDirectory ?? ChartPackages.CurrentChartDirectory;
             string baseCache = Plugin.Mod != null ? Path.Combine(Plugin.Mod.Path, "package-cache") : Path.GetTempPath();
             CacheDirectory = BuildScopedCachePath(baseCache, PackageId);
-            _assets = new PackageVirtualAssets(manifest.SourcePath);
+            _assets = new PackageVirtualAssets(manifest);
             Settings = new PackageModSettings(manifest);
             Log = new PackageLogger(PackageId);
         }

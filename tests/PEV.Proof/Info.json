@@ -1,0 +1,9 @@
+{
+  "Id": "PEV.Proof",
+  "DisplayName": "Independent path object proof",
+  "Author": "PEV.Tests",
+  "Version": "1.0.0",
+  "Requirements": ["PEV.Core"],
+  "AssemblyName": "PEV.Proof.dll",
+  "EntryMethod": "Proof.PathModule.Load"
+}

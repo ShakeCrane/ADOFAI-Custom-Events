@@ -1,4 +1,4 @@
-# ADOFAI Custom Events (`PEV.Core 2.0`)
+# ADOFAI Custom Events (`PEV.Core 2.1.0`)
 
 <p align="center">
   <strong>English</strong> |
@@ -7,7 +7,9 @@
   <a href="./README.ko.md">한국어</a>
 </p>
 
-**Programmable Events Core (`PEV.Core`)** is a pure, feature-agnostic micro-core mod for *A Dance of Fire and Ice* (ADOFAI). It embeds self-contained `.event` packages seamlessly into the native level editor and gameplay runtime—without hardcoding a single concrete effect or gameplay feature inside the core itself.
+**Programmable Events Core (`PEV.Core`)** connects chart-local `.event` packages to the editor and runtime of *A Dance of Fire and Ice*. The core adds no effects on its own. Packages provide their presentation and behavior.
+
+2.1.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design](./docs/LTS-DECISION.md) and [verification and reproduction steps](./docs/LTS-VERIFICATION.md) (Chinese).
 
 ---
 
@@ -16,16 +18,16 @@
 - **Zero concrete features in Core**: `PEV.Core` knows nothing about noise fields, video decoding, color grading, LUTs, curves, or black holes. Every feature lives 100% inside its own `.event` package.
 - **Native-first parasitism**: Custom visual objects attach directly to native `AddDecoration` rows (inheriting dragging, scaling, rotation, depth, `MoveDecorations`, multi-selection, duplication, and `Ctrl+Z` / `Ctrl+Y`). Custom control actions attach cleanly to native tile events with vanilla-safe persistence.
 - **Clean panels & empty default tags**: Internal carrier fields (`decorationImage`, `maskingTarget`) are automatically hidden and never leak into user tags or `LevelEvent.data`. Default `tag` is always empty.
-- **Strictly self-contained single `.event` packages**: Packages are loaded exclusively from the open chart's directory with zero cross-package dependencies, guaranteeing portable chart sharing.
+- **Chart-local packages**: Keep the required `.event` files next to each chart. Declare external assets explicitly for export. Missing packages leave read-only records.
 - **Dual-tier `.event` architecture**:
   - **Light Tier (`JSON + JS`)**: Zero compilation, a few KB, runs silently in a hardened Jint sandbox with zero trust prompts.
-  - **Native Tier (embedded C# `.dll`)**: Full engine power via the frozen `PEV.Contracts` interface. On first encounter of an unknown SHA-256 fingerprint, `PEV.Core` displays a one-time confirmation showing the event name and SHA-256 hash; approving records the fingerprint permanently, while declining keeps the chart safely loaded in read-only placeholder mode.
+  - **Native Tier (embedded C# `.dll`)**: Only approve fingerprints from authors you trust. Approved modules execute inside the game process. Rejected modules stay inactive.
 
 ---
 
 ## Seven Orthogonal Contact Surfaces (`PEV.Contracts`)
 
-`PEV.Contracts.dll` is a standalone frozen interface assembly (zero Harmony, zero Jint, zero `Assembly-CSharp` references) covering all seven host boundaries:
+`PEV.Contracts.dll` defines seven event interfaces and a separate object registration protocol. It does not reference Harmony, Jint or `Assembly-CSharp`.
 
 1. **Persistence & Identity** (`PEV.Contracts.Storage`) — Vanilla-safe `EditorComment(@PEV2)` & `AddDecoration(pev2:)` carriers, unique UIDs, and immutable snapshot cloning.
 2. **Packages, Virtual Assets & Trust Gate** (`PEV.Contracts.Packages`) — Chart-scoped `.event` discovery, virtual ZIP asset access, Mono assembly caching by `(packageId, sha256)`, SHA-256 trust confirmation, and fault isolation.
@@ -39,7 +41,7 @@
 
 ## Official `.event` Packages
 
-All 7 official packages are available in [`template-events/`](./template-events) and on the [Releases page](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest):
+The build outputs seven packages alongside the host ZIP in `dist/release-2.1.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
 
 | Package | Tier | Description |
 |---|---|---|
@@ -56,7 +58,7 @@ All 7 official packages are available in [`template-events/`](./template-events)
 ## Installation & Usage
 
 1. Install [Unity Mod Manager (UMM)](https://www.nexusmods.com/site/mods/21) for *A Dance of Fire and Ice*.
-2. Download `PEV.Core-2.0.0.zip` from [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases/latest) and drop it into UMM's **Mods** tab.
+2. Drag the locally built `dist/release-2.1.0/PEV.Core-2.1.0.zip` into UMM’s **Mods** tab. See [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases) for published versions.
 3. Place the `.event` files your chart uses next to `level.adofai` in the chart folder, then open the chart in the editor.
 4. Light Tier `.event` packages load immediately. The first time a Native Tier `.event` is encountered, confirm its event name and SHA-256 fingerprint once—thereafter it loads automatically.
 
@@ -66,7 +68,7 @@ All 7 official packages are available in [`template-events/`](./template-events)
 
 ```text
 src/
-├── PEV.Contracts/        # Frozen 7-surface contract assembly (PEV.Contracts.dll)
+├── PEV.Contracts/        # Event v2 + Object v1 (PEV.Contracts.dll)
 ├── PEV.Core/             # Pure feature-free micro-core (PEV.Core.dll)
 ├── PEV.EventSDK/         # Optional external open-source helpers for .event authors
 ├── Events/               # Source code for all 7 official self-contained .event packages
@@ -86,8 +88,8 @@ Prerequisites: .NET SDK (net48), Python 3.10+, and a local ADOFAI r150 installat
 # 1. Restore Jint / Acornima dependencies
 python tools/restore_dependencies.py
 
-# 2. Build PEV.Core 2.0 release ZIP and all 7 .event packages
-python tools/build_release.py --version 2.0.0 --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
+# 2. Build PEV.Core 2.1.0 release ZIP and all 7 .event packages
+python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. Run purity lint (0 business terms in Core/Contracts) and package validation tests
 python tools/test_v2_suite.py

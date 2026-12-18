@@ -16,24 +16,23 @@ namespace PEV.Output
     {
         internal static readonly CameraPassHost Instance = new CameraPassHost();
 
-        private sealed class Registration : IDisposable
+        internal sealed class Registration : IDisposable
         {
             internal CameraPassDescriptor Desc;
             internal Action<RenderTexture, RenderTexture, CameraPassContext> Render;
             internal long Seq;
             internal bool Disposed;
-            internal bool Faulted;
 
             public void Dispose()
             {
                 if (Disposed) return;
                 Disposed = true;
-                Remove(this);
+                if (Passes.Remove(this)) EnsureRunners();
             }
         }
 
         private static readonly List<Registration> Passes = new List<Registration>();
-        private static readonly Dictionary<Camera, CameraPassRunner> Runners = new Dictionary<Camera, CameraPassRunner>();
+        private static CameraPassRunner _main, _ui;
         private static long _nextSeq;
 
         public IDisposable RegisterPass(
@@ -41,6 +40,8 @@ namespace PEV.Output
             Action<RenderTexture, RenderTexture, CameraPassContext> render)
         {
             if (render == null) throw new ArgumentNullException(nameof(render));
+            if (descriptor.Target != CameraTargetKind.Main && descriptor.Target != CameraTargetKind.Ui)
+                throw new ArgumentOutOfRangeException(nameof(descriptor));
             var reg = new Registration
             {
                 Desc = descriptor,
@@ -61,113 +62,117 @@ namespace PEV.Output
 
         internal static void ClearAll()
         {
+            foreach (var pass in Passes) pass.Disposed = true;
             Passes.Clear();
-            foreach (var r in Runners.Values)
-                if (r != null) UnityEngine.Object.Destroy(r);
-            Runners.Clear();
+            Detach(ref _main);
+            Detach(ref _ui);
         }
 
         internal static void ClearOwner(string ownerId)
         {
             if (string.IsNullOrEmpty(ownerId)) return;
-            Passes.RemoveAll(p => string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal));
+            int removed = Passes.RemoveAll(p =>
+            {
+                if (!string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal)) return false;
+                p.Disposed = true;
+                return true;
+            });
+            if (removed != 0) EnsureRunners();
         }
 
-        internal static int ActivePassCount => Passes.Count(p => !p.Disposed && !p.Faulted);
+        internal static int ActivePassCount => Passes.Count;
 
         internal static int CountPassesForOwner(string ownerId)
         {
             if (string.IsNullOrEmpty(ownerId)) return 0;
-            return Passes.Count(p => !p.Disposed && !p.Faulted &&
-                string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal));
+            return Passes.Count(p => string.Equals(p.Desc.OwnerId, ownerId, StringComparison.Ordinal));
         }
 
         internal static int CountPassesForPackage(string packageId)
         {
             if (string.IsNullOrEmpty(packageId)) return 0;
             string prefix = packageId + "@";
-            return Passes.Count(p => !p.Disposed && !p.Faulted &&
-                (string.Equals(p.Desc.OwnerId, packageId, StringComparison.Ordinal) ||
-                 (p.Desc.OwnerId != null && p.Desc.OwnerId.StartsWith(prefix, StringComparison.Ordinal))));
-        }
-
-        private static void Remove(Registration reg)
-        {
-            Passes.Remove(reg);
+            return Passes.Count(p => string.Equals(p.Desc.OwnerId, packageId, StringComparison.Ordinal) ||
+                (p.Desc.OwnerId != null && p.Desc.OwnerId.StartsWith(prefix, StringComparison.Ordinal)));
         }
 
         internal static void EnsureRunners()
         {
+            bool main = false, ui = false;
+            foreach (var pass in Passes)
+            {
+                if (pass.Desc.Target == CameraTargetKind.Main) main = true;
+                else ui = true;
+            }
+            if (!main) Detach(ref _main);
+            if (!ui) Detach(ref _ui);
             try
             {
-                var dead = Runners.Where(kv => kv.Key == null || kv.Value == null).Select(kv => kv.Key).ToList();
-                foreach (var k in dead) Runners.Remove(k);
-
-                if (Passes.Count == 0) return;
-                AttachTo(DecorationVisualHostImpl.Instance.MainCamera, CameraTargetKind.Main);
-                AttachTo(DecorationVisualHostImpl.Instance.UiCamera, CameraTargetKind.Ui);
+                if (main) AttachTo(ref _main, DecorationVisualHostImpl.Instance.MainCamera, CameraTargetKind.Main);
+                if (ui) AttachTo(ref _ui, DecorationVisualHostImpl.Instance.UiCamera, CameraTargetKind.Ui);
             }
-            catch { }
+            catch { } // No camera during scene transitions; retry next frame.
         }
 
-        private static void AttachTo(Camera cam, CameraTargetKind kind)
+        private static void Detach(ref CameraPassRunner slot)
         {
-            if (cam == null) return;
-            if (Runners.TryGetValue(cam, out var existing) && existing != null) return;
-            var runner = cam.gameObject.GetComponent<CameraPassRunner>();
-            if (runner == null) runner = cam.gameObject.AddComponent<CameraPassRunner>();
-            runner.TargetKind = kind;
-            Runners[cam] = runner;
+            var runner = slot;
+            slot = null;
+            if (ReferenceEquals(runner, null) || runner == null) return;
+            runner.enabled = false;
+            UnityEngine.Object.Destroy(runner);
+        }
+
+        private static void AttachTo(ref CameraPassRunner slot, Camera camera, CameraTargetKind kind)
+        {
+            if (slot != null && camera != null && slot.Camera == camera)
+            {
+                if (!slot.enabled) slot.enabled = true;
+                return;
+            }
+            Detach(ref slot);
+            if (camera == null) return;
+            // Destroy is deferred. Do not reuse a disabled runner if a pass is
+            // re-registered on this camera before the frame ends.
+            slot = camera.gameObject.AddComponent<CameraPassRunner>();
+            slot.Camera = camera;
+            slot.TargetKind = kind;
+        }
+
+        // Stages order only our own callbacks inside a single OnRenderImage.
+        // Registrations made by a callback wait one frame; removals apply now.
+        internal static IEnumerable<(Registration Pass, bool Last)> FramePasses(CameraTargetKind kind)
+        {
+            var snapshot = Passes.FindAll(p => p.Desc.Target == kind);
+            for (int i = 0; i < snapshot.Count; i++)
+                if (!snapshot[i].Disposed) yield return (snapshot[i], i == snapshot.Count - 1);
         }
 
         internal static void Execute(Camera camera, CameraTargetKind kind, RenderTexture source, RenderTexture destination)
         {
-            var matching = new List<Registration>();
-            for (int i = 0; i < Passes.Count; i++)
-            {
-                var p = Passes[i];
-                if (!p.Disposed && !p.Faulted && p.Desc.Target == kind)
-                    matching.Add(p);
-            }
-
-            if (matching.Count == 0)
-            {
-                Graphics.Blit(source, destination);
-                return;
-            }
-
             bool isEditorPreview = Editor.EditorHostImpl.IsEditing(ADOBase.editor);
             var ctx = new CameraPassContext(camera, source.width, source.height, isEditorPreview);
-
-            if (matching.Count == 1)
-            {
-                RunSingle(matching[0], source, destination, ctx);
-                return;
-            }
-
-            var desc = source.descriptor;
-            desc.depthBufferBits = 0;
             RenderTexture cur = source;
             RenderTexture tempA = null, tempB = null;
             try
             {
-                for (int i = 0; i < matching.Count; i++)
+                foreach (var item in FramePasses(kind))
                 {
-                    bool last = i == matching.Count - 1;
-                    RenderTexture dst;
-                    if (last)
+                    var dst = destination;
+                    if (!item.Last)
                     {
-                        dst = destination;
-                    }
-                    else
-                    {
+                        var desc = source.descriptor;
+                        desc.depthBufferBits = 0;
                         if (tempA == null) tempA = RenderTexture.GetTemporary(desc);
                         else if (tempB == null) tempB = RenderTexture.GetTemporary(desc);
                         dst = ReferenceEquals(cur, tempA) ? tempB : tempA;
                     }
-                    RunSingle(matching[i], cur, dst, ctx);
+                    RunSingle(item.Pass, cur, dst, ctx);
                     cur = dst;
                 }
+                // The callback that would have rendered to destination may have
+                // been revoked while an earlier pass was drawing to a temporary.
+                if (!ReferenceEquals(cur, destination)) Graphics.Blit(cur, destination);
             }
             finally
             {
@@ -185,9 +190,9 @@ namespace PEV.Output
             }
             catch (Exception e)
             {
-                reg.Faulted = true;
-                Plugin.Log($"[{reg.Desc.OwnerId}] camera pass '{reg.Desc.PassName}' faulted; bypassed: {e.Message}");
+                reg.Dispose();
                 Graphics.Blit(src, dst);
+                Plugin.Log($"[{reg.Desc.OwnerId}] camera pass '{reg.Desc.PassName}' faulted; bypassed: {e.GetType().Name}");
             }
             finally
             {
@@ -198,13 +203,16 @@ namespace PEV.Output
         private sealed class CameraPassRunner : MonoBehaviour
         {
             internal CameraTargetKind TargetKind;
-            private Camera _cam;
-
-            private void Awake() { _cam = GetComponent<Camera>(); }
+            internal Camera Camera;
 
             private void OnRenderImage(RenderTexture source, RenderTexture destination)
             {
-                Execute(_cam, TargetKind, source, destination);
+                if (!ReferenceEquals(this, TargetKind == CameraTargetKind.Main ? _main : _ui))
+                {
+                    Graphics.Blit(source, destination);
+                    return;
+                }
+                Execute(Camera, TargetKind, source, destination);
             }
         }
     }

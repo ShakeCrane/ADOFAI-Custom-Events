@@ -1,0 +1,11 @@
+{
+  "schema": 2,
+  "id": "demo.probe.lens",
+  "packageId": "demo.probe.lens",
+  "version": "1.0.0",
+  "kind": "action",
+  "category": "VisualFx",
+  "preferredSlot": 1,
+  "runtime": {"tier": "script", "script": "main.js"},
+  "params": [{"name": "zoom", "type": "Float", "default": 1.25}]
+}

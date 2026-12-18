@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
 using System.Security.Cryptography;
@@ -16,7 +17,15 @@ namespace PEV.Registry
     internal static class ChoiceEnumFactory
     {
         private static ModuleBuilder _module;
+        // Unity's Mono cannot unload individual emitted types. Bound process lifetime growth,
+        // and share identical dropdowns across fields, packages and charts.
+        private const int MaxEnumTypes = 4096;
         private static readonly Dictionary<string, Type> Types = new Dictionary<string, Type>(StringComparer.Ordinal);
+
+        internal static bool ValidOptions(ParamSpec spec) => spec.Options != null && spec.Options.Count > 0 &&
+            spec.Options.Count <= 64 && spec.Options.Distinct(StringComparer.Ordinal).Count() == spec.Options.Count &&
+            spec.Options.All(k => k != null && k != "value__" && Regex.IsMatch(k, @"\A[A-Za-z_][A-Za-z0-9_]{0,63}\z")) &&
+            spec.Default is string value && spec.Options.Contains(value);
 
         internal static void Prepare(EventManifest manifest, ParamSpec spec)
         {
@@ -30,33 +39,27 @@ namespace PEV.Registry
                     !spec.Type.Contains(",") || spec.OptionLabels == null || spec.OptionLabels.Count == 0) return;
                 try { if (Type.GetType(spec.Type.Substring(5).Trim(), false) != null) return; }
                 catch { return; }
-                var options = new List<string>();
-                foreach (var option in spec.OptionLabels)
-                {
-                    if (string.IsNullOrEmpty(option.Key) || option.Key == "value__" ||
-                        !Regex.IsMatch(option.Key, "^[A-Za-z_][A-Za-z0-9_]{0,63}$") || options.Contains(option.Key)) return;
-                    options.Add(option.Key);
-                }
-                if (options.Count > 64 || !(spec.Default is string defaultValue) || !options.Contains(defaultValue)) return;
-                spec.Options = options;
+                spec.Options = spec.OptionLabels.Select(x => x.Key).ToList();
             }
-            if (manifest == null || spec.Options == null || spec.Options.Count == 0)
-                throw new ArgumentException("Choice was not validated");
-            string identity = manifest.Id.Length + ":" + manifest.Id + spec.Name.Length + ":" + spec.Name +
-                "\n" + string.Join("\n", spec.Options);
+            if (!ValidOptions(spec)) throw new ArgumentException($"{manifest.Id}.{spec.Name}: invalid Choice options/default");
+            var signature = new StringBuilder(string.Join("\n", spec.Options));
+            foreach (var option in spec.OptionLabels)
+                foreach (var caption in option.Value.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+                    signature.Append(':').Append(option.Key).Append(':').Append(caption.Key.Length).Append(':').Append(caption.Key)
+                        .Append(':').Append(caption.Value.Length).Append(':').Append(caption.Value);
+            byte[] digest;
+            using (var sha = SHA256.Create()) digest = sha.ComputeHash(Encoding.UTF8.GetBytes(signature.ToString()));
+            string identity = BitConverter.ToString(digest).Replace("-", "");
             if (!Types.TryGetValue(identity, out var type))
             {
+                if (Types.Count >= MaxEnumTypes) throw new InvalidOperationException("Choice type limit reached; restart the editor");
                 if (_module == null)
                 {
                     var assembly = AppDomain.CurrentDomain.DefineDynamicAssembly(
                         new AssemblyName("PEV.DynamicChoices"), AssemblyBuilderAccess.Run);
                     _module = assembly.DefineDynamicModule("PEV.DynamicChoices");
                 }
-                byte[] digest;
-                using (var sha = SHA256.Create()) digest = sha.ComputeHash(Encoding.UTF8.GetBytes(identity));
-                var name = new StringBuilder("PEV.DynamicChoices.C_");
-                foreach (byte b in digest) name.Append(b.ToString("x2"));
-                var builder = _module.DefineEnum(name.ToString(), TypeAttributes.Public, typeof(int));
+                var builder = _module.DefineEnum("PEV.DynamicChoices.C_" + identity, TypeAttributes.Public, typeof(int));
                 for (int i = 0; i < spec.Options.Count; i++) builder.DefineLiteral(spec.Options[i], i);
                 type = builder.CreateType();
                 Types.Add(identity, type);

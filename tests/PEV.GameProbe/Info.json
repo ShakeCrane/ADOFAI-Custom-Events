@@ -1,0 +1,8 @@
+{
+  "Id": "PEV.GameProbe",
+  "DisplayName": "PEV isolated host regression driver",
+  "Author": "PEV.Tests",
+  "Version": "1.0.0",
+  "AssemblyName": "PEV.GameProbe.dll",
+  "EntryMethod": "PEV.Tests.GameProbe.Load"
+}
