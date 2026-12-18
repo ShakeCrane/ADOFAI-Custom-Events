@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Runtime.InteropServices;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Game;
@@ -9,7 +10,7 @@ using PEV.Contracts.Packages;
 using PEV.Contracts.Storage;
 using PEV.EventSDK.Visual;
 using UnityEngine;
-using UnityEngine.UI;
+using UnityEngine.Rendering;
 
 namespace PEV.Events.NoiseField
 {
@@ -18,10 +19,15 @@ namespace PEV.Events.NoiseField
     /// Executes all 7 NoiseFieldCoverage.compute kernels (including 5-pass DilateRing, BuildTouch,
     /// and WarpColors), selects among all 10 PEVNoise_* shader variants per depth layer, binds all
     /// exact Phira-Pro shader uniforms/textures, and tracks every duplicated decoration independently by EventUid.
+    /// Scale convention: scale [100, 100] equals 1x1 ADOFAI tile (tileSize x tileSize world units),
+    /// synced to the native AddDecoration carrier sprite, selection border, gizmo drag ratio, and collider.
     /// Zero code in PEV.Core.
     /// </summary>
     public sealed class NoiseFieldModule : IPevEventModule
     {
+        private const float DefaultTileSize = 1.5f; // ADOFAI LongDimensions.x * 2f
+        private const float CarrierPixelsPerUnit = 100f;
+
         private static readonly float[] RingGlowWeights =
         {
             0.458567970132f,
@@ -63,6 +69,30 @@ namespace PEV.Events.NoiseField
             public bool IsReady;
         }
 
+        private readonly struct LayerKey : IEquatable<LayerKey>
+        {
+            public readonly int SortingLayerId;
+            public readonly int SortingOrder;
+            public readonly int UnityLayer;
+
+            public LayerKey(int sortingLayerId, int sortingOrder, int unityLayer)
+            {
+                SortingLayerId = sortingLayerId;
+                SortingOrder = sortingOrder;
+                UnityLayer = unityLayer;
+            }
+
+            public bool Equals(LayerKey other) =>
+                SortingLayerId == other.SortingLayerId &&
+                SortingOrder == other.SortingOrder &&
+                UnityLayer == other.UnityLayer;
+
+            public override bool Equals(object obj) => obj is LayerKey other && Equals(other);
+
+            public override int GetHashCode() =>
+                ((SortingLayerId * 397) ^ SortingOrder) * 397 ^ UnityLayer;
+        }
+
         private enum FieldPhase { Disabled = 0, Ready = 1, Active = 2 }
 
         private sealed class ContactSlot
@@ -79,6 +109,140 @@ namespace PEV.Events.NoiseField
             public float Opacity;
         }
 
+        /// <summary>
+        /// Safe optional reflection helpers for syncing native ADOFAI tileSize, decoration collider,
+        /// and gizmo drag unscaled size without taking a compile-time dependency on Assembly-CSharp.
+        /// </summary>
+        private static class NativeDecorationInterop
+        {
+            private static bool _controllerResolved;
+            private static PropertyInfo _controllerInstanceProp;
+            private static PropertyInfo _controllerTileSizeProp;
+
+            private static bool _decoTypesResolved;
+            private static Type _visualDecoType;
+            private static FieldInfo _editorColliderField;
+            private static PropertyInfo _spriteUnscaledSizeProp;
+            private static FieldInfo _spriteUnscaledSizeBackingField;
+            private static PropertyInfo _colliderSizeProp;
+            private static PropertyInfo _colliderOffsetProp;
+
+            internal static float ResolveTileSize()
+            {
+                try
+                {
+                    if (!_controllerResolved)
+                    {
+                        _controllerResolved = true;
+                        var ctrlType = FindHostType("scrController");
+                        if (ctrlType != null)
+                        {
+                            _controllerInstanceProp = ctrlType.GetProperty("instance", BindingFlags.Public | BindingFlags.Static);
+                            _controllerTileSizeProp = ctrlType.GetProperty("tileSize", BindingFlags.Public | BindingFlags.Instance);
+                        }
+                    }
+
+                    if (_controllerInstanceProp != null && _controllerTileSizeProp != null)
+                    {
+                        object ctrl = _controllerInstanceProp.GetValue(null);
+                        if (ctrl != null)
+                        {
+                            float ts = Convert.ToSingle(_controllerTileSizeProp.GetValue(ctrl));
+                            if (!float.IsNaN(ts) && !float.IsInfinity(ts) && ts > 0.05f && ts < 20f)
+                                return ts;
+                        }
+                    }
+                }
+                catch { }
+                return DefaultTileSize;
+            }
+
+            internal static void SyncDecorationBounds(GameObject decoGo, SpriteRenderer nativeRenderer, Sprite carrierSprite, float tileSize, Vector2 anchorSign)
+            {
+                if (nativeRenderer == null || carrierSprite == null) return;
+
+                bool spriteChanged = !ReferenceEquals(nativeRenderer.sprite, carrierSprite);
+                if (spriteChanged)
+                    nativeRenderer.sprite = carrierSprite;
+
+                if (decoGo == null) return;
+                try
+                {
+                    if (!_decoTypesResolved)
+                    {
+                        _decoTypesResolved = true;
+                        _visualDecoType = FindHostType("scrVisualDecoration");
+                        if (_visualDecoType != null)
+                        {
+                            _editorColliderField = _visualDecoType.GetField("editorCollider", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                            _spriteUnscaledSizeProp = _visualDecoType.GetProperty("spriteUnscaledSize", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                            _spriteUnscaledSizeBackingField = _visualDecoType.GetField("<spriteUnscaledSize>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
+                        }
+                    }
+
+                    if (_visualDecoType == null) return;
+                    var comp = decoGo.GetComponent(_visualDecoType);
+                    if (comp == null) return;
+
+                    var targetSize = new Vector2(tileSize, tileSize);
+                    if (spriteChanged)
+                    {
+                        if (_spriteUnscaledSizeBackingField != null)
+                            _spriteUnscaledSizeBackingField.SetValue(comp, targetSize);
+                        else if (_spriteUnscaledSizeProp != null && _spriteUnscaledSizeProp.CanWrite)
+                            _spriteUnscaledSizeProp.SetValue(comp, targetSize);
+                    }
+
+                    if (_editorColliderField != null)
+                    {
+                        object col = _editorColliderField.GetValue(comp);
+                        if (col != null)
+                        {
+                            if (_colliderSizeProp == null)
+                            {
+                                var colType = col.GetType();
+                                _colliderSizeProp = colType.GetProperty("size", BindingFlags.Public | BindingFlags.Instance);
+                                _colliderOffsetProp = colType.GetProperty("offset", BindingFlags.Public | BindingFlags.Instance);
+                            }
+
+                            if (_colliderSizeProp != null)
+                            {
+                                var curSize = (Vector2)_colliderSizeProp.GetValue(col);
+                                if (!Mathf.Approximately(curSize.x, targetSize.x) || !Mathf.Approximately(curSize.y, targetSize.y))
+                                    _colliderSizeProp.SetValue(col, targetSize);
+                            }
+
+                            if (_colliderOffsetProp != null)
+                            {
+                                var targetOffset = new Vector2(anchorSign.x * 0.5f * tileSize, anchorSign.y * 0.5f * tileSize);
+                                var curOffset = (Vector2)_colliderOffsetProp.GetValue(col);
+                                if (!Mathf.Approximately(curOffset.x, targetOffset.x) || !Mathf.Approximately(curOffset.y, targetOffset.y))
+                                    _colliderOffsetProp.SetValue(col, targetOffset);
+                            }
+                        }
+                    }
+                }
+                catch { }
+            }
+
+            private static Type FindHostType(string fullName)
+            {
+                var t = Type.GetType(fullName + ", Assembly-CSharp", throwOnError: false);
+                if (t != null) return t;
+                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+                {
+                    if (asm == null) continue;
+                    try
+                    {
+                        t = asm.GetType(fullName, throwOnError: false);
+                        if (t != null) return t;
+                    }
+                    catch { }
+                }
+                return null;
+            }
+        }
+
         private IPackageContext _pkg;
         private ICoreServices _core;
         private ComputeShader _compute;
@@ -87,6 +251,9 @@ namespace PEV.Events.NoiseField
         private Texture2D _sparkTex;
         private Texture2D _noiseTex;
         private Texture2D _touchTex;
+        private Texture2D _carrierTex;
+        private Sprite _carrierSprite;
+        private int _carrierPixelSize;
 
         public void Initialize(IPackageContext package, ICoreServices core)
         {
@@ -115,6 +282,37 @@ namespace PEV.Events.NoiseField
 
             if (_compute == null || _shaders.Count == 0)
                 _pkg.Log.Warn("NoiseField compute or shaders missing from assets/noise-field.bundle");
+        }
+
+        internal Sprite EnsureCarrierSprite(float tileSize)
+        {
+            int px = Mathf.Clamp(Mathf.RoundToInt(tileSize * CarrierPixelsPerUnit), 16, 512);
+            if (_carrierSprite != null && _carrierTex != null && _carrierPixelSize == px)
+                return _carrierSprite;
+
+            if (_carrierSprite != null) { UnityEngine.Object.Destroy(_carrierSprite); _carrierSprite = null; }
+            if (_carrierTex != null) { UnityEngine.Object.Destroy(_carrierTex); _carrierTex = null; }
+
+            _carrierTex = new Texture2D(px, px, TextureFormat.RGBA32, false)
+            {
+                name = "PEV.NoiseField.CarrierTex",
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Point,
+                hideFlags = HideFlags.DontSave
+            };
+            var clear = new Color32[px * px];
+            _carrierTex.SetPixels32(clear);
+            _carrierTex.Apply(false, true);
+
+            _carrierSprite = Sprite.Create(
+                _carrierTex,
+                new Rect(0f, 0f, px, px),
+                new Vector2(0.5f, 0.5f),
+                CarrierPixelsPerUnit);
+            _carrierSprite.name = "PEV.NoiseField.CarrierSprite";
+            _carrierSprite.hideFlags = HideFlags.DontSave;
+            _carrierPixelSize = px;
+            return _carrierSprite;
         }
 
         private void RegisterShaderVariant(Shader s)
@@ -153,11 +351,19 @@ namespace PEV.Events.NoiseField
         public IEventRuntime CreateRuntime(IRuntimeSession session) =>
             (session != null && session.IsCompileOnly) ? null : new NoiseFieldDriver(this, editorPreview: false);
         public IEditorPreviewSession CreateEditorPreview(IEditorHost editor) => new NoiseFieldDriver(this, editorPreview: true);
-        public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => new NoiseFieldAnchorWidget(editor);
-        public void Dispose() { _compute = null; _shaders.Clear(); }
+        public IInspectorWidget CreateInspectorWidget(IEditorHost editor) => null;
+
+        public void Dispose()
+        {
+            _compute = null;
+            _shaders.Clear();
+            if (_carrierSprite != null) { UnityEngine.Object.Destroy(_carrierSprite); _carrierSprite = null; }
+            if (_carrierTex != null) { UnityEngine.Object.Destroy(_carrierTex); _carrierTex = null; }
+            _carrierPixelSize = 0;
+        }
 
         /// <summary>
-        /// Anchor semantics: the chosen anchor point sits on vis.Transform.position so scaling
+        /// Anchor semantics: the chosen anchor point sits on the decoration's origin so scaling
         /// expands outward from that anchor (e.g., TopLeft shifts the center right and down).
         /// </summary>
         internal static Vector2 ResolveAnchorSign(string anchor)
@@ -187,10 +393,11 @@ namespace PEV.Events.NoiseField
             return maxX > 0f && minX < 1f && maxY > 0f && minY < 1f;
         }
 
+        private static bool Finite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
         private sealed class DepthLayerState : IDisposable
         {
-            internal readonly int SortingLayerId;
-            internal readonly int SortingOrder;
+            internal readonly LayerKey Key;
             internal readonly List<AreaMeta> Areas = new List<AreaMeta>();
             internal readonly List<AreaGpu> GpuAreas = new List<AreaGpu>();
             internal readonly List<TouchGpu> GpuTouches = new List<TouchGpu>();
@@ -205,6 +412,7 @@ namespace PEV.Events.NoiseField
             internal RenderTexture WarpedActiveColorsRt;
             internal Color32[] ActiveColorPixels, DisabledColorPixels;
 
+            internal GameObject Root;
             internal GameObject SecondaryQuad, PrimaryQuad;
             internal MeshRenderer SecondaryRenderer, PrimaryRenderer;
             internal readonly Dictionary<Shader, Material> SecondaryMats = new Dictionary<Shader, Material>();
@@ -218,10 +426,9 @@ namespace PEV.Events.NoiseField
             internal bool Colored;
             internal int IdleFrames;
 
-            internal DepthLayerState(int sortingLayerId, int sortingOrder)
+            internal DepthLayerState(LayerKey key)
             {
-                SortingLayerId = sortingLayerId;
-                SortingOrder = sortingOrder;
+                Key = key;
             }
 
             internal void ResetFrameInput()
@@ -232,6 +439,70 @@ namespace PEV.Events.NoiseField
                 HasActiveOrReady = false;
                 HasDisabled = false;
                 Colored = false;
+            }
+
+            internal void EnsureRoot()
+            {
+                if (Root != null) return;
+                Root = new GameObject($"PEV.NF.Layer.{Key.SortingOrder}")
+                {
+                    layer = Key.UnityLayer,
+                    hideFlags = HideFlags.DontSave
+                };
+                UnityEngine.Object.DontDestroyOnLoad(Root);
+                var sorting = Root.AddComponent<SortingGroup>();
+                sorting.sortingLayerID = Key.SortingLayerId;
+                sorting.sortingOrder = Key.SortingOrder;
+                Root.SetActive(false);
+            }
+
+            internal void SyncRootCamera(Camera cam, bool visible)
+            {
+                if (Root == null) return;
+                if (!visible || cam == null || !cam.orthographic)
+                {
+                    Root.transform.localScale = Vector3.zero;
+                    if (Root.activeSelf) Root.SetActive(false);
+                    return;
+                }
+                float span = cam.farClipPlane - cam.nearClipPlane;
+                if (span <= 1e-4f)
+                {
+                    if (Root.activeSelf) Root.SetActive(false);
+                    return;
+                }
+                float distance = Mathf.Min(Mathf.Max(cam.nearClipPlane + 0.1f, 1f), cam.nearClipPlane + span * 0.5f);
+                float h = cam.orthographicSize * 2f;
+                float w = h * Mathf.Max(0.1f, cam.aspect);
+                var camTr = cam.transform;
+                Root.transform.position = camTr.position + camTr.forward * distance;
+                Root.transform.rotation = camTr.rotation;
+                Root.transform.localScale = new Vector3(w, h, 1f);
+                if (!Root.activeSelf) Root.SetActive(true);
+            }
+
+            internal void EnsureChildQuad(ref GameObject quad, ref MeshRenderer renderer, string childName, Material mat, int childOrder)
+            {
+                EnsureRoot();
+                if (quad == null)
+                {
+                    quad = QuadVisualHelpers.CreateQuad(childName, mat, out renderer);
+                    quad.layer = Key.UnityLayer;
+                    quad.hideFlags = HideFlags.DontSave;
+                    quad.transform.SetParent(Root.transform, worldPositionStays: false);
+                    quad.transform.localPosition = Vector3.zero;
+                    quad.transform.localRotation = Quaternion.identity;
+                    quad.transform.localScale = Vector3.one;
+                    renderer.sortingLayerID = Key.SortingLayerId;
+                    renderer.sortingOrder = childOrder;
+                }
+                else
+                {
+                    renderer.sharedMaterial = mat;
+                    renderer.sortingLayerID = Key.SortingLayerId;
+                    renderer.sortingOrder = childOrder;
+                }
+                if (!quad.activeSelf) quad.SetActive(true);
             }
 
             internal void EnsureTextures(int w, int h, bool needColors)
@@ -266,7 +537,7 @@ namespace PEV.Events.NoiseField
                 if (shader == null) return null;
                 if (!cache.TryGetValue(shader, out var mat) || mat == null)
                 {
-                    mat = new Material(shader);
+                    mat = new Material(shader) { hideFlags = HideFlags.DontSave };
                     ApplyStaticConstants(mat);
                     cache[shader] = mat;
                 }
@@ -275,8 +546,13 @@ namespace PEV.Events.NoiseField
 
             internal void Hide()
             {
-                QuadVisualHelpers.SyncFullscreenQuad(SecondaryQuad, SecondaryRenderer, null, 0, 0, false);
-                QuadVisualHelpers.SyncFullscreenQuad(PrimaryQuad, PrimaryRenderer, null, 0, 0, false);
+                if (SecondaryQuad != null && SecondaryQuad.activeSelf) SecondaryQuad.SetActive(false);
+                if (PrimaryQuad != null && PrimaryQuad.activeSelf) PrimaryQuad.SetActive(false);
+                if (Root != null)
+                {
+                    Root.transform.localScale = Vector3.zero;
+                    if (Root.activeSelf) Root.SetActive(false);
+                }
             }
 
             public void Dispose()
@@ -291,8 +567,9 @@ namespace PEV.Events.NoiseField
                 ReleaseRt(ref WarpedActiveColorsRt);
                 if (RawActiveColorsTex != null) { UnityEngine.Object.Destroy(RawActiveColorsTex); RawActiveColorsTex = null; }
                 if (DisabledColorsTex != null) { UnityEngine.Object.Destroy(DisabledColorsTex); DisabledColorsTex = null; }
-                if (SecondaryQuad != null) { UnityEngine.Object.Destroy(SecondaryQuad); SecondaryQuad = null; }
-                if (PrimaryQuad != null) { UnityEngine.Object.Destroy(PrimaryQuad); PrimaryQuad = null; }
+                if (Root != null) { UnityEngine.Object.Destroy(Root); Root = null; }
+                SecondaryQuad = null; PrimaryQuad = null;
+                SecondaryRenderer = null; PrimaryRenderer = null;
                 foreach (var m in SecondaryMats.Values) if (m != null) UnityEngine.Object.Destroy(m);
                 foreach (var m in PrimaryMats.Values) if (m != null) UnityEngine.Object.Destroy(m);
                 SecondaryMats.Clear();
@@ -360,7 +637,7 @@ namespace PEV.Events.NoiseField
             private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
             private readonly Dictionary<string, (FieldPhase Phase, double ActivateAt)> _tagStates =
                 new Dictionary<string, (FieldPhase, double)>(StringComparer.Ordinal);
-            private readonly Dictionary<long, DepthLayerState> _layers = new Dictionary<long, DepthLayerState>();
+            private readonly Dictionary<LayerKey, DepthLayerState> _layers = new Dictionary<LayerKey, DepthLayerState>();
             private double _time;
 
             internal NoiseFieldDriver(NoiseFieldModule mod, bool editorPreview)
@@ -452,7 +729,10 @@ namespace PEV.Events.NoiseField
             private void RenderAllLayers()
             {
                 Camera cam = _mod._core.DecorationVisuals.MainCamera;
-                if (cam == null || _mod._compute == null || _instances == null || _instances.Count == 0)
+                if (cam == null || !cam.orthographic || cam.pixelWidth <= 0 || cam.pixelHeight <= 0 ||
+                    cam.orthographicSize <= 0f || cam.aspect <= 0f ||
+                    !Finite(cam.orthographicSize) || !Finite(cam.aspect) ||
+                    _mod._compute == null || _instances == null || _instances.Count == 0)
                 {
                     foreach (var l in _layers.Values) l.Hide();
                     return;
@@ -460,32 +740,60 @@ namespace PEV.Events.NoiseField
 
                 foreach (var l in _layers.Values) l.ResetFrameInput();
 
+                float tileSize = NativeDecorationInterop.ResolveTileSize();
+                Sprite carrierSprite = _mod.EnsureCarrierSprite(tileSize);
+
                 float screenAspect = Mathf.Max(0.1f, cam.aspect);
-                float aspect = Mathf.Min(screenAspect, 1.7777778f);
-                float worldHeight = cam.orthographic ? Mathf.Max(0.1f, cam.orthographicSize * 2f) : 10f;
+                float clampedAspect = Mathf.Min(screenAspect, 1.7777778f);
+                float worldHeight = Mathf.Max(0.1f, cam.orthographicSize * 2f);
 
                 for (int i = 0; i < _instances.Count; i++)
                 {
                     var inst = _instances[i];
                     if (inst == null || !inst.Enabled || inst.Kind != EventKind.Decoration) continue;
-                    if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || !vis.IsVisible || vis.Transform == null) continue;
+                    if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || vis.Transform == null) continue;
 
-                    // Compute exact oriented box shifted by the 9-grid expansion anchor in world space
-                    float halfWorldX = 0.5f * Mathf.Abs(vis.Transform.lossyScale.x);
-                    float halfWorldY = 0.5f * Mathf.Abs(vis.Transform.lossyScale.y);
+                    Vector2 anchorSign = ResolveAnchorSign(inst.GetString("anchor", "Center"));
+
+                    // Sync the native AddDecoration carrier sprite & collider so 100%x100% == 1x1 tile
+                    // in both editor selection gizmos/clickboxes and rendered output.
+                    NativeDecorationInterop.SyncDecorationBounds(vis.GameObject, vis.NativeRenderer, carrierSprite, tileSize, anchorSign);
+
+                    if (!vis.IsVisible) continue;
+
+                    // Prefer NativeRenderer.transform (childTransform) so native pivotOffset is honored identically to vanilla decorations.
+                    Transform baseTr = vis.NativeRenderer != null ? vis.NativeRenderer.transform : vis.Transform;
+                    float halfWorldX = 0.5f * tileSize * Mathf.Abs(baseTr.lossyScale.x);
+                    float halfWorldY = 0.5f * tileSize * Mathf.Abs(baseTr.lossyScale.y);
                     if (halfWorldX <= 1e-5f || halfWorldY <= 1e-5f) continue;
 
-                    Vector3 worldRight = vis.Transform.right * halfWorldX;
-                    Vector3 worldUp = vis.Transform.up * halfWorldY;
-                    Vector2 anchorSign = ResolveAnchorSign(inst.GetString("anchor", "Center"));
-                    Vector3 cWorld = vis.Transform.position + worldRight * anchorSign.x + worldUp * anchorSign.y;
+                    Vector3 worldRight = baseTr.right * halfWorldX;
+                    Vector3 worldUp = baseTr.up * halfWorldY;
+                    Vector3 cWorld = baseTr.position + worldRight * anchorSign.x + worldUp * anchorSign.y;
 
                     // Cull against the shifted box (not the unshifted pivot) so edge-anchored fields stay visible.
                     if (!IsShiftedBoxVisible(cam, cWorld, worldRight, worldUp)) continue;
 
-                    long key = ((long)vis.SortingLayerId << 32) | (uint)vis.SortingOrder;
+                    // Project center and oriented half-axes through camera viewport space (matches v1 ViewportRectangleProjection)
+                    // so camera rotation and arbitrary aspect ratios produce zero distortion.
+                    Vector3 cVp = cam.WorldToViewportPoint(cWorld);
+                    Vector3 rxVp = cam.WorldToViewportPoint(cWorld + worldRight);
+                    Vector3 uyVp = cam.WorldToViewportPoint(cWorld + worldUp);
+                    if (!Finite(cVp.z) || !Finite(rxVp.z) || !Finite(uyVp.z)) continue;
+
+                    float cx = cVp.x * 2f - 1f;
+                    float cy = (cVp.y * 2f - 1f) / screenAspect;
+                    Vector2 xAxis = new Vector2((rxVp.x - cVp.x) * 2f, (rxVp.y - cVp.y) * 2f / screenAspect);
+                    Vector2 yAxis = new Vector2((uyVp.x - cVp.x) * 2f, (uyVp.y - cVp.y) * 2f / screenAspect);
+                    float hx = xAxis.magnitude;
+                    float hy = yAxis.magnitude;
+                    if (!Finite(cx) || !Finite(cy) || !Finite(hx) || !Finite(hy) || hx <= 1e-5f || hy <= 1e-5f) continue;
+                    float angleRadians = Mathf.Atan2(xAxis.y, xAxis.x);
+
+                    int unityLayer = vis.NativeRenderer != null ? vis.NativeRenderer.gameObject.layer : (vis.Depth >= 0 ? 9 : 7);
+                    var key = new LayerKey(vis.SortingLayerId, vis.SortingOrder, unityLayer);
                     if (!_layers.TryGetValue(key, out var layer))
-                        _layers[key] = layer = new DepthLayerState(vis.SortingLayerId, vis.SortingOrder);
+                        _layers[key] = layer = new DepthLayerState(key);
 
                     if (layer.Areas.Count == 0)
                     {
@@ -511,20 +819,13 @@ namespace PEV.Events.NoiseField
                         layer.Colored = true;
                     }
 
-                    Vector3 cVp = cam.WorldToViewportPoint(cWorld);
-                    float cx = cVp.x * 2f - 1f;
-                    float cy = (cVp.y * 2f - 1f) / aspect;
-                    float worldWidth = worldHeight * screenAspect;
-                    float hx = (halfWorldX / Math.Max(0.1f, worldWidth)) * 2f;
-                    float hy = (halfWorldY / Math.Max(0.1f, worldHeight)) * 2f / aspect;
-
                     var gpu = new AreaGpu
                     {
                         cx = cx,
                         cy = cy,
                         hx = hx,
                         hy = hy,
-                        angleRadians = vis.Transform.eulerAngles.z * Mathf.Deg2Rad,
+                        angleRadians = angleRadians,
                         yScale = 1f,
                         opacity = vis.Opacity,
                         flags = flags
@@ -545,7 +846,7 @@ namespace PEV.Events.NoiseField
                 var planets = _editorPreview ? Array.Empty<PlanetSnapshot>() : _mod._core.Game.Planets.GetPlanets();
                 bool captureScene = _mod._pkg.Settings.GetBool("captureScene", true);
 
-                List<long> staleKeys = null;
+                List<LayerKey> staleKeys = null;
                 foreach (var kv in _layers)
                 {
                     var layer = kv.Value;
@@ -553,11 +854,11 @@ namespace PEV.Events.NoiseField
                     {
                         layer.Hide();
                         if (++layer.IdleFrames > 120)
-                            (staleKeys ?? (staleKeys = new List<long>())).Add(kv.Key);
+                            (staleKeys ?? (staleKeys = new List<LayerKey>())).Add(kv.Key);
                         continue;
                     }
                     layer.IdleFrames = 0;
-                    RenderLayer(layer, cam, aspect, screenAspect, worldHeight, planets, captureScene);
+                    RenderLayer(layer, cam, clampedAspect, screenAspect, worldHeight, planets, captureScene);
                 }
                 if (staleKeys != null)
                 {
@@ -569,24 +870,42 @@ namespace PEV.Events.NoiseField
                 }
             }
 
+            private static void FitComputeResolution(int pixelWidth, int pixelHeight, out int baseH, out int w, out int h)
+            {
+                int fw = Mathf.Clamp(pixelWidth, 64, 16384);
+                int fh = Mathf.Clamp(pixelHeight, 64, 16384);
+                while (true)
+                {
+                    int bw = Mathf.Max(1, fw / 8);
+                    int bh = Mathf.Max(1, fh / 8);
+                    w = bw * 2;
+                    h = bh * 2;
+                    baseH = bh;
+                    if (w <= 4096 && h <= 4096 && (long)w * h <= 1048576L)
+                        break;
+                    fw = Mathf.Max(64, fw / 2);
+                    fh = Mathf.Max(64, fh / 2);
+                }
+                w = Mathf.Max(32, w);
+                h = Mathf.Max(32, h);
+                baseH = Mathf.Max(16, baseH);
+            }
+
             private void RenderLayer(
                 DepthLayerState layer,
                 Camera cam,
-                float aspect,
+                float clampedAspect,
                 float screenAspect,
                 float worldHeight,
                 IReadOnlyList<PlanetSnapshot> planets,
                 bool captureScene)
             {
-                int baseH = Mathf.Clamp(cam.pixelHeight / 8, 32, 270);
-                int baseW = Mathf.Clamp(Mathf.RoundToInt(baseH * aspect), 32, 480);
-                int w = baseW * 2;
-                int h = baseH * 2;
+                FitComputeResolution(cam.pixelWidth, cam.pixelHeight, out int baseH, out int w, out int h);
                 layer.EnsureTextures(w, h, layer.Colored);
 
                 float scaledTime = (float)(_time * layer.AnimSpeed);
                 float touchScale = 10f / worldHeight;
-                bool hoverVisible = UpdateContacts(layer, scaledTime, aspect, screenAspect, touchScale, planets, out int contactCount);
+                bool hoverVisible = UpdateContacts(layer, scaledTime, screenAspect, touchScale, planets, out int contactCount);
 
                 if (layer.AreaBuffer == null || layer.AreaBuffer.count < layer.GpuAreas.Count)
                 {
@@ -606,10 +925,10 @@ namespace PEV.Events.NoiseField
                 cs.SetInts("_NoiseDimensions", displace.width, displace.height);
                 cs.SetInts("_TouchTextureDimensions", touchTex.width, touchTex.height);
                 cs.SetInt("_AreaCount", layer.GpuAreas.Count);
-                cs.SetFloat("_Aspect", aspect);
+                cs.SetFloat("_Aspect", screenAspect);
                 cs.SetFloat("_ScreenAspect", screenAspect);
                 cs.SetFloat("_TimeSeconds", scaledTime);
-                cs.SetFloat("_CoastScaleX", 1f + Mathf.Min(16f, coastScale / aspect));
+                cs.SetFloat("_CoastScaleX", 1f + Mathf.Min(16f, coastScale / screenAspect));
                 cs.SetFloat("_CoastScaleY", 1f + Mathf.Min(16f, coastScale));
                 cs.SetFloat("_RingStep", Mathf.Min(16f, layer.OutlineWidth * baseH * 2f / worldHeight));
 
@@ -676,7 +995,7 @@ namespace PEV.Events.NoiseField
                 // 7. WarpColors (when any decoration uses a custom tint)
                 if (layer.Colored)
                 {
-                    RasterizeColors(layer, w, h, aspect);
+                    RasterizeColors(layer, w, h, screenAspect);
                     int kColors = cs.FindKernel("WarpColors");
                     cs.SetTexture(kColors, "_NoiseTexture", displace);
                     cs.SetTexture(kColors, "_RawActiveColors", layer.RawActiveColorsTex);
@@ -684,14 +1003,27 @@ namespace PEV.Events.NoiseField
                     cs.Dispatch(kColors, gx, gy, 1);
                 }
 
-                Vector4 uTime = new Vector4(scaledTime * 0.05f, scaledTime, scaledTime * 2f, scaledTime * 3f);
+                // Exact v1 PackageSpriteLayer uniforms: uView = (pixelWidth, pixelHeight, clampedAspect, 0)
+                Vector4 uTime = new Vector4(scaledTime / 20f, scaledTime, scaledTime * 2f, scaledTime * 3f);
                 Vector4 screenVec = new Vector4(cam.pixelWidth, cam.pixelHeight, 1f + 1f / Mathf.Max(1, cam.pixelWidth), 1f + 1f / Mathf.Max(1, cam.pixelHeight));
                 Vector4 texelSize = new Vector4(1f / w, 1f / h, w, h);
-                Vector4 viewVec = new Vector4(aspect, screenAspect, 0f, 0f);
+                Vector4 viewVec = new Vector4(cam.pixelWidth, cam.pixelHeight, clampedAspect, 0f);
                 float touchShine = 0.63f + 0.37f * Mathf.Sin(scaledTime * 43f) * 2f;
 
-                // Secondary (Disabled) quad
-                if (layer.HasDisabled)
+                bool showSecondary = layer.HasDisabled;
+                bool showPrimary = layer.HasActiveOrReady || hoverVisible;
+                bool showAny = showSecondary || showPrimary;
+
+                if (!showAny)
+                {
+                    layer.Hide();
+                    return;
+                }
+
+                layer.EnsureRoot();
+
+                // Secondary (Disabled) child quad (order 0 inside layer SortingGroup)
+                if (showSecondary)
                 {
                     Shader secShader = _mod.PickSecondaryShader(layer.Colored);
                     Material secMat = layer.GetMaterial(layer.SecondaryMats, secShader);
@@ -699,22 +1031,18 @@ namespace PEV.Events.NoiseField
                     {
                         BindSharedUniforms(secMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount);
                         if (layer.Colored && layer.DisabledColorsTex != null) secMat.SetTexture("uDisabledColors", layer.DisabledColorsTex);
-                        if (layer.SecondaryQuad == null)
-                        {
-                            layer.SecondaryQuad = QuadVisualHelpers.CreateQuad($"PEV.NF.Sec.{layer.SortingOrder}", secMat, out layer.SecondaryRenderer);
-                            UnityEngine.Object.DontDestroyOnLoad(layer.SecondaryQuad);
-                        }
-                        else layer.SecondaryRenderer.sharedMaterial = secMat;
-                        QuadVisualHelpers.SyncFullscreenQuad(layer.SecondaryQuad, layer.SecondaryRenderer, cam, layer.SortingLayerId, layer.SortingOrder, true);
+                        layer.EnsureChildQuad(ref layer.SecondaryQuad, ref layer.SecondaryRenderer, "Secondary", secMat, 0);
                     }
+                    else if (layer.SecondaryQuad != null && layer.SecondaryQuad.activeSelf)
+                        layer.SecondaryQuad.SetActive(false);
                 }
-                else
+                else if (layer.SecondaryQuad != null && layer.SecondaryQuad.activeSelf)
                 {
-                    QuadVisualHelpers.SyncFullscreenQuad(layer.SecondaryQuad, layer.SecondaryRenderer, null, 0, 0, false);
+                    layer.SecondaryQuad.SetActive(false);
                 }
 
-                // Primary (Active / Ready / Hover) quad
-                if (layer.HasActiveOrReady || hoverVisible)
+                // Primary (Active / Ready / Hover) child quad (order 1 inside layer SortingGroup)
+                if (showPrimary)
                 {
                     Shader priShader = _mod.PickPrimaryShader(captureScene, hoverVisible, layer.Colored);
                     Material priMat = layer.GetMaterial(layer.PrimaryMats, priShader);
@@ -726,19 +1054,17 @@ namespace PEV.Events.NoiseField
                             if (layer.WarpedActiveColorsRt != null) priMat.SetTexture("uActiveColors", layer.WarpedActiveColorsRt);
                             if (layer.DisabledColorsTex != null) priMat.SetTexture("uDisabledColors", layer.DisabledColorsTex);
                         }
-                        if (layer.PrimaryQuad == null)
-                        {
-                            layer.PrimaryQuad = QuadVisualHelpers.CreateQuad($"PEV.NF.Pri.{layer.SortingOrder}", priMat, out layer.PrimaryRenderer);
-                            UnityEngine.Object.DontDestroyOnLoad(layer.PrimaryQuad);
-                        }
-                        else layer.PrimaryRenderer.sharedMaterial = priMat;
-                        QuadVisualHelpers.SyncFullscreenQuad(layer.PrimaryQuad, layer.PrimaryRenderer, cam, layer.SortingLayerId, layer.SortingOrder + 1, true);
+                        layer.EnsureChildQuad(ref layer.PrimaryQuad, ref layer.PrimaryRenderer, "Primary", priMat, 1);
                     }
+                    else if (layer.PrimaryQuad != null && layer.PrimaryQuad.activeSelf)
+                        layer.PrimaryQuad.SetActive(false);
                 }
-                else
+                else if (layer.PrimaryQuad != null && layer.PrimaryQuad.activeSelf)
                 {
-                    QuadVisualHelpers.SyncFullscreenQuad(layer.PrimaryQuad, layer.PrimaryRenderer, null, 0, 0, false);
+                    layer.PrimaryQuad.SetActive(false);
                 }
+
+                layer.SyncRootCamera(cam, true);
             }
 
             private void BindSharedUniforms(
@@ -770,7 +1096,6 @@ namespace PEV.Events.NoiseField
             private bool UpdateContacts(
                 DepthLayerState layer,
                 float time,
-                float aspect,
                 float screenAspect,
                 float touchScale,
                 IReadOnlyList<PlanetSnapshot> planets,
@@ -794,7 +1119,7 @@ namespace PEV.Events.NoiseField
                 {
                     var pl = planets[p];
                     float px = pl.ViewportPosition.x * 2f - 1f;
-                    float py = (pl.ViewportPosition.y * 2f - 1f) / aspect;
+                    float py = (pl.ViewportPosition.y * 2f - 1f) / screenAspect;
 
                     int normalIdx = -1, invertedIdx = -1, subtract = 0;
                     for (int a = 0; a < layer.Areas.Count; a++)
@@ -892,7 +1217,7 @@ namespace PEV.Events.NoiseField
                 return anyVisible;
             }
 
-            private static void RasterizeColors(DepthLayerState layer, int w, int h, float aspect)
+            private static void RasterizeColors(DepthLayerState layer, int w, int h, float screenAspect)
             {
                 var defCol = new Color32(
                     (byte)Mathf.RoundToInt(DefaultFieldColor.r * 255f),
@@ -905,7 +1230,7 @@ namespace PEV.Events.NoiseField
                     layer.DisabledColorPixels[i] = defCol;
                 }
 
-                float invAspect = 1f / Mathf.Max(0.01f, aspect);
+                float invAspect = 1f / Mathf.Max(0.01f, screenAspect);
                 for (int a = 0; a < layer.Areas.Count; a++)
                 {
                     var area = layer.Areas[a];
@@ -922,8 +1247,8 @@ namespace PEV.Events.NoiseField
 
                     int minX = Mathf.Clamp(Mathf.FloorToInt(((area.Gpu.cx - extX) * 0.5f + 0.5f) * w), 0, w - 1);
                     int maxX = Mathf.Clamp(Mathf.CeilToInt(((area.Gpu.cx + extX) * 0.5f + 0.5f) * w), 0, w - 1);
-                    int minY = Mathf.Clamp(Mathf.FloorToInt((((area.Gpu.cy - extY) * aspect) * 0.5f + 0.5f) * h), 0, h - 1);
-                    int maxY = Mathf.Clamp(Mathf.CeilToInt((((area.Gpu.cy + extY) * aspect) * 0.5f + 0.5f) * h), 0, h - 1);
+                    int minY = Mathf.Clamp(Mathf.FloorToInt((((area.Gpu.cy - extY) * screenAspect) * 0.5f + 0.5f) * h), 0, h - 1);
+                    int maxY = Mathf.Clamp(Mathf.CeilToInt((((area.Gpu.cy + extY) * screenAspect) * 0.5f + 0.5f) * h), 0, h - 1);
                     var target = area.IsActive ? layer.ActiveColorPixels : layer.DisabledColorPixels;
 
                     for (int y = minY; y <= maxY; y++)
@@ -953,265 +1278,6 @@ namespace PEV.Events.NoiseField
             {
                 foreach (var l in _layers.Values) l.Dispose();
                 _layers.Clear();
-            }
-        }
-
-        /// <summary>
-        /// Embedded native UGUI 3x3 nine-grid expansion anchor picker mounted inside ADOFAI's
-        /// AddDecoration inspector panel whenever one or more pev.noise-field decorations are selected.
-        /// </summary>
-        private sealed class NoiseFieldAnchorWidget : IInspectorWidget
-        {
-            private static readonly (string Value, string Glyph, string ZhLabel)[] GridCells =
-            {
-                ("TopLeft",     "↖", "左上"),
-                ("Top",         "↑", "上"),
-                ("TopRight",    "↗", "右上"),
-                ("Left",        "←", "左"),
-                ("Center",      "●", "中"),
-                ("Right",       "→", "右"),
-                ("BottomLeft",  "↙", "左下"),
-                ("Bottom",      "↓", "下"),
-                ("BottomRight", "↘", "右下")
-            };
-
-            private static readonly Color PanelBg = new Color(0.11f, 0.12f, 0.16f, 0.92f);
-            private static readonly Color CellIdleBg = new Color(0.19f, 0.21f, 0.27f, 1f);
-            private static readonly Color CellActiveBg = new Color(1f, 0.33f, 0.33f, 1f);
-            private static readonly Color CellIdleFg = new Color(0.84f, 0.86f, 0.92f, 1f);
-            private static readonly Color CellActiveFg = Color.white;
-            private static readonly Color HeaderFg = new Color(0.95f, 0.96f, 0.99f, 1f);
-            private static readonly Color SubFg = new Color(0.68f, 0.71f, 0.78f, 1f);
-
-            private readonly IEditorHost _editor;
-            private readonly List<IParamMutation> _selected = new List<IParamMutation>();
-            private readonly Image[] _cellBgs = new Image[9];
-            private readonly Text[] _cellTexts = new Text[9];
-            private GameObject _root;
-            private Text _statusText;
-            private Font _font;
-
-            internal NoiseFieldAnchorWidget(IEditorHost editor)
-            {
-                _editor = editor;
-            }
-
-            public void MountUnityUi(RectTransform hostContainer)
-            {
-                if (hostContainer == null) return;
-                _font = ResolveUiFont();
-
-                _root = new GameObject("NoiseFieldAnchorGrid", typeof(RectTransform), typeof(Image), typeof(VerticalLayoutGroup), typeof(LayoutElement));
-                var rootRt = _root.GetComponent<RectTransform>();
-                rootRt.SetParent(hostContainer, worldPositionStays: false);
-
-                var bg = _root.GetComponent<Image>();
-                bg.color = PanelBg;
-
-                var rootLe = _root.GetComponent<LayoutElement>();
-                rootLe.minHeight = 166f;
-                rootLe.preferredHeight = 166f;
-
-                var vlg = _root.GetComponent<VerticalLayoutGroup>();
-                vlg.padding = new RectOffset(10, 10, 8, 8);
-                vlg.spacing = 6f;
-                vlg.childAlignment = TextAnchor.UpperCenter;
-                vlg.childControlWidth = true;
-                vlg.childControlHeight = false;
-                vlg.childForceExpandWidth = true;
-                vlg.childForceExpandHeight = false;
-
-                // Header row: title + active anchor readout
-                var headerGo = new GameObject("Header", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-                headerGo.transform.SetParent(rootRt, worldPositionStays: false);
-                headerGo.GetComponent<LayoutElement>().preferredHeight = 20f;
-                var hlg = headerGo.GetComponent<HorizontalLayoutGroup>();
-                hlg.childControlWidth = true;
-                hlg.childControlHeight = true;
-                hlg.childForceExpandWidth = true;
-
-                CreateText(headerGo.transform, "Title", "展开锚点 / Anchor", 13, FontStyle.Bold, HeaderFg, TextAnchor.MiddleLeft);
-                _statusText = CreateText(headerGo.transform, "Value", "中 · Center", 12, FontStyle.Normal, CellActiveBg, TextAnchor.MiddleRight);
-
-                // Centering wrapper around the 3x3 grid
-                var gridWrap = new GameObject("GridWrap", typeof(RectTransform), typeof(HorizontalLayoutGroup), typeof(LayoutElement));
-                gridWrap.transform.SetParent(rootRt, worldPositionStays: false);
-                gridWrap.GetComponent<LayoutElement>().preferredHeight = 116f;
-                var wrapLayout = gridWrap.GetComponent<HorizontalLayoutGroup>();
-                wrapLayout.childAlignment = TextAnchor.MiddleCenter;
-                wrapLayout.childControlWidth = false;
-                wrapLayout.childControlHeight = false;
-                wrapLayout.childForceExpandWidth = false;
-                wrapLayout.childForceExpandHeight = false;
-
-                var gridGo = new GameObject("Grid3x3", typeof(RectTransform), typeof(GridLayoutGroup), typeof(LayoutElement));
-                gridGo.transform.SetParent(gridWrap.transform, worldPositionStays: false);
-                var gridLe = gridGo.GetComponent<LayoutElement>();
-                gridLe.preferredWidth = 116f;
-                gridLe.preferredHeight = 116f;
-                var gridRt = gridGo.GetComponent<RectTransform>();
-                gridRt.sizeDelta = new Vector2(116f, 116f);
-
-                var grid = gridGo.GetComponent<GridLayoutGroup>();
-                grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
-                grid.constraintCount = 3;
-                grid.cellSize = new Vector2(36f, 36f);
-                grid.spacing = new Vector2(4f, 4f);
-                grid.childAlignment = TextAnchor.MiddleCenter;
-
-                for (int i = 0; i < GridCells.Length; i++)
-                {
-                    int idx = i;
-                    var cell = GridCells[i];
-                    var btnGo = new GameObject("Cell_" + cell.Value, typeof(RectTransform), typeof(Image), typeof(Button));
-                    btnGo.transform.SetParent(gridRt, worldPositionStays: false);
-
-                    var img = btnGo.GetComponent<Image>();
-                    img.color = CellIdleBg;
-                    _cellBgs[i] = img;
-
-                    var btn = btnGo.GetComponent<Button>();
-                    btn.targetGraphic = img;
-                    var colors = btn.colors;
-                    colors.normalColor = Color.white;
-                    colors.highlightedColor = new Color(1.15f, 1.15f, 1.15f, 1f);
-                    colors.pressedColor = new Color(0.85f, 0.85f, 0.85f, 1f);
-                    btn.colors = colors;
-                    btn.onClick.AddListener(() => OnSelectAnchor(GridCells[idx].Value));
-
-                    var txt = CreateText(btnGo.transform, "Glyph", cell.Glyph, 16, FontStyle.Bold, CellIdleFg, TextAnchor.MiddleCenter);
-                    var txtRt = txt.rectTransform;
-                    txtRt.anchorMin = Vector2.zero;
-                    txtRt.anchorMax = Vector2.one;
-                    txtRt.offsetMin = Vector2.zero;
-                    txtRt.offsetMax = Vector2.zero;
-                    _cellTexts[i] = txt;
-                }
-
-                // Subtle hint row
-                var hint = CreateText(rootRt, "Hint", "噪域缩放与旋转将围绕所选九宫格锚点展开", 11, FontStyle.Normal, SubFg, TextAnchor.MiddleCenter);
-                var hintLe = hint.gameObject.AddComponent<LayoutElement>();
-                hintLe.preferredHeight = 16f;
-
-                RefreshVisuals();
-            }
-
-            public void OnSelectionChanged(IReadOnlyList<IParamMutation> selection)
-            {
-                _selected.Clear();
-                if (selection != null)
-                {
-                    for (int i = 0; i < selection.Count; i++)
-                    {
-                        var m = selection[i];
-                        if (m != null && m.IsAlive && string.Equals(m.EventId, "pev.noise-field", StringComparison.Ordinal))
-                            _selected.Add(m);
-                    }
-                }
-                RefreshVisuals();
-            }
-
-            public void OnTransactionApplied(EditorTransactionKind kind) => RefreshVisuals();
-            public void OnDrawOverlayGui(Rect safeArea) { }
-
-            private void OnSelectAnchor(string value)
-            {
-                if (_selected.Count == 0 || _editor == null) return;
-                bool anyChanged = false;
-                using (_editor.BeginTransaction("NoiseField.Anchor"))
-                {
-                    for (int i = 0; i < _selected.Count; i++)
-                    {
-                        var m = _selected[i];
-                        if (m == null || !m.IsAlive) continue;
-                        if (m.TrySet("anchor", value, out _))
-                            anyChanged = true;
-                    }
-                }
-                if (anyChanged) _editor.NotifyPreviewDirty();
-                RefreshVisuals();
-            }
-
-            private void RefreshVisuals()
-            {
-                if (_root == null) return;
-                bool show = _selected.Count > 0;
-                if (_root.activeSelf != show) _root.SetActive(show);
-                if (!show) return;
-
-                string common = null;
-                bool mixed = false;
-                for (int i = 0; i < _selected.Count; i++)
-                {
-                    var m = _selected[i];
-                    if (m == null || !m.IsAlive) continue;
-                    string cur = m.GetString("anchor", "Center");
-                    if (string.IsNullOrEmpty(cur)) cur = "Center";
-                    if (common == null) common = cur;
-                    else if (!string.Equals(common, cur, StringComparison.OrdinalIgnoreCase))
-                    {
-                        mixed = true;
-                        break;
-                    }
-                }
-                if (common == null) common = "Center";
-
-                string zh = "中";
-                for (int i = 0; i < GridCells.Length; i++)
-                {
-                    bool isSelected = !mixed && string.Equals(GridCells[i].Value, common, StringComparison.OrdinalIgnoreCase);
-                    if (isSelected) zh = GridCells[i].ZhLabel;
-                    if (_cellBgs[i] != null) _cellBgs[i].color = isSelected ? CellActiveBg : CellIdleBg;
-                    if (_cellTexts[i] != null) _cellTexts[i].color = isSelected ? CellActiveFg : CellIdleFg;
-                }
-
-                if (_statusText != null)
-                    _statusText.text = mixed ? "混合 · Mixed" : $"{zh} · {common}";
-            }
-
-            private Text CreateText(Transform parent, string name, string content, int size, FontStyle style, Color color, TextAnchor align)
-            {
-                var go = new GameObject(name, typeof(RectTransform), typeof(Text));
-                go.transform.SetParent(parent, worldPositionStays: false);
-                var t = go.GetComponent<Text>();
-                if (_font != null) t.font = _font;
-                t.text = content;
-                t.fontSize = size;
-                t.fontStyle = style;
-                t.color = color;
-                t.alignment = align;
-                t.horizontalOverflow = HorizontalWrapMode.Overflow;
-                t.verticalOverflow = VerticalWrapMode.Overflow;
-                t.raycastTarget = false;
-                return t;
-            }
-
-            private static Font ResolveUiFont()
-            {
-                try
-                {
-                    var f = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-                    if (f != null) return f;
-                }
-                catch { }
-                try
-                {
-                    var f = Resources.GetBuiltinResource<Font>("Arial.ttf");
-                    if (f != null) return f;
-                }
-                catch { }
-                try { return Font.CreateDynamicFontFromOSFont(new[] { "Microsoft YaHei", "Segoe UI", "Arial" }, 14); }
-                catch { return null; }
-            }
-
-            public void Dispose()
-            {
-                _selected.Clear();
-                if (_root != null)
-                {
-                    UnityEngine.Object.Destroy(_root);
-                    _root = null;
-                }
             }
         }
     }
