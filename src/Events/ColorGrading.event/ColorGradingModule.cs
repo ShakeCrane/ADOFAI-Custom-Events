@@ -253,7 +253,7 @@ namespace PEV.Events.ColorGrading
                 Mat.SetFloat("_Shadows", snap.GetFloat("shadows", 0f));
                 Mat.SetFloat("_Whites", snap.GetFloat("whites", 0f));
                 Mat.SetFloat("_Blacks", snap.GetFloat("blacks", 0f));
-                Mat.SetFloat("_Gamma", Mathf.Clamp(snap.GetFloat("gamma", 1f), 0.05f, 5f));
+                Mat.SetFloat("_Gamma", Mathf.Clamp(snap.GetFloat("gamma", 1f), 0.2f, 5f));
 
                 Mat.SetVector("_GainRGB", new Vector4(
                     snap.GetFloat("gainR", 1f), snap.GetFloat("gainG", 1f), snap.GetFloat("gainB", 1f), 1f));
@@ -565,6 +565,8 @@ namespace PEV.Events.ColorGrading
             private readonly IEditorHost _editor;
             private readonly LiveScopeAnalyzer _scopes = new LiveScopeAnalyzer();
             private IParamMutation _target;
+            private IDisposable _gesture;
+            private string _lastWriteError;
             private int _tab;
             private int _curveChannel;
             private int _hueChannel;
@@ -581,25 +583,105 @@ namespace PEV.Events.ColorGrading
                 _editor = editor;
             }
 
+            // Core re-publishes the selection (fresh mutation handles, same UID) after every write and
+            // broadcasts Commit after every transaction. Interaction state has to survive both, and a
+            // drag owns a single transaction from its first changed event until the mouse is released,
+            // so one drag produces one undo record instead of one per OnGUI event.
             public void OnSelectionChanged(IReadOnlyList<IParamMutation> selection)
             {
-                _target = selection != null && selection.Count > 0 ? selection[0] : null;
+                var next = selection != null && selection.Count > 0 ? selection[0] : null;
+                bool sameTarget = next != null && _target != null &&
+                    string.Equals(next.Uid.Value, _target.Uid.Value, StringComparison.Ordinal);
+                if (!sameTarget)
+                {
+                    EndGesture();
+                    ResetDragState();
+                }
+                _target = next;
                 _mod.ScopeCaptureRequested = _target != null && _tab == 4;
-                _dragPoint = -1;
-                Array.Clear(_wheelDrag, 0, _wheelDrag.Length);
             }
 
             public void OnTransactionApplied(EditorTransactionKind kind)
             {
-                _dragPoint = -1;
-                Array.Clear(_wheelDrag, 0, _wheelDrag.Length);
+                if (kind != EditorTransactionKind.Commit)
+                {
+                    EndGesture();
+                    return;
+                }
+                if (_gesture == null) ResetDragState();
             }
 
             public void OnDrawOverlayGui(Rect safeArea)
             {
-                if (_target == null) { _mod.ScopeCaptureRequested = false; return; }
+                if (_target == null)
+                {
+                    EndGesture();
+                    _mod.ScopeCaptureRequested = false;
+                    return;
+                }
                 _mod.ScopeCaptureRequested = _tab == 4;
-                _windowRect = GUI.Window(772104, _windowRect, DrawWindow, "Color Grading — 专业调色台");
+                try
+                {
+                    _windowRect = GUI.Window(772104, _windowRect, DrawWindow, "Color Grading — 专业调色台");
+                }
+                catch
+                {
+                    // Never leak an open gesture: its SaveStateScope keeps editor.changingState raised,
+                    // which would make every later native SaveState a silent no-op this session.
+                    EndGesture();
+                    throw;
+                }
+                if (_gesture != null && !Input.GetMouseButton(0)) EndGesture();
+            }
+
+            private void ResetDragState()
+            {
+                _dragPoint = -1;
+                Array.Clear(_wheelDrag, 0, _wheelDrag.Length);
+            }
+
+            private void EndGesture()
+            {
+                ResetDragState();
+                var gesture = _gesture;
+                _gesture = null;
+                if (gesture == null) return;
+                try { gesture.Dispose(); }
+                catch (Exception e) { Report("Color Grading commit failed: " + e.Message); }
+            }
+
+            private void Report(string message)
+            {
+                if (string.IsNullOrEmpty(message) || message == _lastWriteError) return;
+                _lastWriteError = message;
+                try { _editor.ReportDiagnostic(DiagnosticLevel.Warning, message); } catch { }
+            }
+
+            // Discrete controls (toggle, buttons): exactly one transaction per click.
+            private void ApplyOnce(string label, string param, object value)
+            {
+                if (_target == null) return;
+                using (_editor.BeginTransaction(label))
+                {
+                    if (!_target.TrySet(param, value, out string error)) Report(error ?? ("write failed: " + param));
+                }
+            }
+
+            // Continuous controls (curve drags, wheels, sliders): the first change opens the gesture
+            // transaction, later events of the same drag write into it, and the mouse release commits.
+            private void ApplyDrag(string label, string param, object value)
+            {
+                if (_target == null) return;
+                if (_gesture == null)
+                {
+                    if (!_target.IsAlive) return;
+                    _gesture = _editor.BeginTransaction(label);
+                }
+                if (!_target.TrySet(param, value, out string error))
+                {
+                    Report(error ?? ("write failed: " + param));
+                    EndGesture();
+                }
             }
 
             private void DrawWindow(int id)
@@ -608,11 +690,7 @@ namespace PEV.Events.ColorGrading
                 GUILayout.BeginHorizontal();
                 bool enabled = _target.GetBool("enabled", true);
                 bool nextEnabled = GUILayout.Toggle(enabled, "启用对比");
-                if (nextEnabled != enabled)
-                {
-                    using (_editor.BeginTransaction("CG.Toggle"))
-                        _target.Set("enabled", nextEnabled);
-                }
+                if (nextEnabled != enabled) ApplyOnce("CG.Toggle", "enabled", nextEnabled);
                 GUILayout.EndHorizontal();
 
                 _tab = GUILayout.Toolbar(_tab, new[] { "曲线", "色相", "色轮", "HSL", "示波器" });
@@ -640,14 +718,14 @@ namespace PEV.Events.ColorGrading
                 Rect r = GUILayoutUtility.GetRect(290, 210);
                 if (ImGuiColorControls.DrawCurveBox(r, ref spec, ref _dragPoint, chColors[_curveChannel]))
                 {
-                    using (_editor.BeginTransaction("CG.Curve")) _target.Set(param, spec);
+                    ApplyDrag("CG.Curve", param, spec);
                 }
 
                 GUILayout.BeginHorizontal();
-                if (GUILayout.Button("S 曲线")) { using (_editor.BeginTransaction("CG.Preset")) _target.Set(param, "0,0;0.25,0.15;0.75,0.85;1,1"); }
-                if (GUILayout.Button("高反差")) { using (_editor.BeginTransaction("CG.Preset")) _target.Set(param, "0,0;0.35,0.2;0.65,0.8;1,1"); }
-                if (GUILayout.Button("褪色")) { using (_editor.BeginTransaction("CG.Preset")) _target.Set(param, "0,0.08;1,0.95"); }
-                if (GUILayout.Button("重置")) { using (_editor.BeginTransaction("CG.Reset")) _target.Set(param, "0,0;1,1"); }
+                if (GUILayout.Button("S 曲线")) ApplyOnce("CG.Preset", param, "0,0;0.25,0.15;0.75,0.85;1,1");
+                if (GUILayout.Button("高反差")) ApplyOnce("CG.Preset", param, "0,0;0.35,0.2;0.65,0.8;1,1");
+                if (GUILayout.Button("褪色")) ApplyOnce("CG.Preset", param, "0,0.08;1,0.95");
+                if (GUILayout.Button("重置")) ApplyOnce("CG.Reset", param, "0,0;1,1");
                 GUILayout.EndHorizontal();
             }
 
@@ -662,11 +740,11 @@ namespace PEV.Events.ColorGrading
                 Rect r = GUILayoutUtility.GetRect(290, 210);
                 if (ImGuiColorControls.DrawCurveBox(r, ref spec, ref _dragPoint, new Color(1f, 0.8f, 0.3f)))
                 {
-                    using (_editor.BeginTransaction("CG.HueCurve")) _target.Set(key, spec);
+                    ApplyDrag("CG.HueCurve", key, spec);
                 }
                 if (GUILayout.Button("重置为中线 (0.5)"))
                 {
-                    using (_editor.BeginTransaction("CG.HueReset")) _target.Set(key, "0,0.5;1,0.5");
+                    ApplyOnce("CG.HueReset", key, "0,0.5;1,0.5");
                 }
             }
 
@@ -687,13 +765,13 @@ namespace PEV.Events.ColorGrading
                         Rect r = GUILayoutUtility.GetRect(140, 105);
                         if (ImGuiColorControls.DrawWheel(r, ref xy, ref _wheelDrag[i], labels[i]))
                         {
-                            using (_editor.BeginTransaction("CG.Wheel")) _target.Set(xyKeys[i], xy);
+                            ApplyDrag("CG.Wheel", xyKeys[i], xy);
                         }
                         float lv = _target.GetFloat(lKeys[i], 0f);
                         float nextLv = GUILayout.HorizontalSlider(lv, -1f, 1f);
                         if (Mathf.Abs(nextLv - lv) > 1e-4f)
                         {
-                            using (_editor.BeginTransaction("CG.WheelLuma")) _target.Set(lKeys[i], nextLv);
+                            ApplyDrag("CG.WheelLuma", lKeys[i], nextLv);
                         }
                         GUILayout.EndVertical();
                     }
@@ -718,14 +796,14 @@ namespace PEV.Events.ColorGrading
                 if (Mathf.Abs(nh - b.x) > 1e-3f || Mathf.Abs(ns - b.y) > 1e-3f || Mathf.Abs(nl - b.z) > 1e-3f)
                 {
                     bands[_hslBand] = new Vector4(nh, ns, nl, 1f);
-                    using (_editor.BeginTransaction("CG.Hsl")) _target.Set("hslBands", FormatHslBands(bands));
+                    ApplyDrag("CG.Hsl", "hslBands", FormatHslBands(bands));
                 }
 
                 GUILayout.Space(8);
                 if (GUILayout.Button("重置当前色段"))
                 {
                     bands[_hslBand] = new Vector4(0f, 0f, 0f, 1f);
-                    using (_editor.BeginTransaction("CG.HslReset")) _target.Set("hslBands", FormatHslBands(bands));
+                    ApplyOnce("CG.HslReset", "hslBands", FormatHslBands(bands));
                 }
             }
 
@@ -749,6 +827,7 @@ namespace PEV.Events.ColorGrading
 
             public void Dispose()
             {
+                EndGesture();
                 _mod.ScopeCaptureRequested = false;
                 _scopes.Dispose();
                 _target = null;

@@ -14,7 +14,8 @@ namespace PEV.EventSDK.UI
             get
             {
                 if (_white != null) return _white;
-                _white = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+                _white = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+                    { hideFlags = HideFlags.HideAndDontSave };
                 _white.SetPixel(0, 0, UnityEngine.Color.white);
                 _white.Apply();
                 return _white;
