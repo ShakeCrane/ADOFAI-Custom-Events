@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Version>0.1.0</Version>
+    <GameDir Condition="'$(GameDir)' == ''">$(ADOFAI_GAME_DIR)</GameDir>
+    <Managed>$(GameDir)\A Dance of Fire and Ice_Data\Managed</Managed>
+    <DebugType>none</DebugType>
+  </PropertyGroup>
+  <ItemGroup>
+    <GameLib Include="Assembly-CSharp;Assembly-CSharp-firstpass;RDTools;Newtonsoft.Json;UnityEngine.CoreModule;UnityEngine.IMGUIModule;UnityEngine.InputLegacyModule;UnityEngine.TextRenderingModule;UnityEngine.UI;UnityEngine.UIModule;UnityModManager\UnityModManager;UnityModManager\0Harmony" />
+    <Reference Include="@(GameLib->'$(Managed)\%(Identity).dll')" Private="false" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+  <Target Name="CheckGame" BeforeTargets="ResolveReferences">
+    <Error Condition="!Exists('$(Managed)\UnityModManager\UnityModManager.dll')" Text="Set ADOFAI_GAME_DIR to an ADOFAI installation with Unity Mod Manager." />
+  </Target>
+</Project>
