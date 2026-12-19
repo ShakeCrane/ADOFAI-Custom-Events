@@ -1,0 +1,400 @@
+import { eventsOf, type Diagnostic, type Project } from './model.js'
+
+type Fields = Record<string, unknown>
+type Report = (code: string, path: string, message: string, severity?: Diagnostic['severity']) => void
+
+const object = (v: unknown): v is Fields => typeof v === 'object' && v !== null && !Array.isArray(v)
+const text = (v: unknown) => typeof v === 'string' ? v.trim() : ''
+const supplied = (v: unknown) => v != null && v !== ''
+const int32 = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= -2147483648 && v <= 2147483647
+const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(Math.fround(v))
+const pointer = (key: string) => key.replaceAll('~', '~0').replaceAll('/', '~1')
+const control = /[\x00-\x1f\x7f-\x9f]/
+
+// pack_event.py uses single-code-point uppercase, without expansions such as ß → SS.
+function folded(value: string) {
+  return Array.from(value, c => {
+    const upper = c.toUpperCase()
+    return upper.length === c.length ? upper : c
+  }).join('')
+}
+
+function objects(value: unknown, path: string, report: Report, visit: (item: Fields, at: string) => void) {
+  if (value === undefined) return
+  if (!Array.isArray(value)) return report('array', path, '请填写数组，或移除此字段。')
+  value.forEach((item, i) => {
+    if (object(item)) visit(item, `${path}/${i}`)
+    else report('object', `${path}/${i}`, '此处需要一个对象。')
+  })
+}
+
+function safePath(path: string) {
+  if (!path.trim() || path.length > 1024 || /[\p{Cc}\p{Cs}:*?"<>|]/u.test(path)) return false
+  const parts = path.split(/[\\/]/)
+  return parts.length <= 64 && parts.every(part => part.length > 0 && part.length <= 255 &&
+    !/[. ]$/.test(part) && !/^(?:CON|CONIN\$|CONOUT\$|AUX|PRN|NUL|(?:COM|LPT)[0-9¹²³]) *(?:\.|$)/i.test(part))
+}
+
+const MiB = 1024 * 1024
+const utf8 = new TextEncoder()
+const dll = /^runtime\/.+\.dll$/i
+
+// Asset bytes aren't available in the editor. Count only sizes we can prove here.
+function packageFiles(project: Project, native: boolean, report: Report) {
+  const sizes = new Map<string, number>()
+  const folders = new Set<string>()
+  const dllNames = new Set<string>()
+  let bytes = 0, directoryBytes = 0
+  function add(name: string, path: string, size: number) {
+    // Unlike manifest references, Studio's inventory uses canonical '/' separators.
+    if (typeof name !== 'string' || name.includes('\\') || !safePath(name)) {
+      report('file.path', path, '请用安全的包内相对路径，去掉空目录、..、设备名和非法字符。')
+      return
+    }
+    const key = folded(name)
+    if (sizes.has(key)) return report('file.duplicate', path, `包内已有同名文件「${name}」，请改名（不区分大小写）。`)
+    let conflict = folders.has(key)
+    for (let i = key.indexOf('/'); i >= 0; i = key.indexOf('/', i + 1)) {
+      const parent = key.slice(0, i)
+      folders.add(parent)
+      if (sizes.has(parent)) conflict = true
+    }
+    if (conflict) report('file.conflict', path, `「${name}」与包内目录或文件重名，请改名。`)
+    sizes.set(key, size)
+    bytes += size
+    directoryBytes += 46 + utf8.encode(name).length
+    if (size > 64 * MiB) report('file.size', path, '单个文件不能超过 64 MiB。')
+    if (native && dll.test(name)) {
+      const base = key.slice(key.lastIndexOf('/') + 1)
+      if (dllNames.has(base)) report('runtime.dllDuplicate', path, `runtime/ 下的 DLL 文件名不能重复：${base}。`)
+      dllNames.add(base)
+    }
+  }
+  const manifestSize = utf8.encode(JSON.stringify(project.manifest)).length
+  if (manifestSize > 2 * MiB) report('manifest.size', '/manifest', '请将 manifest.json 缩减至 2 MiB 以内。')
+  add('manifest.json', '/manifest', manifestSize)
+  for (const [name, source] of Object.entries(project.sources)) {
+    add(name, '/sources/' + pointer(name), utf8.encode(source).length)
+  }
+  project.assets.forEach((name, i) => add(name, '/assets/' + i, 0))
+  if (dllNames.size > 64) report('runtime.dllCount', '/runtime/assembly', 'runtime/ 下最多放置 64 个 DLL。')
+  if (sizes.size > 4096 || bytes > 128 * MiB || directoryBytes > 2 * MiB) {
+    report('package.limit', '/assets', '请精简包内文件：最多 4096 项，解压后不超过 128 MiB，ZIP 目录不超过 2 MiB。')
+  }
+
+  return (value: unknown, path: string, kind: 'script' | 'icon' | 'assembly') => {
+    const name = text(value).replaceAll('\\', '/')
+    const limit = { script: 4, icon: 8, assembly: 64 }[kind]
+    const label = { script: '脚本', icon: '图标', assembly: '程序集' }[kind]
+    const size = sizes.get(folded(name))
+    if (!safePath(name)) report('file.path', path, `请填写${label}的包内相对路径，不能使用绝对路径、.. 或保留文件名。`)
+    else if (kind === 'assembly' && !dll.test(name)) report('runtime.assembly', path, '程序集必须是 runtime/ 目录下的 .dll 文件。')
+    else if (size === undefined && kind === 'assembly' && Object.keys(project.sources).some(p => /\.cs$/i.test(p))) {
+      report('file.missing', path, `尚未生成程序集「${name}」，请在打包时启用原生构建或添加 DLL。`, 'warning')
+    } else if (size === undefined) report('file.missing', path, `找不到${label}「${name}」，请添加文件或修改路径。`)
+    else if (size > limit * MiB) report('file.size', path, `${label}「${name}」不能超过 ${limit} MiB。`)
+  }
+}
+
+// CoreServices.SupportedCapabilities and EventLoader.MissingCapability (v2.1).
+const supported = new Set([
+  'storage.v2', 'objects.v1', 'storage.lossless-placeholder', 'storage.clipboard-cross-chart',
+  'trust.sha256-immutable', 'control.arbitrator', 'judgment.interceptor', 'editor.structural-ops',
+  'editor.ugui-slot', 'export.asset-provider', 'migration.v2', 'runtime.hybrid',
+  'runtime.stable-floor-order', 'camera.pass-stages',
+])
+
+function capabilities(value: unknown, tier: string, report: Report) {
+  if (value === undefined) return
+  if (!object(value)) return report('capabilities', '/capabilities', '请用对象声明 required 和 optional 能力列表。')
+  const seen = new Set<string>()
+  for (const [key, list] of Object.entries(value)) {
+    const path = '/capabilities/' + pointer(key)
+    if ((key !== 'required' && key !== 'optional') || !Array.isArray(list)) {
+      report('capabilities.list', path, '仅支持 required 和 optional，值须为字符串数组。')
+      continue
+    }
+    list.forEach((name, i) => {
+      const at = `${path}/${i}`
+      if (!text(name) || text(name) !== name || name.length > 128) {
+        return report('capabilities.name', at, '能力名称须为 1 到 128 个字符的字符串，首尾不能有空白。')
+      }
+      const keyName = folded(name)
+      if (seen.has(keyName)) return report('capabilities.duplicate', at, `「${name}」已声明，请仅保留一次（不区分大小写）。`)
+      seen.add(keyName)
+      if (key === 'optional') return
+      const id = name.toLowerCase()
+      if (!supported.has(id)) report('capabilities.unsupported', at, `PEV 2.1 不支持「${name}」，请核对名称或移入 optional。`)
+      else if (tier === 'script' && !id.startsWith('storage.') && id !== 'runtime.stable-floor-order') {
+        report('capabilities.script', at, '脚本包仅能要求受支持的 storage.* 或 runtime.stable-floor-order 能力。')
+      } else if (/^(editor|export)\./.test(id)) {
+        report('capabilities.editor', at, '此能力仅在编辑器可用。若需在游戏中激活，请移入 optional。', 'warning')
+      }
+    })
+  }
+  if (seen.size > 128) report('capabilities.count', '/capabilities', '必需和可选能力合计不能超过 128 项。')
+}
+
+function localized(value: unknown, path: string, report: Report) {
+  if (value === undefined || text(value)) return
+  if (!object(value) || !Object.keys(value).length) {
+    return report('locale', path, '请填写非空文字或语言映射，例如 {"zh-CN":"强度"}。')
+  }
+  for (const [locale, caption] of Object.entries(value)) {
+    if (!locale.trim() || !text(caption)) report('locale.text', path + '/' + pointer(locale), '语言名称和译文均须为非空字符串。')
+  }
+}
+
+function namedEntries(value: unknown, path: string, report: Report) {
+  const names = new Set<string>()
+  objects(value, path, report, (item, at) => {
+    const name = text(item.name)
+    if (!name || names.has(name)) report('name', at + '/name', '请填写非空且不重复的名称。')
+    names.add(name)
+    if (item.default !== undefined && typeof item.default !== 'boolean') report('boolean', at + '/default', '默认值须为 true 或 false。')
+    if (path === '/settings' && item.type !== undefined && item.type !== 'Bool') {
+      report('setting.type', at + '/type', '全局设置仅支持 Bool。')
+    }
+    localized(item.label, at + '/label', report)
+  })
+}
+
+function options(param: Fields, path: string, choice: boolean, report: Report) {
+  const keys = new Set<string>()
+  if (!choice && param.options === undefined) return keys
+  const list = param.options
+  if (!Array.isArray(list) || (choice && (!list.length || list.length > 64))) {
+    report('choice.options', path + '/options', choice ? 'Choice 需要 1 到 64 个选项。' : '选项须为数组。')
+    return keys
+  }
+  list.forEach((option, i) => {
+    const at = `${path}/options/${i}`
+    // ParseParam trims object values, but preserves bare string keys verbatim.
+    const key = object(option) ? text(option.value) : typeof option === 'string' ? option : ''
+    const target = object(option) ? at + '/value' : at
+    if (object(option)) localized(option.label, at + '/label', report)
+    if (!key || (choice && (key === 'value__' || !/^[A-Za-z_][A-Za-z0-9_]{0,63}$/.test(key)))) {
+      report('choice.key', target, '请用字母或下划线开头，只含英文字母、数字和下划线，最多 64 个字符，不能为 value__。')
+    } else if (keys.has(key)) report('choice.duplicate', target, `选项「${key}」重复，请为每项指定不同的值。`)
+    else keys.add(key)
+  })
+  if (choice && (typeof param.default !== 'string' || !keys.has(param.default))) {
+    report('choice.default', path + '/default', '请选择一个已有选项的值作为默认值，大小写须完全一致。')
+  }
+  return keys
+}
+
+const color = (v: unknown) => typeof v === 'string' && /^#?[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(v)
+const strings = new Set(['File', 'String', 'LongString'])
+
+function defaults(p: Fields, type: string, path: string, report: Report) {
+  const { min, max, default: value } = p
+  const valid = type === 'Int' ? int32 : finite
+  const expected = type === 'Int' ? '32 位整数' : '有限数值'
+  for (const [key, bound] of [['min', min], ['max', max]] as const) {
+    if (bound != null && !valid(bound)) report('param.bound', path + '/' + key, `${key} 须为${expected}。`)
+  }
+  const reversed = valid(min) && valid(max) && min > max
+  if (reversed) report('param.range', path + '/min', '最小值不能大于最大值，请调整 min 或 max。')
+
+  const fileKey = p.fileKind != null ? 'fileKind' : 'fileType'
+  const file = p[fileKey]
+  if (file !== undefined && (!text(file) || !strings.has(type))) {
+    report('param.fileKind', path + '/' + fileKey, '文件类别须为非空字符串，请配合 File、String 或 LongString 参数使用。')
+  }
+  if (value == null) return
+  const at = path + '/default'
+  const invalid = (format: string) => report('param.default', at, `${type} 的默认值须为${format}。`)
+  if (type === 'Float' || type === 'Int' || type === 'Rating') {
+    if (!valid(value)) invalid(expected)
+    else if (!reversed && ((valid(min) && value < min) || (valid(max) && value > max))) {
+      report('param.range', at, `默认值 ${value} 超出范围，请设为 ${valid(min) ? min : '−∞'} 到 ${valid(max) ? max : '+∞'} 之间的值。`)
+    }
+  } else if (strings.has(type)) {
+    if (typeof value !== 'string') invalid('字符串')
+    else if ((type === 'File' || text(file)) && value && (!safePath(value) || /^(?:(?:main|sub[1-9]\d*)\.adofai|[^/\\]*\.event)$/i.test(value))) {
+      report('param.file', at, '请填写相对于谱面目录的安全文件路径或留空，不能使用谱面或事件包的保留名称。')
+    }
+  } else if (type === 'Bool' && typeof value !== 'boolean') invalid('true 或 false')
+  else if (type === 'Color' && !color(value)) invalid('6 或 8 位十六进制颜色，例如 ffb347')
+  else if (type === 'Vector2' || type === 'FloatPair') {
+    if (!Array.isArray(value) || value.length !== 2 || !value.every(finite)) invalid('两个有限数值组成的数组，如 [0, 0]')
+  } else if (type === 'Tile') {
+    if (!Array.isArray(value) || value.length !== 2 || !int32(value[0]) || typeof value[1] !== 'string' ||
+        !/^(Start|ThisTile|End)$/i.test(value[1])) invalid('[整数偏移量, "Start"、"ThisTile" 或 "End"]')
+  } else if (type.startsWith('Enum:') && !text(value) && !int32(value)) invalid('枚举名称或整数值')
+}
+
+const reserved = new Set(['eventtype', 'floor', 'active', 'visible', 'locked', 'selecttarget'])
+// DecorationParams.PanelKey also resolves these undeclared AddDecoration properties.
+const passthrough = new Set([
+  'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
+  'tile', 'color', 'opacity', 'depth', 'parallax', 'parallaxOffset', 'tag', 'hitbox',
+  'hitboxEventTag', 'failHitboxType', 'failHitboxScale', 'failHitboxOffset', 'failHitboxRotation',
+])
+
+type Parameter = { type: string; keys: Set<string> }
+
+function conditions(p: Fields, path: string, params: Map<string, Parameter>, decoration: boolean, report: Report) {
+  for (const key of ['showIf', 'hideIf']) {
+    const pairs = p[key]
+    const at = path + '/' + key
+    if (pairs === undefined) continue
+    if (!Array.isArray(pairs) || pairs.length % 2) {
+      report('condition.pairs', at, `${key} 须按参数名、比较值成对填写，例如 ["enabled", true]。`)
+      continue
+    }
+    for (let i = 0; i < pairs.length; i += 2) {
+      const name = pairs[i], value = pairs[i + 1]
+      const ref = params.get(name)
+      if (!ref && !(decoration && passthrough.has(name))) {
+        report('condition.ref', `${at}/${i}`, `请引用当前事件中已有的参数，找不到「${text(name)}」。`)
+      } else if (name === text(p.name)) {
+        report('condition.self', `${at}/${i}`, '参数依赖自身的值，隐藏后可能无法再次显示。', 'warning')
+      }
+      const target = `${at}/${i + 1}`
+      if (typeof value !== 'string' && typeof value !== 'boolean' && !Number.isFinite(value)) {
+        report('condition.value', target, '比较值须为字符串、布尔值或有限数值。')
+      } else if (ref?.type === 'Choice' && ![...ref.keys].some(k => k.toLowerCase() === String(value).toLowerCase())) {
+        report('condition.choice', target, `请填写「${name}」中已有的选项值。`)
+      } else if (ref?.type === 'Bool' && !/^(true|false)$/i.test(String(value))) {
+        report('condition.bool', target, `「${name}」是布尔参数，请与 true 或 false 比较。`)
+      }
+    }
+  }
+}
+
+const knownTypes = new Set([...strings, 'Float', 'Rating', 'Int', 'Bool', 'Color', 'Vector2', 'FloatPair', 'Tile', 'Choice', 'Note'])
+
+function parameters(value: unknown, path: string, decoration: boolean, report: Report) {
+  const params = new Map<string, Parameter>()
+  const entries: [Fields, string][] = []
+  objects(value, path, report, (p, at) => {
+    entries.push([p, at])
+    const name = text(p.name), type = text(p.type)
+    const lower = name.toLowerCase()
+    if (!name || control.test(name)) report('param.name', at + '/name', '请填写不含控制字符的参数名。')
+    else if (params.has(name)) report('param.duplicate', at + '/name', `当前事件已有参数「${name}」，请改名。`)
+    else if (reserved.has(lower) || lower.startsWith('__pev') ||
+      (decoration && (lower === 'decorationimage' || lower === 'maskingtarget'))) {
+      report('param.reserved', at + '/name', `「${name}」由宿主保留，请换一个参数名。`)
+    }
+    const required = name === 'tag' ? 'String' : !decoration && name === 'angleOffset' ? 'Float' : undefined
+    if (required && type !== required) report('param.hostType', at + '/type', `「${name}」须使用 ${required} 类型。`)
+    else if (!type || (type.startsWith('Enum:') && !type.slice(5).trim())) {
+      report('param.type', at + '/type', '请填写参数类型，例如 Float、Choice 或 Enum:Ease。')
+    } else if (!knownTypes.has(type) && !type.startsWith('Enum:')) {
+      report('param.unknown', at + '/type', `请核对「${type}」的拼写及大小写，Studio 无法验证此宿主类型。`, 'warning')
+    }
+    if (p.order != null && !int32(p.order)) report('param.order', at + '/order', '排序值须为 32 位整数。')
+    if (p.hidden !== undefined && typeof p.hidden !== 'boolean') report('boolean', at + '/hidden', 'hidden 须为 true 或 false。')
+    localized(p.label, at + '/label', report)
+    if (type === 'Note') {
+      const field = p.text === undefined ? 'note' : 'text'
+      if (p[field] === undefined) report('param.note', at + '/text', '请填写 Note 的说明文字。', 'warning')
+      else localized(p[field], at + '/' + field, report)
+    }
+    defaults(p, type, at, report)
+    const keys = options(p, at, type === 'Choice', report)
+    if (name) params.set(name, { type, keys })
+  })
+  // Conditions may refer to a parameter declared later in the same event.
+  for (const [p, at] of entries) conditions(p, at, params, decoration, report)
+}
+
+function decorationFields(value: unknown, path: string, report: Report) {
+  if (value === undefined) return
+  if (!object(value)) return report('decoration', path, '请用对象填写装饰属性。')
+  if (supplied(value.defaultTag)) {
+    report('decoration.defaultTag', path + '/defaultTag', '装饰的默认标签必须为空字符串，请移除此项或填入 ""。')
+  }
+  if (supplied(value.defaultColor) && !color(value.defaultColor)) {
+    report('decoration.color', path + '/defaultColor', '默认颜色须为 6 或 8 位十六进制颜色。')
+  }
+  if (value.hideNative !== undefined && (!Array.isArray(value.hideNative) || value.hideNative.some(v => !text(v)))) {
+    report('decoration.hideNative', path + '/hideNative', '请用字符串数组列出需隐藏的原生属性名。')
+  }
+  localized(value.listName, path + '/listName', report)
+}
+
+const invalidId = /[\s/\\:]/
+
+function eventFields(event: Fields, path: string, ids: Set<string>, markers: Set<string>, report: Report) {
+  const id = text(event.id)
+  const kind = event.kind === undefined ? 'action' : text(event.kind).toLowerCase()
+  const decoration = kind === 'decoration'
+  if (!id || id === 'pev.missing' || invalidId.test(id) || control.test(id)) {
+    report('event.id', path + '/id', '请填写事件 ID，不能使用 pev.missing、空白、控制字符、斜杠、反斜杠或冒号。')
+  } else if (ids.has(id)) report('event.duplicate', path + '/id', `事件 ID「${id}」重复，请改名。`)
+  else if (decoration && markers.has(folded(id))) {
+    report('decoration.duplicate', path + '/id', '装饰标记不区分大小写，请换一个不同的事件 ID。')
+  }
+  ids.add(id)
+  if (decoration) markers.add(folded(id))
+  else if (kind !== 'action') report('event.kind', path + '/kind', '事件类型须为 action 或 decoration。')
+  if (event.preferredSlot !== undefined && (!int32(event.preferredSlot) || event.preferredSlot < 1)) {
+    report('event.slot', path + '/preferredSlot', '首选位置须为 1 到 2147483647 的整数。')
+  }
+  if (event.allowFirstFloor !== undefined && typeof event.allowFirstFloor !== 'boolean') {
+    report('boolean', path + '/allowFirstFloor', 'allowFirstFloor 须为 true 或 false。')
+  }
+  localized(event.name, path + '/name', report)
+  decorationFields(event.decoration, path + '/decoration', report)
+  namedEntries(event.groups, path + '/groups', report)
+  parameters(event.params, path + '/params', decoration, report)
+}
+
+/** Validate authored data without compiling graphs or running package code. */
+export function validate(project: Project): Diagnostic[] {
+  const diagnostics: Diagnostic[] = []
+  const report: Report = (code, path, message, severity = 'error') => {
+    diagnostics.push({ code, severity, path, message })
+  }
+  const m = project.manifest
+  if (!object(m)) {
+    report('manifest', '/manifest', 'manifest.json 须为对象。')
+    return diagnostics
+  }
+  if (m.schema !== 2) report('schema', '/schema', '请将 schema 设为数字 2。')
+  const pkg = text(m.packageId === undefined ? m.id : m.packageId)
+  if (!pkg || pkg === '.' || pkg.includes('..') || invalidId.test(pkg) || control.test(pkg) || /[*?"<>|]/.test(pkg)) {
+    report('package.id', '/packageId', '请填写合法的包 ID，不能用单独的点、连续两点、空白、控制字符或文件名禁用字符。')
+  }
+  if (!text(m.version)) report('version', '/version', '请填写非空的版本字符串，例如 1.0.0。')
+  if (m.runtime !== undefined && !object(m.runtime)) report('runtime', '/runtime', '请用对象填写运行时配置。')
+  const runtime = object(m.runtime) ? m.runtime : {}
+  const tier = runtime.tier === undefined ? 'script' : text(runtime.tier).toLowerCase()
+  const native = tier === 'native' || tier === 'hybrid'
+  const resource = packageFiles(project, native, report)
+  if ((!native && tier !== 'script') || (runtime.tier !== undefined && runtime.tier !== text(runtime.tier))) {
+    report('runtime.tier', '/runtime/tier', '运行时须为 script、native 或 hybrid，首尾不要留空白。')
+  }
+  if (native) {
+    resource(runtime.assembly, '/runtime/assembly', 'assembly')
+    if (!text(runtime.entryType)) report('runtime.entryType', '/runtime/entryType', '请填写原生入口类的完整名称（含命名空间）。')
+  }
+  capabilities(m.capabilities, tier, report)
+  namedEntries(m.settings, '/settings', report)
+
+  const ids = new Set<string>(), markers = new Set<string>()
+  const list = m.events
+  const events = list === undefined || Array.isArray(list) ? eventsOf(project) : list
+  const multi = Array.isArray(list) && list.length > 0
+  if (multi) localized(m.name, '/name', report)
+  if (multi && list.length > 4096) report('events.count', '/events', '一个包最多包含 4096 个事件。')
+  let generated = false, needsDefault = false, inheritsIcon = false
+  objects(events, '/events', report, (event, at) => {
+    eventFields(event, at, ids, markers, report)
+    if (supplied(event.icon)) resource(event.icon, at + '/icon', 'icon')
+    else inheritsIcon = true
+    if (typeof event.id === 'string' && Object.hasOwn(project.graphs, event.id)) generated = true
+    else if (supplied(event.script)) resource(event.script, at + '/script', 'script')
+    else needsDefault = true
+  })
+  if (multi && inheritsIcon && supplied(m.icon)) resource(m.icon, '/icon', 'icon')
+  // Without a generated entry the packer requires a package default even if every event overrides it.
+  if ((tier === 'script' || tier === 'hybrid') && (!generated || needsDefault)) {
+    resource(runtime.script, '/runtime/script', 'script')
+  }
+  return diagnostics
+}

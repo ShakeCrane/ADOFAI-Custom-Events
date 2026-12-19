@@ -1,0 +1,38 @@
+import { build } from 'esbuild'
+import { execFileSync } from 'node:child_process'
+import { copyFile, mkdir, mkdtemp, readdir } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
+
+const toolsOnly = process.argv.includes('--tools-only')
+if (!toolsOnly) execFileSync('dotnet', ['build', 'mod/PEV.Studio.csproj', '-c', 'Release', '--nologo'], { stdio: 'inherit' })
+await mkdir('dist', { recursive: true })
+const staging = await mkdtemp(resolve('dist', 'build-'))
+const root = join(staging, 'PEV.Studio')
+const server = join(root, 'studio/server')
+for (const dir of [server, join(root, 'tools'), join(root, 'template-events')]) await mkdir(dir, { recursive: true })
+await build({
+  entryPoints: ['server/bridge.ts','server/mcp.ts'], outdir: server, bundle: true,
+  target: 'node22.18', platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
+  banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
+  legalComments: 'external',
+})
+for (const [src, target] of [
+  ['server/pack.py','studio/server/pack.py'], ['../tools/pack_event.py','tools/pack_event.py'],
+]) await copyFile(src, join(root, target))
+for (const file of await readdir('../template-events')) {
+  if (file.endsWith('.event')) await copyFile('../template-events/' + file, join(root, 'template-events', file))
+}
+if (toolsOnly) {
+  execFileSync(process.execPath, ['--import', 'tsx', '--test', 'tests/bridge.test.ts', 'tests/mcp.test.ts'], {
+    stdio: 'inherit', env: { ...process.env, STUDIO_BRIDGE: join(server, 'bridge.mjs'), STUDIO_MCP: join(server, 'mcp.mjs') },
+  })
+  process.exit(0)
+}
+for (const [src, target] of [
+  ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
+  ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
+]) await copyFile(src, join(root, target))
+execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c',
+  "import sys, shutil; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], 'PEV.Studio')",
+  resolve('dist/PEV.Studio'), staging], { stdio: 'inherit' })
+console.log('Built dist/PEV.Studio.zip from', root)

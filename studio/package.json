@@ -1,0 +1,27 @@
+{
+  "name": "pev-studio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc --noEmit && node build.mjs",
+    "mcp": "tsx server/mcp.ts",
+    "test": "tsx --test tests/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "proper-lockfile": "^4.1.2",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/proper-lockfile": "^4.1.4",
+    "typescript": "5.9",
+    "esbuild": "^0.28.2"
+  }
+}
