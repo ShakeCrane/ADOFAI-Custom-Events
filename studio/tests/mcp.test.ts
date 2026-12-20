@@ -118,6 +118,32 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   const bundled = await call<Snapshot>('import_package', { name: 'Bundled', example: 'Pulse.event' })
   assert.equal(bundled.project.manifest.packageId, 'pev.pulse')
 
+  // simulate_script works on both graph projects and handwritten scripts over MCP stdio
+  const simPulse = await call<Record<string, any>>('simulate_script', { name, id, durationSeconds: 1.0, stepSeconds: 0.2 })
+  assert.equal(simPulse.ok, true)
+  assert.equal(simPulse.rewindCheck.clean, true)
+  assert.ok(simPulse.play.peakVisibleBoxes >= 1)
+
+  // Static pev.* linter blocks nonexistent API calls at validate & build without executing code
+  const badProj = await call<Snapshot>('create_project', { name: 'BadApi', packageId: 'audit.negative', template: 'blank' })
+  const [badId] = Object.keys(badProj.project.graphs)
+  const badSaved = await call<Snapshot>('apply_changes', {
+    name: badProj.name,
+    revision: badProj.revision,
+    changes: [
+      { op: 'graph', id: badId, graph: null },
+      { op: 'source', path: 'script/main.js', text: 'function onUpdate(ctx) { pev.nonexistent(); }' },
+    ],
+  })
+  const badVal = await call<Record<string, any>>('validate', { name: badProj.name })
+  assert.equal(badVal.valid, false)
+  assert.ok(badVal.diagnostics.some((d: any) => d.code === 'JS_API_UNKNOWN' && d.severity === 'error'))
+  const badBuild = await client.callTool({ name: 'build', arguments: { name: badProj.name, revision: badSaved.revision } })
+  assert.equal(badBuild.isError, true)
+  const badSim = await call<Record<string, any>>('simulate_script', { name: badProj.name, id: badId, durationSeconds: 0.2, stepSeconds: 0.1 })
+  assert.equal(badSim.ok, false)
+  assert.equal(badSim.errors[0].stage, 'onUpdate')
+
   const native = await call('get_reference', { topic: 'native-contracts' })
   assert.equal(native.markdown, getSpecDocument('native-contracts').markdown)
   if (process.env.ADOFAI_GAME_DIR) {

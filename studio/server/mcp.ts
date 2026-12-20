@@ -28,6 +28,7 @@ import {
   type SpecTopic,
 } from '../shared/spec.js'
 import { Conflict, Workspace } from './workspace.js'
+import { simulateScript } from './simulate.js'
 
 const workspace = new Workspace()
 const author = 'MCP'
@@ -39,7 +40,7 @@ const server = new McpServer({ name: 'pev-studio', version: STUDIO_VERSION }, {
     '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), and rewind/preview expectations.',
     '3. Prefer native ADOFAI parameters (Choice, Float, Bool, Color, Tile, Enum:Ease, File, Note) and standard decoration inheritance (defaultTag: "", scale [100,100] = 1x1 tile).',
     '4. Always pass the latest project revision to every write/build call; preview edits with apply_changes(dryRun: true) before committing. On REVISION_CONFLICT, call open_project, review changes, merge, and retry.',
-    '5. Run validate (and simulate_graph / compile_graph for graphs) until zero errors remain before calling build. Set buildNative: true only for trusted C# sources when ADOFAI_GAME_DIR is configured.',
+    '5. Run validate (which statically checks manifest rules and pev.* script APIs without running code). Then run simulate_graph (for graphs) or simulate_script (for handwritten/compiled JS lifecycles, rewind cleanup, and isStartReplay checks) until zero errors remain before calling build. Set buildNative: true only for trusted C# sources when ADOFAI_GAME_DIR is configured.',
   ].join('\n'),
 })
 const readOnly = { readOnlyHint: true }
@@ -151,7 +152,7 @@ server.registerPrompt('design_event', {
         '1. Call `get_capabilities` and `get_reference({ topic: "overview" })` first. Then fetch `manifest` plus `script-api` (for script/hybrid) or `native-contracts` (for native/hybrid) and `cookbook`.',
         '2. Map the user intent against the Intent-to-Architecture Decision Matrix. If any high-impact choice is ambiguous (action vs decoration carrier, script vs native tier, beats vs seconds timing, stacking vs replacing overlapping triggers, or editor preview behavior), briefly propose sensible defaults and confirm with the user before writing code.',
         '3. Check whether one of the 7 bundled official examples (`exampleIndex`) or Studio templates (`pulse`, `shake`, `spectrum`, `blank`, `showcase`) is a close structural match.',
-        '4. Author inside PEV Studio using `create_project` or `import_package`, preview changes with `apply_changes({ dryRun: true })`, commit cleanly, and verify with `validate` (plus `simulate_graph` / `compile_graph` if graph-based).',
+        '4. Author inside PEV Studio using `create_project` or `import_package`, preview changes with `apply_changes({ dryRun: true })`, commit cleanly, and verify with `validate` plus `simulate_graph` / `compile_graph` (for graphs) or `simulate_script` (to dry-run JS lifecycle, rewind cleanup, and `isStartReplay` guard).',
         '5. Verify all 6 Iron Rules and Top 14 Pitfalls (especially `defaultTag: ""`, `isStartReplay` guard, `onRewind`/`Dispose` cleanup, `session.ResourceOwnerId` for native, `capabilities.optional` for editor/export capabilities, and `100% = 1x1 tile` for decorations) before running `build`.',
       ].join('\n'),
     },
@@ -173,7 +174,7 @@ server.registerPrompt('audit_event', {
       text: [
         `Audit the PEV Studio project "${projectName}" against frozen PEV.Core ${CORE_VERSION} LTS rules:`,
         '1. Call `open_project`, `validate`, and `get_reference({ topic: "cookbook" })` (plus `manifest` and `script-api` or `native-contracts` matching the project tier).',
-        '2. Read every source file (`read_source` or `compile_graph`) and inspect `manifest.json`.',
+        '2. Read every source file (`read_source` or `compile_graph`), inspect `manifest.json`, and run `simulate_script` on trusted JS events to verify runtime execution, `rewindCheck.clean`, and `startReplayCheck`.',
         '3. Verify each check and report concrete pass/fail findings with exact file/path references:',
         '   - Manifest schema 2 compliance, localized names/labels, valid categories, non-empty Choice defaults, zero reserved param collisions, `decoration.defaultTag` empty, no custom `groups` on decorations, no `editor.*`/`export.*` in `capabilities.required`.',
         '   - Lifecycle & reversibility: clean reset in `onRewind`/`OnRewind` and `onDispose`/`Dispose`, `ctx.isStartReplay` guard on one-shot triggers, pause freezing, BPM/beats scaling.',
@@ -280,6 +281,50 @@ server.registerTool('compile_graph', {
 }, async ({ name, id }) => {
   const { revision, graph, event } = await openGraph(name, id)
   return result({ revision, text: compileGraph(graph, event) })
+})
+
+server.registerTool('simulate_script', {
+  description: 'Explicitly dry-run an event\'s JavaScript (handwritten source or compiled graph) inside an isolated Node vm sandbox mimicking frozen PEV.Core 2.1.0 pev.* APIs. Tests onCompile, onStart, onTrigger, onUpdate, onLateUpdate, onPause, onRewind state cleanup, isStartReplay guard, and onEditorPreview. Only invoke on scripts you authored or trust.',
+  inputSchema: {
+    ...event,
+    params: z.record(z.string(), z.unknown()).optional().describe('Optional parameter overrides merged over manifest defaults'),
+    floor: z.number().int().min(0).max(4095).optional().describe('Floor index where the simulated instance sits (default 4)'),
+    tileCount: z.number().int().min(2).max(4096).optional().describe('Simulated chart tile count (default 64)'),
+    bpm: z.number().positive().optional().describe('Simulated chart BPM (default 120)'),
+    durationSeconds: z.number().positive().max(30).optional().describe('Simulated playback window in seconds (default 2.0)'),
+    stepSeconds: z.number().positive().max(1).optional().describe('Frame deltaTime in seconds (default 0.1)'),
+    spectrum: z.array(z.number()).optional().describe('Optional FFT spectrum bins for pev.audio.spectrum'),
+    testStartReplay: z.boolean().optional().describe('Check that isStartReplay=true does not fire pev.native.trigger (default true)'),
+    testPause: z.boolean().optional().describe('Exercise onPause(true/false) (default true)'),
+    testEditorPreview: z.boolean().optional().describe('Exercise onEditorPreview in a separate sandbox (default true)'),
+  },
+  annotations: readOnly,
+}, async ({ name, id, ...opts }) => {
+  const { revision, project } = await workspace.open(name)
+  const ev = eventsOf(project).find(e => e.id === id)
+  if (!ev) throw Error('Unknown event: ' + id)
+  let scriptSource: string
+  let scriptPath: string
+  if (Object.hasOwn(project.graphs, id)) {
+    scriptSource = compileGraph(project.graphs[id], { ...ev, params: ev.params ?? [] })
+    scriptPath = `<compiled-graph:${id}>`
+  } else {
+    const candidate = (typeof ev.script === 'string' && ev.script.trim()) ||
+      (typeof project.manifest.runtime?.script === 'string' && project.manifest.runtime.script.trim()) || ''
+    if (!candidate || !Object.hasOwn(project.sources, candidate)) {
+      throw Error(`Event "${id}" has no graph or JavaScript source to simulate`)
+    }
+    scriptPath = candidate
+    scriptSource = project.sources[candidate]
+  }
+  const packageFiles = new Set([...Object.keys(project.sources), ...project.assets].map(p => p.toLowerCase()))
+  const report = simulateScript({
+    scriptSource,
+    event: { ...ev, params: ev.params ?? [] },
+    packageFiles,
+    ...opts,
+  })
+  return result({ revision, scriptPath, ...report })
 })
 
 server.registerTool('add_asset', {

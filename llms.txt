@@ -15,7 +15,7 @@
 Connect any MCP-compatible AI client via stdio to `Mods/PEV.Studio/studio/server/mcp.mjs` (or `cd studio && npm run --silent mcp` in-repo):
 
 - **Discovery & Specs**: `get_capabilities`, `get_reference(topic)` (`overview` | `manifest` | `script-api` | `native-contracts` | `studio-workflow` | `cookbook`), MCP Resources `pev://spec/*`, and MCP Prompts `design_event` & `audit_event`.
-- **Transactional Authoring**: `list_projects`, `open_project`, `create_project`, `import_package`, `apply_changes` (with `dryRun` diff preview), `undo`, `redo`, `read_source`, `add_asset`, `validate`, `simulate_graph`, `compile_graph`, `build`.
+- **Transactional Authoring**: `list_projects`, `open_project`, `create_project`, `import_package`, `apply_changes` (with `dryRun` diff preview), `undo`, `redo`, `read_source`, `add_asset`, `validate` (manifest + zero-execution static `pev.*` API checks), `simulate_graph`, `compile_graph`, `simulate_script` (isolated JS lifecycle + rewind/replay dry-run), `build`.
 
 ## Sealed Official Example Packages (`template-events/`)
 

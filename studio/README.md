@@ -50,7 +50,7 @@
 }
 ~~~
 
-确认差异后改为 dryRun: false。写入、undo、redo、add_asset、build 必须携带当前 revision，冲突时重新读取并合并。游戏里点「重新载入 / 同步 MCP」。read_source、compile_graph、simulate_graph、validate 可读源码、生成代码、计算单次触发的数值输出和检查工程。simulate_graph 只计算图，不加载谱面。build 的 buildNative 默认关闭。外部 MCP 进程编译原生代码时，须在该进程环境中设置 ADOFAI_GAME_DIR 指向安装了 Core 的游戏根目录。validate 通过不能证明脚本能在 Jint 中正确运行或 DLL 能被游戏加载。MCP 不能直接改动正在编辑的谱面。
+确认差异后改为 dryRun: false。写入、undo、redo、add_asset、build 必须携带当前 revision，冲突时重新读取并合并。游戏里点「重新载入 / 同步 MCP」。read_source、compile_graph、simulate_graph、simulate_script、validate 可读源码、生成代码、计算单次触发数值、在隔离 Node vm 中试跑手写/编译后 JS 的完整生命周期（含 onRewind 残留与 isStartReplay 检查）以及零执行静态检查工程（含 `pev.*` 接口与原版动作白名单检查）。simulate_graph 与 simulate_script 不加载谱面，只对可信或自写脚本调用 simulate_script。build 的 buildNative 默认关闭。外部 MCP 进程编译原生代码时，须在该进程环境中设置 ADOFAI_GAME_DIR 指向安装了 Core 的游戏根目录。离线校验与模拟能提前拦截接口误用和倒带残留，但最终实机表现与 Jint 帧耗时仍应以游戏内试放为准。MCP 不能直接改动正在编辑的谱面。
 
 ## 从源码构建
 

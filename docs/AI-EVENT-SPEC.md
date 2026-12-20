@@ -1456,8 +1456,9 @@ namespace PEV.Contracts.Storage
    - On `REVISION_CONFLICT`, call `open_project`, inspect what changed (e.g., user edited in F8 Studio), merge carefully, and retry.
    - Use `apply_changes({ name, revision, changes, dryRun: true })` first to inspect JSON Pointer `diff` and `diagnostics` before committing (`dryRun: false`).
 5. **Verify & Pack**:
-   - Call `validate({ name })` — must have zero `severity: "error"` diagnostics.
+   - Call `validate({ name })` — checks manifest schema 2 rules, JS syntax, AND static zero-execution `pev.*` API usage (blocks nonexistent `pev.*` calls, unsupported native actions/properties, and warns on control key / callback typos). Must have zero `severity: "error"` diagnostics.
    - For graph-backed events, call `simulate_graph` (numeric frame check) and `compile_graph` (inspect generated JS).
+   - For handwritten or compiled JS you authored/trust, call `simulate_script` to dry-run `onCompile`, `onStart`, `onTrigger`, `onUpdate`, `onLateUpdate`, `onPause`, `onRewind` state-leak verification, `isStartReplay` guard check, and `onEditorPreview` inside an isolated Node `vm` sandbox mimicking `PEV.Core 2.1.0`. (Note: Node `vm` catches logic/API bugs and rewind leaks early, but real Jint timing still requires an in-game playtest!)
    - Call `build({ name, revision, buildNative })` — returns `output` path, `size`, `contentSha256V1`, and (for native/hybrid) `sha256`. Enable `buildNative: true` ONLY for trusted C# sources with `ADOFAI_GAME_DIR` set.
 6. **In-Game Test**: User clicks **「重新载入 / 同步 MCP」** inside F8 PEV Studio, installs to a saved test chart, approves native SHA-256 fingerprint if native/hybrid, inserts onto a tile, and plays natively.
 

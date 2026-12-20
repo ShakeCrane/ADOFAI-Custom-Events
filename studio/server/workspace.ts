@@ -7,6 +7,7 @@ import lockfile from 'proper-lockfile'
 import { applyChanges, changeSchema, materialize, newProject, type Change } from '../shared/commands.js'
 import { eventsOf, type Project, type Snapshot, type Template } from '../shared/model.js'
 import { graphDiagnostics } from '../shared/graph.js'
+import { lintScript } from '../shared/script-check.js'
 import { validate } from '../shared/validate.js'
 import { assertPath, pack, unpack } from './packages.js'
 
@@ -65,8 +66,12 @@ function inspect(project: Project) {
   }
   for (const [path, text] of Object.entries(project.sources)) {
     if (!/\.js$/i.test(path)) continue
-    try { new Script(text, { filename: path }) } // Parse only; never run imported scripts.
-    catch (e) { diagnostics.push({ severity: 'error', path, code: 'JS_SYNTAX', message: String(e) }) }
+    try {
+      new Script(text, { filename: path }) // Parse only; never run imported scripts.
+      diagnostics.push(...lintScript(path, text))
+    } catch (e) {
+      diagnostics.push({ severity: 'error', path, code: 'JS_SYNTAX', message: String(e) })
+    }
   }
   return diagnostics
 }
