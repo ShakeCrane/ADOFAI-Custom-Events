@@ -12,7 +12,7 @@
 
 - 在参数面板维护字段，在行为图编辑节点和连线。切换事件、标签或同步前先保存各页草稿。工程撤销/重做只处理已保存的工程修订。
 - 源码页可查看已保存的图生成的 JS，或确认后转换成手写脚本。可编辑 JS、C#、Shader 等文本，按包内相对路径添加二进制素材。清单页直接编辑 schema 2 JSON。导入只读取文件，不执行脚本，不反编译程序集或重建图。
-- 构建与试放 → 检查诊断 → 打包现有文件，首次构建全功能示范或改过 C# 时选 **编译 C# 并打包**。只对可信源码执行编译。打包复用仓库 tools/pack_event.py；生成的 .event 不含工程历史和节点布局，保留工程才能继续编辑行为图。
+- 构建与试放 → 检查诊断 → 打包现有文件，首次构建全功能示范或改过 C# 时选 **编译 C# 并打包**。只对已审查的可信源码执行编译。临时工程隔离编译输入，dotnet 仍以当前用户权限运行。导入、编译和在 Core 中批准 DLL 是三个独立操作。打包复用仓库 tools/pack_event.py；生成的 .event 不含工程历史和节点布局，保留工程才能继续编辑行为图。
 - 先保存测试谱。**安装到当前谱面会写入谱面目录并重开谱面，游戏的撤销历史会清空。** 按提示操作，需要时按 F8 收起工坊，在 Core 中确认原生包指纹。选中一块允许放置的地板，回工坊点「插入至所选地板」，再按 F8 用游戏原生播放。谱面保存由用户控制。工坊不会代替用户批准任何程序集。
 
 默认工程目录为用户主目录下 PEV-Studio，可用启动前的环境变量 PEV_STUDIO_HOME 改为绝对路径。每个工程有 project.pevproj、files/、.studio/ 历史，产物在 dist/<工程名>.event。备份时复制整个工程。服务通过私有管道通信，首次打开工坊时启动。
@@ -34,7 +34,7 @@
 
 从源码开发可在 studio 目录直接运行 `node --import tsx server/mcp.ts`。连接后建议按以下流程使用：
 
-1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 2.1.0 LTS 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线完整 AI 规范同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
+1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 2.1.0 LTS 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线 AI 参考（含冻结版 Contracts 声明）同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
 2. **创建或导入工程**：调用 `list_projects`、`create_project`（传 `name`、`packageId`、`template`：`pulse` / `shake` / `spectrum` / `blank` / `showcase`），或 `import_package`（传 `name` 和 `example` 或 `base64`）。`open_project` 返回工程与 `revision`。
 
 用 apply_changes 预览一组操作，例如：
@@ -50,7 +50,7 @@
 }
 ~~~
 
-确认差异后改为 dryRun: false。写入、undo、redo、add_asset、build 必须携带当前 revision，冲突时重新读取并合并。游戏里点「重新载入 / 同步 MCP」。read_source、compile_graph、simulate_graph、validate 可读源码、生成代码、计算单次触发的数值输出和检查工程。simulate_graph 只计算图，不加载谱面。build 的 buildNative 默认关闭。MCP 不能直接改动正在编辑的谱面。
+确认差异后改为 dryRun: false。写入、undo、redo、add_asset、build 必须携带当前 revision，冲突时重新读取并合并。游戏里点「重新载入 / 同步 MCP」。read_source、compile_graph、simulate_graph、validate 可读源码、生成代码、计算单次触发的数值输出和检查工程。simulate_graph 只计算图，不加载谱面。build 的 buildNative 默认关闭。外部 MCP 进程编译原生代码时，须在该进程环境中设置 ADOFAI_GAME_DIR 指向安装了 Core 的游戏根目录。validate 通过不能证明脚本能在 Jint 中正确运行或 DLL 能被游戏加载。MCP 不能直接改动正在编辑的谱面。
 
 ## 从源码构建
 

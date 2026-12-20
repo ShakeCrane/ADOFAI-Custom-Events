@@ -1,6 +1,6 @@
-# ADOFAI Custom Events (PEV 2.1.0 LTS) — Complete AI & MCP Authoring Specification
+# ADOFAI Custom Events (PEV 2.1.0 LTS) — AI & MCP Authoring Specification
 
-> **Canonical Single Source of Truth** — generated directly from `studio/shared/spec.ts` and mechanically verified against frozen `PEV.Core 2.1.0` & `PEV.Contracts` ABI v2.
+> Generated from `studio/shared/spec.ts` with selected parity checks against frozen `PEV.Core 2.1.0` & `PEV.Contracts` ABI v2.
 > Feed this document to any AI coding assistant, or connect your AI client to the `pev-studio` MCP server (`Mods/PEV.Studio/studio/server/mcp.mjs`) to create, validate, simulate, and pack `.event` packages end-to-end.
 
 ## Table of Contents
@@ -199,7 +199,7 @@ Every `.event` ZIP archive MUST contain a UTF-8 `manifest.json` at the archive r
 
 # PEV 2.1.0 Light Tier — JavaScript Sandbox API (`pev.*`)
 
-Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run inside a hardened **Jint ES engine** with **zero user trust prompt**. Each phase (compile, playback, editor preview) gets its own **isolated sandbox instance** and unique `ResourceOwnerId`.
+Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run in the **Jint ES engine**. Script-only packages need no approval. Hybrid packages require Core approval of the native fingerprint before activation. Each phase (compile, playback, editor preview) gets its own **isolated sandbox instance** and unique `ResourceOwnerId`.
 
 ## 1. Exact Sandbox Budgets & Fault Isolation
 
@@ -215,6 +215,8 @@ Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run ins
 | Max overlay boxes / deco quads | `64` / `256` | Extra creations ignored |
 | Max compile emits / control keys / shaders | `512` / `128` / `32` | Rejected / ignored |
 | Max simultaneous live engines | `32` | Extra engines fault on init |
+
+The first successful callback gets at least `400 ms`. Later calls use the normal budgets above. First use of Jint/Unity interop can exceed the frame budget even for short scripts. Studio overlay graphs initialize and immediately clear a zero-size transparent box in `onStart`. Check the Core log during a cold game launch. A clean validation report or numeric simulation cannot demonstrate runtime timing.
 
 ## 2. Lifecycle Callbacks (Declare as Top-Level JS Functions)
 
@@ -319,16 +321,18 @@ Native (`tier: "native"`) and Hybrid (`tier: "hybrid"`) packages compile a `.NET
 
 ## 1. Studio Native Build Environment (`buildNative: true`)
 
-When building via PEV Studio (`pack.py --native` / MCP `build({ buildNative: true })`):
+When building via PEV Studio or MCP with `build({ name, revision, buildNative: true })`:
+- Compile only reviewed sources. The temporary project isolates build inputs, but dotnet runs with the current user’s privileges. Importing a package grants no consent to compile or load it.
 - Requires `ADOFAI_GAME_DIR` set to the ADOFAI installation root + .NET SDK with `net48` targeting pack.
 - Compiles all `*.cs` files in the project's `sources` into the path declared in `runtime.assembly` (must be `runtime/<Name>.dll`).
-- Automatically references **`PEV.Contracts.dll`** and all **`UnityEngine*.dll`** from `Managed/` (`TargetFramework: net48`, `LangVersion: latest`).
+- Automatically references **`PEV.Contracts.dll`** from the installed Core and all **`UnityEngine*.dll`** from `Managed/` (`TargetFramework: net48`, `LangVersion: latest`).
 - **Does NOT reference `Assembly-CSharp.dll` or `0Harmony.dll`** by default — use `PEV.Contracts` interfaces (and defensive reflection only if strictly needed for optional editor conveniences like `tileSize`/`editorCollider`).
 - For external CLI builds in this repo, packages may optionally import `src/PEV.EventSDK/PEV.EventSDK.props` (source-included helpers: `QuadVisualHelpers`, `CurveBaker`, `CubeLutParser`, `LiveScopeAnalyzer`, `ImGuiColorControls`).
 
 ## 2. Entry Point & Optional Module Interfaces
 
 ```csharp
+// Signature outline only. See cookbook for a compilable implementation.
 public sealed class MyModule : IPevEventModule /*, IExportAssetProvider, IPackageMigrator */
 {
     public void Initialize(IPackageContext package, ICoreServices core); // Note: core may be null during offline export!
@@ -405,6 +409,1032 @@ Check `core.CoreVersion`, `core.ContractVersion`, `core.HostGameVersion`, `core.
 ## 6. Non-Event Chart Objects (`objects.v1`, Standalone UMM Mods Only)
 
 Separate UMM mods (not `.event` archives) can store chart-attached non-event data via `ObjectModules.Register("ModId/type", session => ...)` using `IObjectSession` (`Records`, `Revision`, `TryCommit`, `ObjectAsset`).
+
+## Frozen ABI declarations by file (reference only)
+
+```csharp
+using System;
+using UnityEngine;
+
+namespace PEV.Contracts.Arbitration
+{
+    /// <summary>Composable additive/multiplicative camera contribution applied without pinning the native camera.</summary>
+    public struct CameraTransformDelta
+    {
+        public Vector2 PositionOffset;
+        public float RotationOffsetDegrees;
+        public float ZoomMultiplier;
+
+        public static CameraTransformDelta Identity => new CameraTransformDelta
+        {
+            PositionOffset = Vector2.zero,
+            RotationOffsetDegrees = 0f,
+            ZoomMultiplier = 1f
+        };
+    }
+
+    /// <summary>Arbitrates concurrent camera contributions across multiple .event packages.</summary>
+    public interface ICameraArbitrator
+    {
+        /// <summary>Sets or updates an additive camera delta owned by one handle. Automatically cleared on Dispose/Rewind.</summary>
+        IDisposable AcquireAdditiveChannel(string ownerId, int priority = 0);
+        void SetAdditiveDelta(IDisposable channel, CameraTransformDelta delta);
+    }
+
+    /// <summary>Standard runtime control keys natively enforced by PEV.Core's IControlArbitrator.</summary>
+    public static class ControlKeys
+    {
+        /// <summary>Double multiplier [0.05, 20] applied once before judgment interception.</summary>
+        public const string JudgeScale = "judge.scale";
+        public const string CameraZoom = "camera.zoom";
+        public const string HudVisible = "hud.visible";
+        /// <summary>Suppress new manual gameplay triggers and releases for each player simulation sample.
+        /// Queued inputs, automatic advances, hold rules, raw Unity input and menus remain native.</summary>
+        public const string InputLocked = "input.locked";
+        public const string PlayerResponsive = "player.responsive";
+        public const string NoFail = "gameplay.noFail";
+        public const string StrictHolds = "gameplay.strictHolds";
+        public const string InfiniteMargin = "gameplay.infiniteMargin";
+        public const string HitsoundVolume = "audio.hitsoundVolume";
+        public const string AudioMuted = "audio.muted";
+    }
+
+    /// <summary>Arbitrates stacked gameplay/control property overrides across multiple .event packages.</summary>
+    public interface IControlArbitrator
+    {
+        /// <summary>Pushes a scoped runtime control override (see <see cref="ControlKeys"/>) rolled back on Dispose/Rewind.</summary>
+        IDisposable SetOverride(string ownerId, string key, object value, int priority = 0);
+        /// <summary>Highest priority valid request (latest wins ties), not the underlying host field.
+        /// Native values are bool, double for JudgeScale, float for CameraZoom [0.05, 20] and HitsoundVolume [0, 1].</summary>
+        bool TryGetEffective(string key, out object value);
+        void ClearOwner(string ownerId);
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using PEV.Contracts.Storage;
+using UnityEngine;
+
+namespace PEV.Contracts.Editor
+{
+    public enum EditorTransactionKind
+    {
+        Commit = 0,
+        Undo = 1,
+        Redo = 2
+    }
+
+    public enum DiagnosticLevel
+    {
+        Info = 0,
+        Warning = 1,
+        Error = 2
+    }
+
+    /// <summary>Host interface for editor selection, native Undo/Redo transactions, and preview invalidation.</summary>
+    public interface IEditorHost
+    {
+        /// <summary>Unique resource owner token assigned to this editor preview/widget scope for CameraPasses/Overlays/Signals cleanup.</summary>
+        string ResourceOwnerId { get; }
+        bool IsInEditor { get; }
+        bool IsPlayingInEditor { get; }
+        int CurrentFloor { get; }
+        IReadOnlyList<IParamSnapshot> AllInstances { get; }
+        IReadOnlyList<IParamSnapshot> SelectedInstances { get; }
+
+        /// <summary>Opens a native ADOFAI SaveState transaction scope so edits participate in Ctrl+Z / Ctrl+Y.</summary>
+        IDisposable BeginTransaction(string label = null);
+
+        /// <summary>Marks editor previews dirty so active preview sessions re-sync on the next update.</summary>
+        void NotifyPreviewDirty(EventUid? uid = null);
+
+        /// <summary>Reports a user-facing diagnostic note in the editor report panel.</summary>
+        void ReportDiagnostic(DiagnosticLevel level, string message);
+
+        /// <summary>Creates a new custom event or decoration instance on the target floor.</summary>
+        EventUid? CreateInstance(string eventId, int floor, IReadOnlyDictionary<string, object> initialParams = null);
+
+        /// <summary>Deletes a live custom event or decoration instance by UID.</summary>
+        bool DeleteInstance(EventUid uid);
+
+        /// <summary>Moves a live custom event or decoration instance to another floor.</summary>
+        bool MoveInstance(EventUid uid, int targetFloor);
+
+        /// <summary>Updates the editor's active selection to the specified instance UIDs.</summary>
+        void SelectInstances(IReadOnlyList<EventUid> uids);
+
+        /// <summary>Sets the native decoration/event tag on an existing instance.</summary>
+        bool SetTag(EventUid uid, string tag);
+
+        /// <summary>Enables or disables an existing instance.</summary>
+        bool SetEnabled(EventUid uid, bool enabled);
+
+        /// <summary>Duplicates the specified instances and returns the newly allocated UIDs.</summary>
+        IReadOnlyList<EventUid> DuplicateInstances(IReadOnlyList<EventUid> uids);
+    }
+
+    /// <summary>Optional package-owned custom inspector/overlay UI mounted into the editor host slot.</summary>
+    public interface IInspectorWidget : IDisposable
+    {
+        void OnSelectionChanged(IReadOnlyList<IParamMutation> selection);
+        void OnTransactionApplied(EditorTransactionKind kind);
+        void OnDrawOverlayGui(Rect safeArea);
+        void MountUnityUi(RectTransform hostContainer);
+    }
+
+    /// <summary>Optional package-owned editor preview controller driven while editing (outside play mode).</summary>
+    public interface IEditorPreviewSession : IDisposable
+    {
+        void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances);
+        void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection);
+        void OnTransactionApplied(EditorTransactionKind kind);
+        void OnEditorUpdate(float deltaTime);
+        void OnEditorLateUpdate(float deltaTime);
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using PEV.Contracts.Storage;
+using UnityEngine;
+
+namespace PEV.Contracts.Game
+{
+    public readonly struct TileInfo
+    {
+        public int Floor { get; }
+        public Vector3 Position { get; }
+        public float EntryAngle { get; }
+        public float ExitAngle { get; }
+        public float Bpm { get; }
+        public double TimeSeconds { get; }
+        public bool IsMidspin { get; }
+        public bool IsReversed { get; }
+
+        public TileInfo(
+            int floor,
+            Vector3 position,
+            float entryAngle,
+            float exitAngle,
+            float bpm,
+            double timeSeconds,
+            bool isMidspin,
+            bool isReversed)
+        {
+            Floor = floor;
+            Position = position;
+            EntryAngle = entryAngle;
+            ExitAngle = exitAngle;
+            Bpm = bpm;
+            TimeSeconds = timeSeconds;
+            IsMidspin = isMidspin;
+            IsReversed = isReversed;
+        }
+    }
+
+    public readonly struct PlanetSnapshot
+    {
+        public int Index { get; }
+        public Vector3 WorldPosition { get; }
+        public Vector2 ViewportPosition { get; }
+        public float Radius { get; }
+        public bool IsAnchor { get; }
+
+        public PlanetSnapshot(int index, Vector3 worldPosition, Vector2 viewportPosition, float radius, bool isAnchor)
+        {
+            Index = index;
+            WorldPosition = worldPosition;
+            ViewportPosition = viewportPosition;
+            Radius = radius;
+            IsAnchor = isAnchor;
+        }
+    }
+
+    public readonly struct DecorationTransformInfo
+    {
+        public string Tag { get; }
+        public EventUid Uid { get; }
+        public Vector3 Position { get; }
+        public Vector3 RotationEuler { get; }
+        public Vector3 Scale { get; }
+        public Vector3 LossyScale { get; }
+        public Color Color { get; }
+        /// <summary>Native decoration opacity in [0, 1], independent of the visibility switch.</summary>
+        public float Opacity { get; }
+        public int Depth { get; }
+        public bool Visible { get; }
+
+        public DecorationTransformInfo(
+            string tag,
+            EventUid uid,
+            Vector3 position,
+            Vector3 rotationEuler,
+            Vector3 scale,
+            Vector3 lossyScale,
+            Color color,
+            float opacity,
+            int depth,
+            bool visible)
+        {
+            Tag = tag ?? string.Empty;
+            Uid = uid;
+            Position = position;
+            RotationEuler = rotationEuler;
+            Scale = scale;
+            LossyScale = lossyScale;
+            Color = color;
+            Opacity = opacity;
+            Depth = depth;
+            Visible = visible;
+        }
+    }
+
+    public readonly struct PlayStatsSnapshot
+    {
+        public int CurrentFloor { get; }
+        public int TotalFloors { get; }
+        public float Progress { get; }
+        /// <summary>Consecutive counted hits across all players this attempt; resets on miss, death or rewind.</summary>
+        public int Combo { get; }
+        public int MaxCombo { get; }
+        /// <summary>v2.0 compatibility: zero if this host does not supply a score. Prefer LiveScore.</summary>
+        public int Score => LiveScore.GetValueOrDefault();
+        /// <summary>Live score when exposed by the host, or null when unavailable.</summary>
+        public int? LiveScore { get; }
+        public double Accuracy { get; }
+        public double XAccuracy { get; }
+        public int MissCount { get; }
+        public int OverloadCount { get; }
+        public bool AutoPlay { get; }
+        public float SpeedTrial { get; }
+
+        public PlayStatsSnapshot(int currentFloor, int totalFloors, float progress, int combo, int maxCombo,
+            int score, double accuracy, double xAccuracy, int missCount, int overloadCount, bool autoPlay, float speedTrial)
+            : this(currentFloor, totalFloors, progress, combo, maxCombo, (int?)score, accuracy, xAccuracy, missCount,
+                overloadCount, autoPlay, speedTrial) { }
+
+        public PlayStatsSnapshot(
+            int currentFloor,
+            int totalFloors,
+            float progress,
+            int combo,
+            int maxCombo,
+            int? score,
+            double accuracy,
+            double xAccuracy,
+            int missCount,
+            int overloadCount,
+            bool autoPlay,
+            float speedTrial)
+        {
+            CurrentFloor = currentFloor;
+            TotalFloors = totalFloors;
+            Progress = progress;
+            Combo = combo;
+            MaxCombo = maxCombo;
+            LiveScore = score;
+            Accuracy = accuracy;
+            XAccuracy = xAccuracy;
+            MissCount = missCount;
+            OverloadCount = overloadCount;
+            AutoPlay = autoPlay;
+            SpeedTrial = speedTrial;
+        }
+    }
+
+    public enum GameSignalKind
+    {
+        /// <summary>A counted player grade advanced a live player. TileEnter is separate.</summary>
+        Hit = 0,
+        /// <summary>A failed grade, including a NoFail advance; death is separately reported as Fail.</summary>
+        Miss = 1,
+        Beat = 2,
+        TileEnter = 3,
+        Checkpoint = 4,
+        Fail = 5,
+        Clear = 6,
+        Pause = 7,
+        Resume = 8,
+        /// <summary>Floor is the resolved checkpoint tile (zero for a restart).</summary>
+        Rewind = 9,
+        /// <summary>Manual gameplay sample: queued Down or dispatched Up, not a judgment or a physical key id.</summary>
+        KeyPress = 10
+    }
+
+    /// <summary>Aggregate observation across players; v2 does not correlate individual inputs and judgments.</summary>
+    public readonly struct GameSignal
+    {
+        public GameSignalKind Kind { get; }
+        public int Floor { get; }
+        /// <summary>Input-calibrated song time at dispatch, in seconds.</summary>
+        public double SongPositionSeconds { get; }
+        public double Beat { get; }
+        public string Detail { get; }
+        /// <summary>Signed timing difference observed during this hit, or zero if unavailable.</summary>
+        public double MarginSeconds { get; }
+
+        public GameSignal(
+            GameSignalKind kind,
+            int floor,
+            double songPositionSeconds,
+            double beat,
+            string detail = null,
+            double marginSeconds = 0.0)
+        {
+            Kind = kind;
+            Floor = floor;
+            SongPositionSeconds = songPositionSeconds;
+            Beat = beat;
+            Detail = detail ?? string.Empty;
+            MarginSeconds = marginSeconds;
+        }
+    }
+
+    public interface IChartQuery
+    {
+        int TileCount { get; }
+        float BaseBpm { get; }
+        float SongOffsetMs { get; }
+        bool TryGetTile(int floor, out TileInfo tile);
+        double FloorToSeconds(int floor);
+        double SecondsToBeats(double seconds, int referenceFloor = 0);
+        double BeatsToSeconds(double beats, int referenceFloor = 0);
+        int ResolveTargetFloor(int sourceFloor, string relativeTo, int offset);
+    }
+
+    public interface IConductorQuery
+    {
+        /// <summary>Input-calibrated conductor time (minusi), shared with IAudioHost and GameSignal.</summary>
+        double SongPositionSeconds { get; }
+        /// <summary>Visual-calibrated conductor time (minusv), used for drawing.</summary>
+        double VisualSongPositionSeconds { get; }
+        /// <summary>Unity audio DSP clock in seconds, independent of chart calibration.</summary>
+        double DspTime { get; }
+        double Beat { get; }
+        float CurrentBpm { get; }
+        float EffectivePitch { get; }
+        bool HasSongStarted { get; }
+        bool IsPaused { get; }
+    }
+
+    public interface IPlanetQuery
+    {
+        IReadOnlyList<PlanetSnapshot> GetPlanets();
+    }
+
+    public interface IPlayStateQuery
+    {
+        /// <summary>Unpaused gameplay, including in-chart FreeRoam. Does not imply input is accepted.</summary>
+        bool IsPlaying { get; }
+        bool IsPaused { get; }
+        bool IsInEditor { get; }
+        PlayStatsSnapshot GetStats();
+    }
+
+    public interface IDecorationQuery
+    {
+        bool TryGetByUid(EventUid uid, out DecorationTransformInfo info);
+        IReadOnlyList<DecorationTransformInfo> FindByTag(string tag);
+    }
+
+    /// <summary>Raw Unity frame state across devices, independent of gameplay input filtering.</summary>
+    public interface IInputQuery
+    {
+        bool AnyKeyDown { get; }
+        /// <summary>Held logical keys, including mouse and any-joystick buttons; aliases count once.</summary>
+        int PressedKeyCount { get; }
+        bool IsKeyDown(KeyCode key);
+        bool IsKeyHeld(KeyCode key);
+    }
+
+    public interface IGameSignals
+    {
+        /// <summary>v2.0 entry points. The host infers the owner from the current package callback.</summary>
+        IDisposable Subscribe(GameSignalKind kind, Action<GameSignal> handler);
+        IDisposable SubscribeAll(Action<GameSignal> handler);
+        IDisposable Subscribe(string ownerId, GameSignalKind kind, Action<GameSignal> handler);
+        IDisposable SubscribeAll(string ownerId, Action<GameSignal> handler);
+    }
+
+    public interface IGameMutator
+    {
+        bool TriggerNativeEvent(string eventTypeName, int floor, IReadOnlyDictionary<string, object> properties);
+        bool SetDecorationTransform(string tag, Vector3? position = null, Vector3? rotation = null, Vector3? scale = null, float? opacity = null, bool? visible = null);
+        bool SetDecorationTransformByUid(EventUid uid, Vector3? position = null, Vector3? rotation = null, Vector3? scale = null, float? opacity = null, bool? visible = null);
+        IDisposable CreateHudText(string text, Vector2 normalizedPosition, int fontSize, Color color);
+    }
+
+    /// <summary>Mutable pre-judgment/post-judgment interception payload allowing events to inspect timing and override hit margin.</summary>
+    public sealed class JudgmentRequest
+    {
+        public int Floor { get; }
+        public double TimeDiffSeconds { get; }
+        public bool IsAngleApproximation { get; }
+        public float FloorBpm { get; }
+        public float ConductorPitch { get; }
+        /// <summary>Includes the control multiplier. A positive finite change recomputes the same native
+        /// judgment with its original difficulty unless OverrideMargin is supplied.</summary>
+        public double MarginScale { get; set; }
+        public string NativeMargin { get; internal set; }
+        public string OverrideMargin { get; set; }
+
+        public JudgmentRequest(
+            int floor,
+            double timeDiffSeconds,
+            float floorBpm,
+            float conductorPitch,
+            double marginScale,
+            string nativeMargin,
+            bool isAngleApproximation = false)
+        {
+            Floor = floor;
+            TimeDiffSeconds = timeDiffSeconds;
+            IsAngleApproximation = isAngleApproximation;
+            FloorBpm = floorBpm;
+            ConductorPitch = conductorPitch;
+            MarginScale = marginScale;
+            NativeMargin = nativeMargin ?? string.Empty;
+        }
+    }
+
+    /// <summary>Priority-ordered pre/post judgment interceptor scoped by owner.</summary>
+    public interface IJudgmentInterceptor
+    {
+        IDisposable Register(string ownerId, Action<JudgmentRequest> handler, int priority = 0);
+    }
+
+    public interface IChartCompiler
+    {
+        /// <summary>Injects a validated native ADOFAI event onto a tile before the level compiles its timeline.</summary>
+        bool EmitNativeEvent(int floor, string eventTypeName, IReadOnlyDictionary<string, object> properties, out string error);
+    }
+
+    public interface IGameBridge
+    {
+        IChartQuery Chart { get; }
+        IConductorQuery Clock { get; }
+        IPlanetQuery Planets { get; }
+        IPlayStateQuery PlayState { get; }
+        IDecorationQuery Decorations { get; }
+        IInputQuery Input { get; }
+        IGameSignals Signals { get; }
+        IJudgmentInterceptor Judgment { get; }
+        IGameMutator Mutator { get; }
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using PEV.Contracts.Arbitration;
+using PEV.Contracts.Editor;
+using PEV.Contracts.Game;
+using PEV.Contracts.Output;
+using PEV.Contracts.Packages;
+using PEV.Contracts.Storage;
+
+namespace PEV.Contracts.Lifecycle
+{
+    /// <summary>Root service container passed to every initialized native .event module.</summary>
+    public interface ICoreServices
+    {
+        string CoreVersion { get; }
+        int ContractVersion { get; }
+        string HostGameVersion { get; }
+        IReadOnlyCollection<string> Capabilities { get; }
+        bool HasCapability(string capabilityName);
+
+        /// <summary>Queries an optional service provided by this host. Not a package-to-package registry.</summary>
+        bool TryGetExtension<T>(out T extension) where T : class;
+
+        IGameBridge Game { get; }
+        IDecorationVisualHost DecorationVisuals { get; }
+        ICameraPassHost CameraPasses { get; }
+        ICameraArbitrator CameraArbitrator { get; }
+        IAudioHost Audio { get; }
+        IOverlayHost Overlays { get; }
+        IControlArbitrator Controls { get; }
+        IEditorHost Editor { get; }
+    }
+
+    /// <summary>Metadata about the current live gameplay/playtest or compile-only session.</summary>
+    public interface IRuntimeSession
+    {
+        /// <summary>Unique per-runtime-instance resource owner token. Pass this to host APIs so disposal/fault rollback is strictly scoped to this runtime instance.</summary>
+        string ResourceOwnerId { get; }
+        bool IsCompileOnly { get; }
+        bool IsEditorPlaytest { get; }
+        int StartFloor { get; }
+        IReadOnlyList<IParamSnapshot> PackageInstances { get; }
+    }
+
+    public readonly struct FrameContext
+    {
+        public double SongPositionSeconds { get; }
+        public double DspTime { get; }
+        public double Beat { get; }
+        public float DeltaTime { get; }
+        public float UnscaledDeltaTime { get; }
+        public int CurrentFloor { get; }
+        public float EffectiveBpm { get; }
+        public float EffectivePitch { get; }
+        public bool IsPaused { get; }
+
+        public FrameContext(
+            double songPositionSeconds,
+            double dspTime,
+            double beat,
+            float deltaTime,
+            float unscaledDeltaTime,
+            int currentFloor,
+            float effectiveBpm,
+            float effectivePitch,
+            bool isPaused)
+        {
+            SongPositionSeconds = songPositionSeconds;
+            DspTime = dspTime;
+            Beat = beat;
+            DeltaTime = deltaTime;
+            UnscaledDeltaTime = unscaledDeltaTime;
+            CurrentFloor = currentFloor;
+            EffectiveBpm = effectiveBpm;
+            EffectivePitch = effectivePitch;
+            IsPaused = isPaused;
+        }
+    }
+
+    public readonly struct TriggerContext
+    {
+        public int Floor { get; }
+        public double SongPositionSeconds { get; }
+        public double TriggerTimeSeconds { get; }
+        public double Beat { get; }
+        public float EffectiveBpm { get; }
+        public float EffectivePitch { get; }
+        public bool IsStartReplay { get; }
+
+        public TriggerContext(
+            int floor,
+            double songPositionSeconds,
+            double triggerTimeSeconds,
+            double beat,
+            float effectiveBpm,
+            float effectivePitch,
+            bool isStartReplay)
+        {
+            Floor = floor;
+            SongPositionSeconds = songPositionSeconds;
+            TriggerTimeSeconds = triggerTimeSeconds;
+            Beat = beat;
+            EffectiveBpm = effectiveBpm;
+            EffectivePitch = effectivePitch;
+            IsStartReplay = isStartReplay;
+        }
+    }
+
+    public enum RewindReason
+    {
+        ExitPlayMode = 0,
+        Restart = 1,
+        CheckpointRewind = 2
+    }
+
+    public readonly struct RewindContext
+    {
+        public int TargetFloor { get; }
+        public bool IsRestart { get; }
+        public RewindReason Reason { get; }
+
+        public RewindContext(int targetFloor, bool isRestart) : this(targetFloor, isRestart, null) { }
+
+        public RewindContext(int targetFloor, bool isRestart, RewindReason? reason)
+        {
+            TargetFloor = targetFloor;
+            IsRestart = isRestart;
+            Reason = reason ?? (isRestart ? RewindReason.Restart : RewindReason.ExitPlayMode);
+        }
+    }
+
+    /// <summary>Per-play-session runtime instance created by an IPevEventModule.</summary>
+    public interface IEventRuntime : IDisposable
+    {
+        void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances);
+        void OnSessionStart(IReadOnlyList<IParamSnapshot> instances);
+        void OnTrigger(IParamSnapshot instance, TriggerContext ctx);
+        void OnFrameUpdate(FrameContext ctx);
+        void OnLateUpdate(FrameContext ctx);
+        void OnPauseChanged(bool paused);
+        void OnRewind(RewindContext ctx);
+    }
+
+    /// <summary>Entry point implemented by a native .event package's managed assembly.</summary>
+    public interface IPevEventModule : IDisposable
+    {
+        void Initialize(IPackageContext package, ICoreServices core);
+        IEventRuntime CreateRuntime(IRuntimeSession session);
+        IEditorPreviewSession CreateEditorPreview(IEditorHost editor);
+        IInspectorWidget CreateInspectorWidget(IEditorHost editor);
+    }
+}
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.CompilerServices;
+using PEV.Contracts.Lifecycle;
+
+[assembly: InternalsVisibleTo("PEV.Core")]
+
+namespace PEV.Contracts.Objects
+{
+    /// <summary>An external file, relative to the owning chart. SHA-256 covers its bytes.</summary>
+    public sealed class ObjectAsset
+    {
+        public string Path { get; }
+        public bool Required { get; }
+        public string Sha256 { get; }
+
+        public ObjectAsset(string path, bool required, string sha256)
+        {
+            Path = path;
+            Required = required;
+            Sha256 = sha256;
+        }
+    }
+
+    /// <summary>One immutable record. The module alone interprets Payload. A copy needs a new UID.</summary>
+    public sealed class ChartObject
+    {
+        public string Uid { get; }
+        public int Version { get; }
+        public string Payload { get; }
+        public IReadOnlyList<ObjectAsset> Assets { get; }
+
+        public ChartObject(string uid, int version, string payload, IReadOnlyList<ObjectAsset> assets)
+        {
+            Uid = uid;
+            Version = version;
+            Payload = payload;
+            Assets = Array.AsReadOnly((assets ?? throw new ArgumentNullException(nameof(assets))).ToArray());
+        }
+    }
+
+    /// <summary>One type in one open document. Main thread only. Replaced on undo, redo and chart change.</summary>
+    public interface IObjectSession
+    {
+        string TypeKey { get; }
+        string ChartDirectory { get; }
+        string ResourceOwnerId { get; }
+        ICoreServices Services { get; }
+        bool CanEdit { get; }
+        long Revision { get; }
+        IReadOnlyList<ChartObject> Records { get; }
+
+        /// <summary>Atomically replace only this type's records. Use the revision observed when editing began.</summary>
+        bool TryCommit(long expectedRevision, IReadOnlyList<ChartObject> records, out string error);
+    }
+
+    /// <summary>Process registrations for separately installed UMM modules. No module is loaded from chart data.</summary>
+    public static class ObjectModules
+    {
+        internal static Func<string, Func<IObjectSession, IDisposable>, IDisposable> RegisterWithHost;
+
+        /// <summary>
+        /// Register "UMM-mod-id/local-type" from the installed mod's assembly, after PEV.Core loads.
+        /// Return a per-document disposable from open. Keep and dispose the registration when disabling the mod.
+        /// Duplicate registrations suspend the type until the conflict is resolved.
+        /// </summary>
+        public static IDisposable Register(string typeKey, Func<IObjectSession, IDisposable> open)
+        {
+            if (open == null) throw new ArgumentNullException(nameof(open));
+            var register = RegisterWithHost ?? throw new InvalidOperationException("PEV.Core is not active");
+            return register(typeKey, open);
+        }
+    }
+}
+
+using System;
+using PEV.Contracts.Storage;
+using UnityEngine;
+
+namespace PEV.Contracts.Output
+{
+    /// <summary>Live Unity handle to a native AddDecoration object backing a custom decoration event.</summary>
+    public readonly struct DecorationVisualHandle
+    {
+        public EventUid Uid { get; }
+        public GameObject GameObject { get; }
+        public Transform Transform { get; }
+        public SpriteRenderer NativeRenderer { get; }
+        public int SortingLayerId { get; }
+        public int SortingOrder { get; }
+        public int Depth { get; }
+        public bool IsActive { get; }
+        /// <summary>Native visibility, hierarchy and transform state; not an occlusion test.</summary>
+        public bool IsVisible { get; }
+        public Color Tint { get; }
+        /// <summary>Native decoration opacity in [0, 1].</summary>
+        public float Opacity { get; }
+
+        public DecorationVisualHandle(
+            EventUid uid,
+            GameObject gameObject,
+            Transform transform,
+            SpriteRenderer nativeRenderer,
+            int sortingLayerId,
+            int sortingOrder,
+            int depth,
+            bool isActive,
+            bool isVisible,
+            Color tint,
+            float opacity)
+        {
+            Uid = uid;
+            GameObject = gameObject;
+            Transform = transform;
+            NativeRenderer = nativeRenderer;
+            SortingLayerId = sortingLayerId;
+            SortingOrder = sortingOrder;
+            Depth = depth;
+            IsActive = isActive;
+            IsVisible = isVisible;
+            Tint = tint;
+            Opacity = opacity;
+        }
+    }
+
+    /// <summary>Host interface exposing native decoration GameObjects and viewport projection without any effect semantics.</summary>
+    public interface IDecorationVisualHost
+    {
+        bool TryGetVisual(EventUid uid, out DecorationVisualHandle handle);
+        bool TryProjectViewportRect(EventUid uid, Camera camera, out Rect viewportRect);
+        Camera MainCamera { get; }
+        Camera UiCamera { get; }
+    }
+
+    /// <summary>Relative order inside PEV's OnRenderImage only. Other post effects run in Unity's order.</summary>
+    public enum CameraPassStage
+    {
+        BeforePost = 0,
+        AfterPost = 100,
+        Overlay = 200
+    }
+
+    public enum CameraTargetKind
+    {
+        Main = 0,
+        Ui = 1
+    }
+
+    public readonly struct CameraPassDescriptor
+    {
+        public string OwnerId { get; }
+        public string PassName { get; }
+        public CameraTargetKind Target { get; }
+        public CameraPassStage Stage { get; }
+        public int Order { get; }
+
+        public CameraPassDescriptor(
+            string ownerId,
+            string passName,
+            CameraTargetKind target = CameraTargetKind.Main,
+            CameraPassStage stage = CameraPassStage.AfterPost,
+            int order = 0)
+        {
+            OwnerId = ownerId ?? string.Empty;
+            PassName = passName ?? string.Empty;
+            Target = target;
+            Stage = stage;
+            Order = order;
+        }
+    }
+
+    public readonly struct CameraPassContext
+    {
+        public Camera Camera { get; }
+        public int Width { get; }
+        public int Height { get; }
+        public bool IsEditorPreview { get; }
+
+        public CameraPassContext(Camera camera, int width, int height, bool isEditorPreview)
+        {
+            Camera = camera;
+            Width = width;
+            Height = height;
+            IsEditorPreview = isEditorPreview;
+        }
+    }
+
+    /// <summary>Generic camera render-pass host. Orders and isolates passes; knows zero shader/effect semantics.</summary>
+    public interface ICameraPassHost
+    {
+        /// <summary>Runs by stage, order, then registration sequence per image. Disposing before a pass
+        /// starts skips it immediately; new registrations begin on the next image.</summary>
+        IDisposable RegisterPass(
+            CameraPassDescriptor descriptor,
+            Action<RenderTexture, RenderTexture, CameraPassContext> render);
+    }
+
+    /// <summary>Managed audio channel automatically paused, rewound, and disposed with the chart session.</summary>
+    public interface IManagedAudioChannel : IDisposable
+    {
+        string Name { get; }
+        AudioSource Source { get; }
+        float Volume { get; set; }
+        float Pitch { get; set; }
+        bool FollowSongPitch { get; set; }
+        bool Mute { get; set; }
+        void SyncToSongTime(double clipTimeSeconds, double maxDriftSeconds = 0.06);
+    }
+
+    /// <summary>Audio and DSP bridge synchronized with ADOFAI's scrConductor.</summary>
+    public interface IAudioHost
+    {
+        /// <summary>Conductor's DSP timestamp at song zero, in Unity DSP seconds.</summary>
+        double SongDspZeroTime { get; }
+        /// <summary>Unity DSP clock in seconds, before pitch and calibration.</summary>
+        double CurrentDspTime { get; }
+        /// <summary>Input-calibrated song seconds (minusi), matching IConductorQuery.SongPositionSeconds.</summary>
+        double SongPositionSeconds { get; }
+        float EffectivePitch { get; }
+        bool IsSongPlaying { get; }
+        bool IsPaused { get; }
+
+        void GetSongSpectrum(float[] samples, FFTWindow window = FFTWindow.BlackmanHarris);
+        IManagedAudioChannel CreateChannel(string ownerId, string channelName);
+
+        /// <summary>Multiplies live native volume by the minimum requested gain (0..1), regardless of priority.
+        /// The request survives rewind until disposed or the owning session ends.</summary>
+        IDisposable RequestSongDuck(string ownerId, float gainMultiplier, int priority = 0);
+    }
+
+    /// <summary>Generic screen-space overlay canvas host.</summary>
+    public interface IOverlayHost
+    {
+        Canvas GetOrCreateCanvas(int sortingOrder);
+        GameObject CreateOverlayRoot(string ownerId, string name, int sortingOrder);
+    }
+}
+
+using System;
+using System.IO;
+using UnityEngine;
+
+namespace PEV.Contracts.Packages
+{
+    /// <summary>Texture decoding options for package-embedded image assets.</summary>
+    public struct TextureLoadOptions
+    {
+        public TextureWrapMode WrapMode;
+        public FilterMode FilterMode;
+        public bool Linear;
+        public bool FlipY;
+        public bool Readable;
+    }
+
+    /// <summary>Read-only virtual filesystem for assets embedded inside one self-contained .event package.</summary>
+    public interface IVirtualAssets
+    {
+        bool Exists(string packageRelativePath);
+        byte[] ReadAllBytes(string packageRelativePath);
+        string ReadAllText(string packageRelativePath);
+        Stream OpenRead(string packageRelativePath);
+        AssetBundle LoadAssetBundle(string packageRelativePath);
+        Texture2D LoadTexture(string packageRelativePath, TextureLoadOptions options = default);
+    }
+
+    /// <summary>v2 manifests and the built-in settings panel declare booleans. String and float
+    /// accessors read optional pre-existing values; they do not imply editable controls.</summary>
+    public interface IModSettings
+    {
+        bool GetBool(string name, bool fallback = false);
+        string GetString(string name, string fallback = "");
+        float GetFloat(string name, float fallback = 0f);
+        int Revision { get; }
+    }
+
+    /// <summary>Scoped logger owned by the host micro-core.</summary>
+    public interface IPackageLogger
+    {
+        void Info(string message);
+        void Warn(string message);
+        void Error(string message, Exception exception = null);
+    }
+
+    /// <summary>Identity, paths, virtual assets, and settings for one self-contained .event package.</summary>
+    public interface IPackageContext
+    {
+        string PackageId { get; }
+        string Version { get; }
+        string PackageFileName { get; }
+        string PackageFullPath { get; }
+        string AssemblySha256 { get; }
+        string ChartDirectory { get; }
+        string CacheDirectory { get; }
+        IVirtualAssets Assets { get; }
+        IModSettings Settings { get; }
+        IPackageLogger Log { get; }
+
+        /// <summary>Resolves a safe chart-relative asset path next to level.adofai.</summary>
+        string ResolveChartFile(string relativePath);
+    }
+}
+
+using System;
+using System.Collections.Generic;
+
+namespace PEV.Contracts.Storage
+{
+    /// <summary>Stable globally-unique identity bound to one chart event or decoration instance.</summary>
+    public readonly struct EventUid : IEquatable<EventUid>
+    {
+        public string Value { get; }
+        public bool IsValid => !string.IsNullOrEmpty(Value);
+
+        public EventUid(string value)
+        {
+            Value = value ?? string.Empty;
+        }
+
+        public bool Equals(EventUid other) => string.Equals(Value, other.Value, StringComparison.Ordinal);
+        public override bool Equals(object obj) => obj is EventUid other && Equals(other);
+        public override int GetHashCode() => StringComparer.Ordinal.GetHashCode(Value ?? string.Empty);
+        public override string ToString() => Value ?? string.Empty;
+
+        public static bool operator ==(EventUid left, EventUid right) => left.Equals(right);
+        public static bool operator !=(EventUid left, EventUid right) => !left.Equals(right);
+        public static implicit operator string(EventUid uid) => uid.Value ?? string.Empty;
+    }
+
+    /// <summary>Kind of host carrier an event entry uses inside ADOFAI.</summary>
+    public enum EventKind
+    {
+        Action = 0,
+        Decoration = 1
+    }
+
+    /// <summary>Immutable read-only snapshot of one event or decoration instance's parameters and carrier metadata.</summary>
+    public interface IParamSnapshot
+    {
+        EventUid Uid { get; }
+        string EventId { get; }
+        string PackageId { get; }
+        string Version { get; }
+        EventKind Kind { get; }
+        int? Floor { get; }
+        bool Enabled { get; }
+        string Tag { get; }
+        IReadOnlyDictionary<string, object> Raw { get; }
+
+        bool Has(string name);
+        T Get<T>(string name, T fallback = default);
+        string GetString(string name, string fallback = "");
+        double GetDouble(string name, double fallback = 0.0);
+        float GetFloat(string name, float fallback = 0f);
+        int GetInt(string name, int fallback = 0);
+        bool GetBool(string name, bool fallback = false);
+    }
+
+    /// <summary>Mutable view of one live instance inside an editor session. Rejects stale or invalid writes.</summary>
+    public interface IParamMutation : IParamSnapshot
+    {
+        bool IsAlive { get; }
+
+        /// <summary>Updates a parameter value on the live instance and refreshes its carrier payload. Throws if stale or invalid.</summary>
+        void Set(string name, object value);
+
+        /// <summary>Attempts to update a parameter value without throwing on validation failure.</summary>
+        bool TrySet(string name, object value, out string error);
+    }
+
+    /// <summary>Optional interface implemented by native modules that support explicit parameter schema migration across versions.</summary>
+    public interface IPackageMigrator
+    {
+        bool CanMigrate(string eventId, string fromVersion, string toVersion);
+        bool TryMigrate(string eventId, string fromVersion, string toVersion, IDictionary<string, object> parameters, out string error);
+    }
+
+    /// <summary>Describes an external chart-local asset explicitly requested for chart export by an event package.</summary>
+    public readonly struct ExportAssetRequest
+    {
+        public string RelativePath { get; }
+        public bool Required { get; }
+
+        public ExportAssetRequest(string relativePath, bool required = true)
+        {
+            RelativePath = relativePath ?? string.Empty;
+            Required = required;
+        }
+    }
+
+    /// <summary>Optional interface implemented by native modules to declare external chart assets required during export.</summary>
+    public interface IExportAssetProvider
+    {
+        /// <summary>An empty list confirms no sidecars. Null or an exception aborts this export.</summary>
+        IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances);
+    }
+}
+```
 
 ---
 

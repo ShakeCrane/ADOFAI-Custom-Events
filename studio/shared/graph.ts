@@ -283,7 +283,10 @@ function onRewind() {
 }
 function onDispose() { onRewind(); }
 function onStart(instances) {
-  onRewind();${event.kind === 'decoration' ? `
+  onRewind();${boxes ? `
+  // Resolve the Jint/Unity overlay bridge during startup, before the 25 ms frame budget.
+  pev.overlay.setBox("warm", { width: 0, height: 0, alpha: 0 });
+  pev.overlay.clearBox("warm");` : ''}${event.kind === 'decoration' ? `
   // Decorations do not receive scheduled action triggers.
   for (var i = 0; instances && i < instances.length; i++) {
     onTrigger(instances[i], { songPosition: 0, triggerTime: 0 });

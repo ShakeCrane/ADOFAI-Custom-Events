@@ -37,6 +37,16 @@ async function atomicWrite(path: string, body: string) {
   finally { await rm(temp, { force: true }) }
 }
 
+async function regularText(path: string) {
+  const info = await lstat(path)
+  if (!info.isFile() || info.nlink !== 1) throw Error('工程文件不能是链接或特殊文件')
+  return readFile(path, 'utf8')
+}
+
+async function projectDirectory(dir: string) {
+  if (!(await lstat(dir)).isDirectory()) throw Error('无效的工程目录')
+}
+
 function inspect(project: Project) {
   const events = eventsOf(project)
   if (project.format !== 1 || !Array.isArray(events) || events.some(e => typeof e?.id !== 'string' ||
@@ -103,10 +113,18 @@ export class Workspace {
   }
 
   private async journal(dir: string, head: string): Promise<Journal> {
-    const saved = await readFile(join(dir, '.studio', 'history.json'), 'utf8').catch(() => '')
+    let saved: string | undefined
+    try {
+      const local = join(dir, '.studio')
+      await projectDirectory(local)
+      saved = await regularText(join(local, 'history.json'))
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e
+    }
     if (saved) {
-      const journal: Journal = JSON.parse(saved)
+      const { previous, ...journal }: Journal & { previous?: Journal } = JSON.parse(saved)
       if (journal.head === head) return journal
+      if (previous?.head === head) return previous
     }
     // An edit from outside Studio starts a new history, without rewriting the document.
     return { head, author: '', undo: [], redo: [] }
@@ -114,8 +132,8 @@ export class Workspace {
 
   async open(name: string): Promise<Snapshot> {
     const dir = this.dir(name)
-    if (!(await lstat(dir)).isDirectory()) throw Error('无效的工程目录')
-    const raw = await readFile(join(dir, file), 'utf8')
+    await projectDirectory(dir)
+    const raw = await regularText(join(dir, file))
     const revision = digest(raw)
     const project: Project = JSON.parse(raw)
     const journal = await this.journal(dir, revision)
@@ -124,11 +142,13 @@ export class Workspace {
   }
 
   async revision(name: string) {
-    return digest(await readFile(join(this.dir(name), file), 'utf8'))
+    await projectDirectory(this.dir(name))
+    return digest(await regularText(join(this.dir(name), file)))
   }
 
   private async exclusive<T>(name: string, revision: string, fn: (snapshot: Snapshot, dir: string) => Promise<T>) {
     const dir = this.dir(name)
+    await projectDirectory(dir)
     const unlock = await lockfile.lock(dir, { lockfilePath: join(dir, '.lock'), retries: { retries: 5, minTimeout: 40 } })
     try {
       const snapshot = await this.open(name)
@@ -145,12 +165,14 @@ export class Workspace {
     if (dryRun) return { ...before, project, diagnostics }
     const dir = this.dir(before.name)
     const local = await folder(dir, '.studio')
-    const old = await readFile(join(dir, file), 'utf8')
+    const old = await regularText(join(dir, file))
     if (digest(old) !== before.revision) throw new Conflict()
     await atomicWrite(join(local, before.revision), old)
     journal.head = revision
     journal.author = author
-    await atomicWrite(join(local, 'history.json'), serialize(journal))
+    // Keep the last committed history readable until the project rename commits.
+    const previous = await this.journal(dir, before.revision)
+    await atomicWrite(join(local, 'history.json'), serialize({ ...journal, previous }))
     await atomicWrite(join(dir, file), body)
     return this.open(before.name)
   }
@@ -175,7 +197,7 @@ export class Workspace {
       const target = journal[direction].pop()
       if (!target || !/^[a-f0-9]{64}$/.test(target)) throw Error('没有可用历史记录')
       journal[direction === 'undo' ? 'redo' : 'undo'].push(revision)
-      const body = await readFile(join(dir, '.studio', target), 'utf8')
+      const body = await regularText(join(dir, '.studio', target))
       if (digest(body) !== target) throw Error('历史记录损坏')
       return this.save(snapshot, JSON.parse(body), author, journal)
     })

@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import test from 'node:test'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
+import { getSpecDocument } from '../shared/spec.js'
 import type { Snapshot } from '../shared/model.js'
 
 test('Studio over MCP stdio: discover, transact, simulate and round-trip a package', async t => {
@@ -19,7 +20,8 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   })
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: process.env.STUDIO_MCP ? [process.env.STUDIO_MCP] : ['--import', 'tsx', 'server/mcp.ts'],
-    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root },
+    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root,
+      ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
   }))
 
   async function call<T = Record<string, unknown>>(name: string, args: Record<string, unknown> = {}) {
@@ -115,4 +117,26 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.equal(unsafe.isError, true)
   const bundled = await call<Snapshot>('import_package', { name: 'Bundled', example: 'Pulse.event' })
   assert.equal(bundled.project.manifest.packageId, 'pev.pulse')
+
+  const native = await call('get_reference', { topic: 'native-contracts' })
+  assert.equal(native.markdown, getSpecDocument('native-contracts').markdown)
+  if (process.env.ADOFAI_GAME_DIR) {
+    const cookbook = await call('get_reference', { topic: 'cookbook' })
+    const code = String(cookbook.markdown).split('```csharp\n')[1].split('```')[0]
+    const blank = await call<Snapshot>('create_project', { name: 'Native', packageId: 'demo.native', template: 'blank' })
+    const [id] = Object.keys(blank.project.graphs)
+    const runtime = { tier: 'native', assembly: 'runtime/Demo.dll', entryType: 'Author.MyEffect.Module' }
+    const saved = await call<Snapshot>('apply_changes', { name: blank.name, revision: blank.revision, changes: [
+      { op: 'graph', id, graph: null }, { op: 'event', id, fields: { script: null } },
+      { op: 'removeFile', path: 'script/main.js' }, { op: 'package', fields: { runtime } },
+      { op: 'source', path: 'native/Demo.cs', text: code },
+    ] })
+    const hybrid = await call<Snapshot>('create_project', { name: 'Hybrid', packageId: 'demo.hybrid', template: 'showcase' })
+    for (const { name, revision } of [saved, hybrid]) {
+      assert.equal((await call('validate', { name })).valid, true)
+      const built = await call('build', { name, revision, buildNative: true })
+      assert.match(String(built.sha256), /^[a-f0-9]{64}$/i)
+      t.diagnostic(name + ' assembly ' + built.sha256)
+    }
+  }
 })

@@ -10,6 +10,7 @@ type Trigger = { songPosition: number; triggerTime?: number; bpm?: number; isSta
 type Instance = { uid: string; params?: Record<string, unknown>; id?: string; enabled?: boolean }
 
 function host(graph: Graph, event: EventDef, spectrum: number[] = []) {
+  let overlayWrites = 0
   let camera = neutral, samples = 0, clears = 0
   const boxes = new Map<string, Frame['boxes'][number]>()
   const pev = {
@@ -18,7 +19,7 @@ function host(graph: Graph, event: EventDef, spectrum: number[] = []) {
       clearDelta() { camera = neutral; clears++ },
     },
     overlay: {
-      setBox(key: string, box: Frame['boxes'][number]) { boxes.set(key, { ...box }) },
+      setBox(key: string, box: Frame['boxes'][number]) { overlayWrites++; boxes.set(key, { ...box }) },
       clearBox(key: string) { boxes.delete(key) },
     },
     audio: { spectrum(bins: number) { assert.equal(bins, 64); samples++; return spectrum } },
@@ -35,7 +36,7 @@ function host(graph: Graph, event: EventDef, spectrum: number[] = []) {
   script.runInNewContext(runtime)
   runtime.onStart([])
   return {
-    runtime, boxes, get samples() { return samples }, get clears() { return clears },
+    runtime, boxes, startupWrites: overlayWrites, get samples() { return samples }, get clears() { return clears },
     frame() { return { camera, boxes: [...boxes.values()] } },
     update(songPosition: number, bpm = 120) {
       runtime.onUpdate({ songPosition, bpm })
@@ -167,4 +168,13 @@ test('imported decorations without params start once and sample audio once per f
   h.runtime.onStart([])
   assert.deepEqual(h.update(1).boxes, [])
   assert.equal(h.samples, 1)
+})
+
+test('only overlay graphs initialize the host bridge on start and retain no warmup box', () => {
+  for (const name of ['pulse', 'spectrum', 'shake', 'blank'] as const) {
+    const { graph, event } = blueprint(name, 'demo.' + name)
+    const h = host(graph, event)
+    assert.equal(h.startupWrites, name === 'pulse' || name === 'spectrum' ? 1 : 0)
+    assert.equal(h.boxes.size, 0)
+  }
 })

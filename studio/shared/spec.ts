@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { catalog } from './graph.js'
 
 export const CORE_VERSION = '2.1.0'
@@ -512,14 +513,14 @@ ${PARAM_TYPES.map(p => `| \`${p.type}\` | ${p.defaultFormat} | ${p.notes} |`).jo
 
 const SCRIPT_API_MD = `# PEV ${CORE_VERSION} Light Tier — JavaScript Sandbox API (\`pev.*\`)
 
-Light-tier scripts (\`tier: "script"\` or the JS half of \`tier: "hybrid"\`) run inside a hardened **Jint ES engine** with **zero user trust prompt**. Each phase (compile, playback, editor preview) gets its own **isolated sandbox instance** and unique \`ResourceOwnerId\`.
+Light-tier scripts (\`tier: "script"\` or the JS half of \`tier: "hybrid"\`) run in the **Jint ES engine**. Script-only packages need no approval. Hybrid packages require Core approval of the native fingerprint before activation. Each phase (compile, playback, editor preview) gets its own **isolated sandbox instance** and unique \`ResourceOwnerId\`.
 
 ## 1. Exact Sandbox Budgets & Fault Isolation
 
 | Limit | Value | Consequence if Exceeded |
 |---|---|---|
 | Memory | \`${SANDBOX_LIMITS.maxMemoryBytes / (1024 * 1024)} MiB\` | Sandbox trips, rolls back all owned visuals/controls, isolated from chart |
-| Statements per call | \`${SANDBOX_LIMITS.maxStatementsPerCall.toLocaleString()}\` | Fault & isolate |
+| Statements per call | \`${SANDBOX_LIMITS.maxStatementsPerCall.toLocaleString('en-US')}\` | Fault & isolate |
 | Cold start / warmup budget | \`${SANDBOX_LIMITS.coldStartBudgetMs} ms\` | Fault & isolate |
 | \`onCompile\` / \`onStart\` budget | \`${SANDBOX_LIMITS.lifecycleBudgetMs} ms\` | Fault & isolate |
 | Per-frame / trigger / rewind budget | \`${SANDBOX_LIMITS.frameBudgetMs} ms\` | Fault & isolate |
@@ -528,6 +529,8 @@ Light-tier scripts (\`tier: "script"\` or the JS half of \`tier: "hybrid"\`) run
 | Max overlay boxes / deco quads | \`${SANDBOX_LIMITS.maxOverlayBoxes}\` / \`${SANDBOX_LIMITS.maxDecoQuads}\` | Extra creations ignored |
 | Max compile emits / control keys / shaders | \`${SANDBOX_LIMITS.maxCompileEmits}\` / \`${SANDBOX_LIMITS.maxControlKeys}\` / \`${SANDBOX_LIMITS.maxShaderKeys}\` | Rejected / ignored |
 | Max simultaneous live engines | \`${SANDBOX_LIMITS.maxLiveEngines}\` | Extra engines fault on init |
+
+The first successful callback gets at least \`${SANDBOX_LIMITS.warmupCallBudgetMs} ms\`. Later calls use the normal budgets above. First use of Jint/Unity interop can exceed the frame budget even for short scripts. Studio overlay graphs initialize and immediately clear a zero-size transparent box in \`onStart\`. Check the Core log during a cold game launch. A clean validation report or numeric simulation cannot demonstrate runtime timing.
 
 ## 2. Lifecycle Callbacks (Declare as Top-Level JS Functions)
 
@@ -604,22 +607,33 @@ ${CONTROL_KEYS.map(k => `| \`${k.key}\` | \`${k.type}\` | ${k.range ?? 'bool'} |
 ${NATIVE_ACTIONS.map(a => `| \`${a.type}\` | ${a.compilePhase ? 'Yes' : 'No'} | ${a.livePhase ? 'Yes' : 'No'} | ${a.properties.map(p => `\`${p}\``).join(', ')} | ${a.compileOnlyProperties.length ? a.compileOnlyProperties.map(p => `\`${p}\``).join(', ') : '—'} | ${a.constraints} |`).join('\n')}
 `
 
+// esbuild embeds the same declarations in the standalone MCP server.
+declare const PEV_CONTRACT_TEXT: string
+const declarations = typeof PEV_CONTRACT_TEXT !== 'undefined' ? PEV_CONTRACT_TEXT :
+  ['Arbitration', 'Editor', 'Game', 'Lifecycle', 'Object', 'Output', 'Package', 'Storage'].map(name => {
+    const folder = name === 'Object' || name === 'Package' ? name + 's' : name
+    const file = new URL(`../../src/PEV.Contracts/${folder}/${name}Contracts.cs`, import.meta.url)
+    return readFileSync(file, 'utf8').trim().replace(/\r\n/g, '\n')
+  }).join('\n\n')
+
 const NATIVE_CONTRACTS_MD = `# PEV ${CORE_VERSION} Native & Hybrid Tier — C# \`PEV.Contracts\` Reference
 
 Native (\`tier: "native"\`) and Hybrid (\`tier: "hybrid"\`) packages compile a \`.NET Framework 4.8\` class library into \`runtime/<Name>.dll\`. PEV.Core executes native DLLs only after the user approves the package's **SHA-256 assembly fingerprint** once.
 
 ## 1. Studio Native Build Environment (\`buildNative: true\`)
 
-When building via PEV Studio (\`pack.py --native\` / MCP \`build({ buildNative: true })\`):
+When building via PEV Studio or MCP with \`build({ name, revision, buildNative: true })\`:
+- Compile only reviewed sources. The temporary project isolates build inputs, but dotnet runs with the current user’s privileges. Importing a package grants no consent to compile or load it.
 - Requires \`ADOFAI_GAME_DIR\` set to the ADOFAI installation root + .NET SDK with \`net48\` targeting pack.
 - Compiles all \`*.cs\` files in the project's \`sources\` into the path declared in \`runtime.assembly\` (must be \`runtime/<Name>.dll\`).
-- Automatically references **\`PEV.Contracts.dll\`** and all **\`UnityEngine*.dll\`** from \`Managed/\` (\`TargetFramework: net48\`, \`LangVersion: latest\`).
+- Automatically references **\`PEV.Contracts.dll\`** from the installed Core and all **\`UnityEngine*.dll\`** from \`Managed/\` (\`TargetFramework: net48\`, \`LangVersion: latest\`).
 - **Does NOT reference \`Assembly-CSharp.dll\` or \`0Harmony.dll\`** by default — use \`PEV.Contracts\` interfaces (and defensive reflection only if strictly needed for optional editor conveniences like \`tileSize\`/\`editorCollider\`).
 - For external CLI builds in this repo, packages may optionally import \`src/PEV.EventSDK/PEV.EventSDK.props\` (source-included helpers: \`QuadVisualHelpers\`, \`CurveBaker\`, \`CubeLutParser\`, \`LiveScopeAnalyzer\`, \`ImGuiColorControls\`).
 
 ## 2. Entry Point & Optional Module Interfaces
 
 \`\`\`csharp
+// Signature outline only. See cookbook for a compilable implementation.
 public sealed class MyModule : IPevEventModule /*, IExportAssetProvider, IPackageMigrator */
 {
     public void Initialize(IPackageContext package, ICoreServices core); // Note: core may be null during offline export!
@@ -953,7 +967,7 @@ export const SPEC_DOCUMENTS: Record<SpecTopic, SpecDocument> = {
     uri: 'pev://spec/native-contracts',
     title: `PEV ${CORE_VERSION} Native C# PEV.Contracts Reference`,
     summary: 'Complete C# IPevEventModule API across all 7 host surfaces, ResourceOwnerId isolation, Studio net48 native build rules, decoration 100%=1x1 tile convention, and objects.v1.',
-    markdown: NATIVE_CONTRACTS_MD,
+    markdown: NATIVE_CONTRACTS_MD + '\n## Frozen ABI declarations by file (reference only)\n\n```csharp\n' + declarations + '\n```\n',
     data: {
       targetFramework: 'net48',
       capabilities: CAPABILITIES,
@@ -995,9 +1009,9 @@ export function getSpecDocument(topic: SpecTopic): SpecDocument {
 
 export function renderCompleteSpecMarkdown(): string {
   const header = [
-    `# ADOFAI Custom Events (PEV ${CORE_VERSION} LTS) — Complete AI & MCP Authoring Specification`,
+    `# ADOFAI Custom Events (PEV ${CORE_VERSION} LTS) — AI & MCP Authoring Specification`,
     '',
-    `> **Canonical Single Source of Truth** — generated directly from \`studio/shared/spec.ts\` and mechanically verified against frozen \`PEV.Core ${CORE_VERSION}\` & \`PEV.Contracts\` ABI v${CONTRACT_VERSION}.`,
+    `> Generated from \`studio/shared/spec.ts\` with selected parity checks against frozen \`PEV.Core ${CORE_VERSION}\` & \`PEV.Contracts\` ABI v${CONTRACT_VERSION}.`,
     `> Feed this document to any AI coding assistant, or connect your AI client to the \`pev-studio\` MCP server (\`Mods/PEV.Studio/studio/server/mcp.mjs\`) to create, validate, simulate, and pack \`.event\` packages end-to-end.`,
     '',
     '## Table of Contents',
@@ -1022,15 +1036,15 @@ export function renderLlmsTxt(): string {
 
 ## Core Specifications (Read These First)
 
-- [Complete AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Single-source-of-truth specification covering all 14 frozen capabilities, manifest schema 2, all 14 parameter types, JS \`pev.*\` sandbox API, all 10 \`ControlKeys\`, whitelisted native events, C# \`PEV.Contracts\` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
+- [AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Reference including the frozen C# declarations, all 14 frozen capabilities, manifest schema 2, all 14 parameter types, JS \`pev.*\` sandbox API, all 10 \`ControlKeys\`, whitelisted native events, C# \`PEV.Contracts\` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
 - [PEV Studio & MCP Setup Guide](studio/README.md): Installing \`PEV.Studio.zip\`, configuring \`pev-studio\` stdio MCP server, and in-game F8 playtesting.
-- [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package exercising every parameter type and optional contract.
+- [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package demonstrating parameter types and optional contracts.
 - [Human Quick-Start Event Guide](docs/EVENT-DEVELOPMENT-GUIDE.md): Concise guide to Light Tier (JS) vs Native Tier (C#).
 - [LTS Freeze Decision & Verification](docs/LTS-DECISION.md): Frozen ABI guarantees and non-event \`objects.v1\` contract boundaries.
 
 ## MCP Server (\`pev-studio\`)
 
-Connect any MCP-compatible AI client via stdio to \`Mods/PEV.Studio/studio/server/mcp.mjs\` (or \`node --import tsx studio/server/mcp.ts\` in-repo):
+Connect any MCP-compatible AI client via stdio to \`Mods/PEV.Studio/studio/server/mcp.mjs\` (or \`cd studio && npm run --silent mcp\` in-repo):
 
 - **Discovery & Specs**: \`get_capabilities\`, \`get_reference(topic)\` (\`overview\` | \`manifest\` | \`script-api\` | \`native-contracts\` | \`studio-workflow\` | \`cookbook\`), MCP Resources \`pev://spec/*\`, and MCP Prompts \`design_event\` & \`audit_event\`.
 - **Transactional Authoring**: \`list_projects\`, \`open_project\`, \`create_project\`, \`import_package\`, \`apply_changes\` (with \`dryRun\` diff preview), \`undo\`, \`redo\`, \`read_source\`, \`add_asset\`, \`validate\`, \`simulate_graph\`, \`compile_graph\`, \`build\`.

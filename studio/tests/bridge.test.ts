@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process'
 import { createInterface } from 'node:readline'
 import assert from 'node:assert/strict'
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, rm, symlink } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import test from 'node:test'
@@ -39,6 +39,10 @@ test('game worker: UTF-8, revision conflict, recovery, compiled script, package 
   assert.equal(revision, latest.revision)
   assert.match((await send('compile', { id, revision })).data.code, /onTrigger/)
   const built = (await send('build', { revision })).data
+  assert.match((await send('import', { name: '路径', path: 'relative.event' })).error, /绝对路径/)
+  await symlink(root, join(root, 'alias'), 'junction')
+  const alias = join(root, 'alias', data.name, 'dist', data.name + '.event')
+  assert.match((await send('import', { name: '路径', path: alias })).error, /链接目录/)
   const copy = (await send('import', { name: '副本', path: built.output })).data
   assert.equal(copy.project.manifest.version, '1.2.0')
   const result = await send('build', { name: copy.name, revision: copy.revision })

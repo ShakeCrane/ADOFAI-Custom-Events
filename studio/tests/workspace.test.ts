@@ -184,3 +184,29 @@ for (const name of ['BlackHole', 'CameraWarp', 'ColorGrading', 'NoiseField', 'Pu
     assert.deepEqual(fingerprints(await readFile(output)), expected)
   })
 }
+
+test('project aliases and linked history cannot bypass workspace boundaries', async t => {
+  const { link } = await import('node:fs/promises')
+  const ws = await workspace(t)
+  const { name } = await ws.create('Original', 'test.links', 'blank')
+  const dir = join(ws.root, name)
+  await symlink(dir, join(ws.root, 'Alias'), 'junction')
+  await assert.rejects(ws.revision('Alias'), /目录/)
+  await symlink(ws.root, join(dir, '.studio'), 'junction')
+  await assert.rejects(ws.open(name), /目录/)
+  await link(join(dir, 'project.pevproj'), join(ws.root, 'alias.txt'))
+  await assert.rejects(ws.revision(name), /链接/)
+})
+
+test('interruption before document rename preserves the previous undo stack', async t => {
+  const { writeFile } = await import('node:fs/promises')
+  const ws = await workspace(t)
+  const { name, revision } = await ws.create('Interrupted', 'test.history', 'blank')
+  const edit = (rev: string, text: string) => ws.apply(name, rev, [{ op: 'source', path: 'a.js', text }], 'test')
+  const first = await edit(revision, '// a')
+  const path = join(ws.root, name, 'project.pevproj')
+  const raw = await readFile(path)
+  await edit(first.revision, '// b')
+  await writeFile(path, raw)
+  assert.equal((await ws.history(name, first.revision, 'undo', 'test')).revision, revision)
+})

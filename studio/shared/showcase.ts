@@ -110,7 +110,12 @@ function referenceFloor(inst) {
   return pev.chart.getTile(f) ? f : inst.floor;
 }
 function beats(p) { return clamp(p.duration || 4, 0.25, 32); }
-function onStart(instances) { reset(); }
+function onStart(instances) {
+  reset();
+  // Prime Jint interop before the first timed frame.
+  pev.overlay.setBox("warm", { width: 0, height: 0, alpha: 0 });
+  pev.overlay.clearBox("warm");
+}
 function onTrigger(inst, ctx) {
   if (!inst.enabled) return;
   var p = inst.params, start = ctx.triggerTime;

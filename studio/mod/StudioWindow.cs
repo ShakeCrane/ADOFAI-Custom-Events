@@ -30,7 +30,15 @@ namespace PEV.Studio
         string title = "我的事件", packageId = "studio.example", importPath = "", addId = "studio.extra";
         string file = "", draft = "", original = "", asset = "", target = "";
         int tab, preset;
-        bool create = true, confirm;
+        bool create = true;
+        enum Confirmation { None, RemoveEvent, ConvertGraph }
+        Confirmation confirm;
+        bool Confirm(Confirmation action)
+        {
+            bool accepted = confirm == action;
+            confirm = accepted ? Confirmation.None : action;
+            return accepted;
+        }
         Vector2 left, scroll, log;
         readonly string[] templates = { "pulse", "shake", "spectrum", "blank", "showcase" };
         readonly string[] labels = { "脉冲光晕", "镜头震动", "音频频谱", "空白事件", "全功能示范" };
@@ -48,7 +56,7 @@ namespace PEV.Studio
         {
             if (!Plugin.Editing) { Visible = false; return; }
             if (Input.GetKeyDown(KeyCode.F8)) Visible = !Visible;
-            if (!Visible) return;
+            if (!Visible) { confirm = Confirmation.None; return; }
             if (pending != null && pending.IsCompleted) {
                 var task = pending;
                 pending = null;
@@ -105,7 +113,7 @@ namespace PEV.Studio
             graphDraft = null;
             propertiesEdited = false;
             scroll = Vector2.zero;
-            confirm = false;
+            confirm = Confirmation.None;
             if (index == 5) {
                 eventId = id;
                 var names = selected["name"] as JObject;
@@ -210,9 +218,8 @@ namespace PEV.Studio
                 addId = TextField(addId);
                 if (Button("添加空白事件")) Change(new { op = "addEvent", id = addId, template = "blank" });
                 Space(12);
-                if (Events.Count > 1 && Button(confirm ? "确认删除当前事件" : "删除事件")) {
-                    if (confirm) Change(new { op = "removeEvent", id });
-                    confirm = true;
+                if (Events.Count > 1 && Button(confirm == Confirmation.RemoveEvent ? "确认删除当前事件" : "删除事件")) {
+                    if (Confirm(Confirmation.RemoveEvent)) Change(new { op = "removeEvent", id });
                 }
             }
             EndScrollView();
@@ -323,9 +330,8 @@ namespace PEV.Studio
                 if (Button(path)) target = path;
             }
             EndScrollView();
-            if (CurrentGraph != null && Button(confirm ? "确认转换并移除图" : "转换为手写脚本")) {
-                if (confirm) Change(new { op = "graph", id, graph = (object)null });
-                confirm = true;
+            if (CurrentGraph != null && Button(confirm == Confirmation.ConvertGraph ? "确认转换并移除图" : "转换为手写脚本")) {
+                if (Confirm(Confirmation.ConvertGraph)) Change(new { op = "graph", id, graph = (object)null });
             }
             EndVertical();
             BeginVertical(ExpandWidth(true));

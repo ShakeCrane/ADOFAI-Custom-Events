@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline'
-import { stat, readFile } from 'node:fs/promises'
+import { dirname, isAbsolute } from 'node:path'
+import { lstat, readFile } from 'node:fs/promises'
 import { catalog, compileGraph } from '../shared/graph.js'
 import { eventsOf } from '../shared/model.js'
 import { projectTemplate } from '../shared/commands.js'
@@ -9,8 +10,12 @@ import { Workspace } from './workspace.js'
 const workspace = new Workspace()
 const author = 'Studio'
 async function localFile(path: string, limit: number) {
-  const info = await stat(path)
-  if (!info.isFile() || info.size > limit * 1024 * 1024) throw Error('文件无效或超过 ' + limit + ' MiB')
+  if (!isAbsolute(path)) throw Error('请选择本地绝对路径')
+  for (let dir = dirname(path); dir !== dirname(dir); dir = dirname(dir)) {
+    if (!(await lstat(dir)).isDirectory()) throw Error('不支持链接目录')
+  }
+  const info = await lstat(path)
+  if (!info.isFile() || info.nlink !== 1 || info.size > limit * 1024 * 1024) throw Error('文件无效或超过 ' + limit + ' MiB')
   return readFile(path)
 }
 async function dispatch(request: Record<string, any>) {

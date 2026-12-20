@@ -4,15 +4,15 @@
 
 ## Core Specifications (Read These First)
 
-- [Complete AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Single-source-of-truth specification covering all 14 frozen capabilities, manifest schema 2, all 14 parameter types, JS `pev.*` sandbox API, all 10 `ControlKeys`, whitelisted native events, C# `PEV.Contracts` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
+- [AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Reference including the frozen C# declarations, all 14 frozen capabilities, manifest schema 2, all 14 parameter types, JS `pev.*` sandbox API, all 10 `ControlKeys`, whitelisted native events, C# `PEV.Contracts` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
 - [PEV Studio & MCP Setup Guide](studio/README.md): Installing `PEV.Studio.zip`, configuring `pev-studio` stdio MCP server, and in-game F8 playtesting.
-- [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package exercising every parameter type and optional contract.
+- [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package demonstrating parameter types and optional contracts.
 - [Human Quick-Start Event Guide](docs/EVENT-DEVELOPMENT-GUIDE.md): Concise guide to Light Tier (JS) vs Native Tier (C#).
 - [LTS Freeze Decision & Verification](docs/LTS-DECISION.md): Frozen ABI guarantees and non-event `objects.v1` contract boundaries.
 
 ## MCP Server (`pev-studio`)
 
-Connect any MCP-compatible AI client via stdio to `Mods/PEV.Studio/studio/server/mcp.mjs` (or `node --import tsx studio/server/mcp.ts` in-repo):
+Connect any MCP-compatible AI client via stdio to `Mods/PEV.Studio/studio/server/mcp.mjs` (or `cd studio && npm run --silent mcp` in-repo):
 
 - **Discovery & Specs**: `get_capabilities`, `get_reference(topic)` (`overview` | `manifest` | `script-api` | `native-contracts` | `studio-workflow` | `cookbook`), MCP Resources `pev://spec/*`, and MCP Prompts `design_event` & `audit_event`.
 - **Transactional Authoring**: `list_projects`, `open_project`, `create_project`, `import_package`, `apply_changes` (with `dryRun` diff preview), `undo`, `redo`, `read_source`, `add_asset`, `validate`, `simulate_graph`, `compile_graph`, `build`.

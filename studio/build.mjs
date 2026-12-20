@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readdir } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const toolsOnly = process.argv.includes('--tools-only')
@@ -10,7 +10,12 @@ const staging = await mkdtemp(resolve('dist', 'build-'))
 const root = join(staging, 'PEV.Studio')
 const server = join(root, 'studio/server')
 for (const dir of [server, join(root, 'tools'), join(root, 'template-events')]) await mkdir(dir, { recursive: true })
+const contracts = (await readdir('../src/PEV.Contracts', { recursive: true }))
+  .filter(path => /^[^/\\]+[/\\][^/\\]+Contracts\.cs$/.test(path)).sort()
+const declarations = await Promise.all(contracts.map(async path =>
+  (await readFile(join('../src/PEV.Contracts', path), 'utf8')).trim().replace(/\r\n/g, '\n')))
 await build({
+  define: { PEV_CONTRACT_TEXT: JSON.stringify(declarations.join('\n\n')) },
   entryPoints: ['server/bridge.ts','server/mcp.ts'], outdir: server, bundle: true,
   target: 'node22.18', platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
