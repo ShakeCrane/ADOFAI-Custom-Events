@@ -6,12 +6,41 @@ import { z } from 'zod'
 import { changeSchema } from '../shared/commands.js'
 import { catalog, compileGraph, simulateGraph } from '../shared/graph.js'
 import { eventsOf } from '../shared/model.js'
+import {
+  CAPABILITIES,
+  CATEGORIES,
+  CONTRACT_VERSION,
+  CONTROL_KEYS,
+  CORE_VERSION,
+  EXAMPLE_INDEX,
+  INTENT_MATRIX,
+  MANIFEST_SCHEMA,
+  NATIVE_ACTIONS,
+  PARAM_TYPES,
+  SANDBOX_LIMITS,
+  SCRIPT_CALLBACKS,
+  SCRIPT_CAPABILITIES,
+  SCRIPT_SIGNATURES,
+  SPEC_DOCUMENTS,
+  SPEC_TOPICS,
+  STUDIO_VERSION,
+  getSpecDocument,
+  type SpecTopic,
+} from '../shared/spec.js'
 import { Conflict, Workspace } from './workspace.js'
 
 const workspace = new Workspace()
 const author = 'MCP'
-const server = new McpServer({ name: 'pev-studio', version: '0.1.0' }, {
-  instructions: 'Start with get_capabilities and open_project. Use the latest revision for each write or build. On conflict, reopen and review the changes before retrying.',
+const server = new McpServer({ name: 'pev-studio', version: STUDIO_VERSION }, {
+  instructions: [
+    `You are connected to PEV Studio ${STUDIO_VERSION} targeting frozen PEV.Core ${CORE_VERSION} LTS (ABI v${CONTRACT_VERSION}, manifest schema ${MANIFEST_SCHEMA}).`,
+    'Recommended workflow:',
+    '1. Call get_capabilities first; call get_reference(topic) (or read pev://spec/<topic> resources) before writing code: start with "overview", then "manifest" plus "script-api" or "native-contracts" as needed.',
+    '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), and rewind/preview expectations.',
+    '3. Prefer native ADOFAI parameters (Choice, Float, Bool, Color, Tile, Enum:Ease, File, Note) and standard decoration inheritance (defaultTag: "", scale [100,100] = 1x1 tile).',
+    '4. Always pass the latest project revision to every write/build call; preview edits with apply_changes(dryRun: true) before committing. On REVISION_CONFLICT, call open_project, review changes, merge, and retry.',
+    '5. Run validate (and simulate_graph / compile_graph for graphs) until zero errors remain before calling build. Set buildNative: true only for trusted C# sources when ADOFAI_GAME_DIR is configured.',
+  ].join('\n'),
 })
 const readOnly = { readOnlyHint: true }
 const text = z.string().min(1)
@@ -22,6 +51,7 @@ const path = text.describe('Package-relative path using /')
 const template = z.enum(['pulse', 'shake', 'spectrum', 'blank', 'showcase'])
 const example = z.enum(['BlackHole.event', 'CameraWarp.event', 'ColorGrading.event', 'NoiseField.event',
   'Pulse.event', 'ScreenShake.event', 'Video.event'])
+const specTopic = z.enum(SPEC_TOPICS as [SpecTopic, ...SpecTopic[]])
 
 function result(data: Record<string, unknown>): CallToolResult {
   return { structuredContent: data, content: [{ type: 'text', text: JSON.stringify(data) }] }
@@ -36,23 +66,123 @@ async function atRevision(run: () => Promise<Record<string, unknown>>): Promise<
 }
 
 server.registerTool('get_capabilities', {
-  description: 'Discover event templates, bundled packages, graph node signatures and the PEV script API.',
+  description: 'Discover frozen PEV.Core 2.1.0 LTS capabilities, control keys, whitelisted native actions, manifest parameter types, sandbox limits, graph nodes, templates, bundled example index, intent decision matrix, and reference topics.',
   annotations: readOnly,
 }, () => result({
-  templates: template.options, examples: example.options, nodes: catalog,
-  scriptCapabilities: ['storage.v2', 'storage.lossless-placeholder', 'storage.clipboard-cross-chart', 'runtime.stable-floor-order'],
-  callbacks: ['onCompile(instances)', 'onStart(instances)', 'onTrigger(instance, ctx)', 'onUpdate(ctx)',
-    'onLateUpdate(ctx)', 'onPause(paused)', 'onRewind(ctx)', 'onEditorPreview(instances, dt)', 'onDispose()'],
-  signatures: [
-    'pev.log(message)', 'pev.clock()', 'pev.chart.info()', 'pev.chart.getTile(floor)', 'pev.chart.floorToSeconds(floor)',
-    'pev.chart.beatsToSeconds(beats, floor)', 'pev.chart.secondsToBeats(seconds, floor)',
-    'pev.chart.resolveTargetFloor(source, relativeTo, offset)', 'pev.audio.spectrum(bins)',
-    'pev.camera.setDelta(dx, dy, rotation, zoom)', 'pev.camera.clearDelta()',
-    'pev.native.trigger(type, floor, props)', 'pev.native.emitCompile(floor, type, props)',
-    'pev.overlay.setBox(key, opts)', 'pev.overlay.clearBox(key)', 'pev.decoration.projectViewport(uid)',
-    'pev.decoration.setShader(uid, bundlePath, shaderName, uniforms)', 'pev.decoration.clearShader(uid)',
-    'pev.controls.set(key, value, priority)', 'pev.controls.get(key)', 'pev.controls.clear()',
-  ],
+  coreVersion: CORE_VERSION,
+  contractVersion: CONTRACT_VERSION,
+  manifestSchema: MANIFEST_SCHEMA,
+  studioVersion: STUDIO_VERSION,
+  templates: template.options,
+  examples: example.options,
+  exampleIndex: EXAMPLE_INDEX,
+  nodes: catalog,
+  scriptCapabilities: SCRIPT_CAPABILITIES,
+  capabilities: CAPABILITIES,
+  callbacks: SCRIPT_CALLBACKS.map(c => c.signature),
+  callbackDetails: SCRIPT_CALLBACKS,
+  signatures: SCRIPT_SIGNATURES,
+  controlKeys: CONTROL_KEYS,
+  nativeActions: NATIVE_ACTIONS,
+  categories: CATEGORIES,
+  paramTypes: PARAM_TYPES,
+  sandboxLimits: SANDBOX_LIMITS,
+  intentMatrix: INTENT_MATRIX,
+  referenceTopics: SPEC_TOPICS.map(topic => ({
+    topic,
+    uri: SPEC_DOCUMENTS[topic].uri,
+    title: SPEC_DOCUMENTS[topic].title,
+    summary: SPEC_DOCUMENTS[topic].summary,
+  })),
+}))
+
+server.registerTool('get_reference', {
+  description: 'Read authoritative PEV 2.1.0 LTS specification documentation by topic ("overview", "manifest", "script-api", "native-contracts", "studio-workflow", "cookbook"). Use this to avoid guessing APIs, limits, control keys, or manifest rules.',
+  inputSchema: { topic: specTopic.describe('Specification topic to read') },
+  annotations: readOnly,
+}, ({ topic }) => {
+  const doc = getSpecDocument(topic)
+  return {
+    structuredContent: {
+      topic: doc.topic,
+      uri: doc.uri,
+      title: doc.title,
+      summary: doc.summary,
+      markdown: doc.markdown,
+      data: doc.data,
+    },
+    content: [{ type: 'text', text: doc.markdown }],
+  }
+})
+
+for (const topic of SPEC_TOPICS) {
+  const doc = SPEC_DOCUMENTS[topic]
+  server.registerResource(
+    `pev-spec-${topic}`,
+    doc.uri,
+    { title: doc.title, description: doc.summary, mimeType: 'text/markdown' },
+    async uri => ({
+      contents: [{ uri: uri.href, mimeType: 'text/markdown', text: doc.markdown }],
+    }),
+  )
+}
+
+server.registerPrompt('design_event', {
+  title: 'Design a PEV 2.1.0 .event Package from User Intent',
+  description: 'Guides an AI agent to align user intent with frozen PEV.Core 2.1.0 LTS capabilities, pick the right tier and carrier kind, and author a clean .event package via PEV Studio.',
+  argsSchema: {
+    idea: text.describe('Natural-language description of the custom ADOFAI event the user wants to create'),
+    preferNoPrompt: z.enum(['yes', 'no', 'auto']).optional().describe('Whether to prefer zero-prompt script tier over native C#'),
+    language: z.enum(['zh-CN', 'en']).optional().describe('Preferred response and primary label language'),
+  },
+}, ({ idea, preferNoPrompt = 'auto', language = 'zh-CN' }) => ({
+  description: 'Intent-aligned PEV 2.1.0 .event design and implementation workflow',
+  messages: [{
+    role: 'user',
+    content: {
+      type: 'text',
+      text: [
+        `Design and build a PEV ${CORE_VERSION} LTS .event package for ADOFAI based on this request:`,
+        `> ${idea}`,
+        '',
+        `Preferences: zero-prompt script preference = ${preferNoPrompt}; response language = ${language}.`,
+        '',
+        'Follow this strict protocol:',
+        '1. Call `get_capabilities` and `get_reference({ topic: "overview" })` first. Then fetch `manifest` plus `script-api` (for script/hybrid) or `native-contracts` (for native/hybrid) and `cookbook`.',
+        '2. Map the user intent against the Intent-to-Architecture Decision Matrix. If any high-impact choice is ambiguous (action vs decoration carrier, script vs native tier, beats vs seconds timing, stacking vs replacing overlapping triggers, or editor preview behavior), briefly propose sensible defaults and confirm with the user before writing code.',
+        '3. Check whether one of the 7 bundled official examples (`exampleIndex`) or Studio templates (`pulse`, `shake`, `spectrum`, `blank`, `showcase`) is a close structural match.',
+        '4. Author inside PEV Studio using `create_project` or `import_package`, preview changes with `apply_changes({ dryRun: true })`, commit cleanly, and verify with `validate` (plus `simulate_graph` / `compile_graph` if graph-based).',
+        '5. Verify all 6 Iron Rules and Top 14 Pitfalls (especially `defaultTag: ""`, `isStartReplay` guard, `onRewind`/`Dispose` cleanup, `session.ResourceOwnerId` for native, `capabilities.optional` for editor/export capabilities, and `100% = 1x1 tile` for decorations) before running `build`.',
+      ].join('\n'),
+    },
+  }],
+}))
+
+server.registerPrompt('audit_event', {
+  title: 'Audit an Existing PEV Studio Project Against PEV 2.1.0 LTS Rules',
+  description: 'Systematically checks an existing PEV Studio project for manifest errors, rewind/replay bugs, resource leaks, sandbox limits, and native carrier pitfalls.',
+  argsSchema: {
+    projectName: text.describe('Studio project name to inspect and audit'),
+  },
+}, ({ projectName }) => ({
+  description: `Audit PEV Studio project "${projectName}" against frozen PEV.Core ${CORE_VERSION} LTS rules`,
+  messages: [{
+    role: 'user',
+    content: {
+      type: 'text',
+      text: [
+        `Audit the PEV Studio project "${projectName}" against frozen PEV.Core ${CORE_VERSION} LTS rules:`,
+        '1. Call `open_project`, `validate`, and `get_reference({ topic: "cookbook" })` (plus `manifest` and `script-api` or `native-contracts` matching the project tier).',
+        '2. Read every source file (`read_source` or `compile_graph`) and inspect `manifest.json`.',
+        '3. Verify each check and report concrete pass/fail findings with exact file/path references:',
+        '   - Manifest schema 2 compliance, localized names/labels, valid categories, non-empty Choice defaults, zero reserved param collisions, `decoration.defaultTag` empty, no custom `groups` on decorations, no `editor.*`/`export.*` in `capabilities.required`.',
+        '   - Lifecycle & reversibility: clean reset in `onRewind`/`OnRewind` and `onDispose`/`Dispose`, `ctx.isStartReplay` guard on one-shot triggers, pause freezing, BPM/beats scaling.',
+        '   - Resource & security hygiene: bounded overlay/quad pools, sandbox budgets, `session.ResourceOwnerId` (never raw `PackageId`) on native registrations, `HideFlags.HideAndDontSave`, single-transaction drag edits with `TrySet`, `IExportAssetProvider` for non-`File` sidecars.',
+        '   - Native decoration fidelity (if `kind: "decoration"`): `NativeRenderer.transform` for `pivotOffset`, `100% = 1x1 tile` sizing + transparent carrier sprite, unclipped viewport projection.',
+        '4. Propose minimal fixes via `apply_changes({ dryRun: true })` and wait for confirmation (or apply if requested).',
+      ].join('\n'),
+    },
+  }],
 }))
 
 server.registerTool('list_projects', {

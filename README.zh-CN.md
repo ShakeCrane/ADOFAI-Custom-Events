@@ -103,5 +103,7 @@ python tools/test_v2_suite.py
 
 - [2.1.0 验收与兼容边界](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)
+- [AI 与 MCP 通用事件规范（单一真值）](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
+- [PEV Studio · 事件工坊与 MCP 接入](./studio/README.md)
 - [第三方组件许可](./docs/third-party/README.md)
 - 开源协议：[LICENSE](./LICENSE)

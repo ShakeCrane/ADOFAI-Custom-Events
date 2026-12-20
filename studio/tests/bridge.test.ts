@@ -24,6 +24,11 @@ test('game worker: UTF-8, revision conflict, recovery, compiled script, package 
     assert.ok(!response.done)
     return JSON.parse(response.value)
   }
+  // .NET Framework 4.8 Process.StandardInput can prepend a UTF-8 BOM on Windows UTF-8 consoles.
+  child.stdin.write('\uFEFF' + JSON.stringify({ op: 'list' }) + '\n')
+  const first = await lines.next()
+  assert.ok(!first.done)
+  assert.deepEqual(JSON.parse(first.value).data.names, [])
   assert.deepEqual((await send('list')).data.names, [])
   const id = 'studio.mist'
   const { data } = await send('create', { template: 'pulse', packageId: id })

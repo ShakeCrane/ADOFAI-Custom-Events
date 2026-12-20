@@ -103,5 +103,7 @@ python tools/test_v2_suite.py
 
 - [Core 2.0 Baseline & Verification Report](./docs/CORE-BASELINE.md)
 - [`.event` 2.0 Development Guide](./docs/EVENT-DEVELOPMENT-GUIDE.md)
+- [Complete AI & MCP Event Authoring Specification](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
+- [PEV Studio · Event Workshop & MCP](./studio/README.md)
 - [Third-Party Licenses](./docs/third-party/README.md)
 - Project License: [LICENSE](./LICENSE)

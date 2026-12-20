@@ -1,13 +1,14 @@
 {
   "name": "pev-studio",
-  "version": "0.1.0",
+  "version": "2.1.0",
   "private": true,
   "type": "module",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
-    "build": "tsc --noEmit && node build.mjs",
+    "build": "npm run docs && tsc --noEmit && node build.mjs",
+    "docs": "tsx scripts/export-docs.ts",
     "mcp": "tsx server/mcp.ts",
     "test": "tsx --test tests/*.test.ts",
     "check": "tsc --noEmit"

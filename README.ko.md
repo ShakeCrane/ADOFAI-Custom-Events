@@ -100,5 +100,7 @@ python tools/test_v2_suite.py
 - [2.1.0 검증 기록(중국어)](./docs/LTS-VERIFICATION.md)
 - [PEV.Core 2.0 베이스라인 및 검증 보고서 (중국어)](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 개발 가이드 (중국어)](./docs/EVENT-DEVELOPMENT-GUIDE.md)
+- [AI & MCP 이벤트 제작 완전 명세](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
+- [PEV Studio · 이벤트 공방 & MCP](./studio/README.md)
 - [서드파티 라이선스](./docs/third-party/README.md)
 - 라이선스: [LICENSE](./LICENSE)

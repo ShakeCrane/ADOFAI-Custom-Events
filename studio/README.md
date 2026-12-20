@@ -32,7 +32,10 @@
 }
 ~~~
 
-从源码开发可在 studio 目录直接运行 node --import tsx server/mcp.ts。先调用 get_capabilities、list_projects；通过 create_project 传 name、packageId、template（pulse / shake / spectrum / blank / showcase），或 import_package 传 name 和 example 或 base64。open_project 返回工程与 revision。
+从源码开发可在 studio 目录直接运行 `node --import tsx server/mcp.ts`。连接后建议按以下流程使用：
+
+1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 2.1.0 LTS 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线完整 AI 规范同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
+2. **创建或导入工程**：调用 `list_projects`、`create_project`（传 `name`、`packageId`、`template`：`pulse` / `shake` / `spectrum` / `blank` / `showcase`），或 `import_package`（传 `name` 和 `example` 或 `base64`）。`open_project` 返回工程与 `revision`。
 
 用 apply_changes 预览一组操作，例如：
 

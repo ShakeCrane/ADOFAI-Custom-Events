@@ -33,8 +33,35 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   const apply = tools.find(tool => tool.name === 'apply_changes')
   assert.ok(apply)
   assert.match(JSON.stringify(apply.inputSchema.properties?.changes), /removeParameter/)
+  assert.ok(tools.some(tool => tool.name === 'get_reference'))
+
   const capabilities = await call('get_capabilities')
+  assert.equal(capabilities.coreVersion, '2.1.0')
+  assert.equal(capabilities.studioVersion, '2.1.0')
   assert.ok(Array.isArray(capabilities.templates) && capabilities.templates.includes('pulse'))
+  assert.ok(Array.isArray(capabilities.capabilities) && capabilities.capabilities.length === 14)
+  assert.ok(Array.isArray(capabilities.controlKeys) && capabilities.controlKeys.length === 10)
+  assert.ok(Array.isArray(capabilities.nativeActions) && capabilities.nativeActions.length === 3)
+  assert.ok(Array.isArray(capabilities.referenceTopics) && capabilities.referenceTopics.length === 6)
+
+  const { resources } = await client.listResources()
+  assert.equal(resources.length, 6)
+  for (const topic of ['overview', 'manifest', 'script-api', 'native-contracts', 'studio-workflow', 'cookbook']) {
+    const ref = await call('get_reference', { topic })
+    assert.equal(ref.topic, topic)
+    assert.ok(typeof ref.markdown === 'string' && ref.markdown.length > 200)
+    const read = await client.readResource({ uri: `pev://spec/${topic}` })
+    assert.equal(read.contents.length, 1)
+    assert.equal((read.contents[0] as { text?: string }).text, ref.markdown)
+  }
+
+  const { prompts } = await client.listPrompts()
+  assert.deepEqual(prompts.map(p => p.name).sort(), ['audit_event', 'design_event'])
+  const designPrompt = await client.getPrompt({ name: 'design_event', arguments: { idea: 'BPM-synced neon pulse' } })
+  assert.ok(designPrompt.messages.length >= 1)
+  const auditPrompt = await client.getPrompt({ name: 'audit_event', arguments: { projectName: 'Test' } })
+  assert.ok(auditPrompt.messages.length >= 1)
+
   assert.deepEqual((await call('list_projects')).projects, [])
 
   const name = 'Test'

@@ -31,6 +31,7 @@ if (toolsOnly) {
 for (const [src, target] of [
   ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
   ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
+  ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
 ]) await copyFile(src, join(root, target))
 execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c',
   "import sys, shutil; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], 'PEV.Studio')",

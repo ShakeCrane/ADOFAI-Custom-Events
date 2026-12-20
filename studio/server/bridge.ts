@@ -33,7 +33,9 @@ async function dispatch(request: Record<string, any>) {
     default: throw Error('未知操作')
   }
 }
-for await (const line of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+for await (const raw of createInterface({ input: process.stdin, crlfDelay: Infinity })) {
+  const line = raw.replace(/^\uFEFF/, '')
+  if (!line) continue
   try { process.stdout.write(JSON.stringify({ data: await dispatch(JSON.parse(line)) }) + '\n') }
   catch (error) { process.stdout.write(JSON.stringify({ error: error instanceof Error ? error.message : String(error) }) + '\n') }
 }
