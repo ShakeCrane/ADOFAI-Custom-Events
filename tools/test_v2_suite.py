@@ -292,12 +292,12 @@ class V2PurityAndPackagingTests(unittest.TestCase):
             self.assertNotIn(forbidden, source, f"NoiseField must not hand-reflect: {forbidden}")
         csproj = (REPO / "src/Events/NoiseField.event/NoiseField.Module.csproj").read_text(encoding="utf-8-sig")
         self.assertIn(r"PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj", csproj)
-        self.assertIn("PrunePackageRuntime", csproj)
+        self.assertNotIn("$(OutputPath)PEV.Host.ADOFAI.dll", csproj)
         runtime = sorted(p.name for p in (REPO / "src/Events/NoiseField.event/runtime").glob("*") if p.is_file())
-        self.assertEqual(runtime, ["NoiseField.Module.dll", "PEV.Host.ADOFAI.dll"])
+        self.assertEqual(runtime, ["NoiseField.Module.dll"])
 
         manifest = json.loads((REPO / "src/Events/NoiseField.event/manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "2.2.0")
+        self.assertEqual(manifest["version"], "3.0.0")
         event = next(e for e in manifest["events"] if e["id"] == "pev.noise-field")
         params = {p["name"]: p for p in event["params"]}
         self.assertEqual([o["value"] for o in params["shape"]["options"]], ["Rect", "Circle", "Mask"])

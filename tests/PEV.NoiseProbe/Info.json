@@ -1,0 +1,8 @@
+{
+  "Id": "PEV.NoiseProbe",
+  "DisplayName": "PEV isolated NoiseField shape-mask probe",
+  "Author": "PEV.Tests",
+  "Version": "1.0.0",
+  "AssemblyName": "PEV.NoiseProbe.dll",
+  "EntryMethod": "PEV.Tests.NoiseProbe.Load"
+}

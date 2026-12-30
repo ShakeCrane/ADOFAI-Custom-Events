@@ -32,7 +32,8 @@ namespace PEV.Events.NoiseField
         private const int MaxParticlesPerEmitter = 128;
         private const int MaxTotalAreasPerLayer = 1024;
         private const int MaxTotalGpuAreasPerLayer = 1024;
-        private const int MaxMaskAlphaDimension = 64;
+        private const int MaxMaskAlphaDimension = 96;
+        private const int MaxMaskCaptureDimension = 1024;
         // Set to true after rebuilding assets/noise-field.bundle with updated NoiseFieldCoverage.compute (requires activated Unity Editor license).
         // Until then, circular/elliptical areas are emitted as disjoint angle-spaced GPU strip rects straight into the native BuildSources kernel.
         private const bool BundleSupportsCircleBit = false;
@@ -139,6 +140,7 @@ namespace PEV.Events.NoiseField
             public int Width;
             public int Height;
             public float[] Alpha;
+            public Vector4 UvRect; // xy = cropped rect origin, zw = cropped rect span, in [0,1] target quad UV space
             public bool HasAlpha;
         }
 
@@ -1240,10 +1242,21 @@ namespace PEV.Events.NoiseField
                         int destX1 = flipX ? width - runStart : runEnd;
                         int destY = flipY ? height - 1 - y : y;
 
-                        float lx = ((destX0 + destX1) * 0.5f / width * 2f - 1f) * hx;
-                        float ly = ((destY + 0.5f) / height * 2f - 1f) * hy;
-                        float subHx = hx * (destX1 - destX0) / width + hx * 0.35f / width;
-                        float subHy = hy / height + hy * 0.35f / height;
+                        Vector4 uv = shape.UvRect;
+                        float u0 = uv.x + uv.z * destX0 / width;
+                        float u1 = uv.x + uv.z * destX1 / width;
+                        float v0 = uv.y + uv.w * destY / height;
+                        float v1 = uv.y + uv.w * (destY + 1) / height;
+                        float lx = ((u0 + u1) - 1f) * hx;
+                        float ly = ((v0 + v1) - 1f) * hy;
+                        // Inverted areas use a tiny negative bleed: two overlapping AddR8 hits would
+                        // push the accumulated inverse byte above r150's 23..30 band and break the
+                        // whole mask into horizontal holes. Normal areas may overlap to close seams.
+                        float bleedPixels = inverted ? -0.04f : 0.35f;
+                        float subHx = hx * Mathf.Abs(uv.z) * (destX1 - destX0) / width
+                                      + hx * Mathf.Abs(uv.z) / width * bleedPixels;
+                        float subHy = hy * Mathf.Abs(uv.w) / height
+                                      + hy * Mathf.Abs(uv.w) / height * bleedPixels;
                         var gpu = new AreaGpu
                         {
                             cx = cx + cos * lx - sin * ly,
@@ -1305,7 +1318,7 @@ namespace PEV.Events.NoiseField
                 {
                     built.Sprite = visual.Sprite;
                     if (built.Sprite == null) return false;
-                    if (!CaptureSpriteAlpha(built.Sprite, out built.Width, out built.Height, out built.Alpha))
+                    if (!CaptureSpriteAlpha(built.Sprite, out built.Width, out built.Height, out built.Alpha, out built.UvRect))
                         return false;
                 }
                 else if (target is TextDecorationView textView)
@@ -1325,7 +1338,7 @@ namespace PEV.Events.NoiseField
                     built.ResizeTextMinSize = source.resizeTextMinSize;
                     built.ResizeTextMaxSize = source.resizeTextMaxSize;
                     built.RectSize = source.rectTransform.rect.size;
-                    if (!CaptureTextAlpha(source, out built.Width, out built.Height, out built.Alpha))
+                    if (!CaptureTextAlpha(source, out built.Width, out built.Height, out built.Alpha, out built.UvRect))
                         return false;
                 }
                 else
@@ -1372,20 +1385,22 @@ namespace PEV.Events.NoiseField
                 return false;
             }
 
-            private static bool CaptureSpriteAlpha(Sprite sprite, out int width, out int height, out float[] alpha)
+            private static bool CaptureSpriteAlpha(
+                Sprite sprite, out int width, out int height, out float[] alpha, out Vector4 uvRect)
             {
                 width = 0;
                 height = 0;
                 alpha = null;
+                uvRect = Vector4.zero;
                 if (sprite == null || sprite.texture == null) return false;
                 Rect textureRect = sprite.textureRect;
                 if (textureRect.width <= 0f || textureRect.height <= 0f) return false;
-                float downscale = Mathf.Min(1f,
-                    (float)MaxMaskAlphaDimension / Mathf.Max(textureRect.width, textureRect.height));
-                width = Mathf.Clamp(Mathf.RoundToInt(textureRect.width * downscale), 4, MaxMaskAlphaDimension);
-                height = Mathf.Clamp(Mathf.RoundToInt(textureRect.height * downscale), 4, MaxMaskAlphaDimension);
+                float captureScale = Mathf.Min(1f,
+                    (float)MaxMaskCaptureDimension / Mathf.Max(textureRect.width, textureRect.height));
+                int rawW = Mathf.Clamp(Mathf.RoundToInt(textureRect.width * captureScale), 1, MaxMaskCaptureDimension);
+                int rawH = Mathf.Clamp(Mathf.RoundToInt(textureRect.height * captureScale), 1, MaxMaskCaptureDimension);
 
-                RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                RenderTexture rt = RenderTexture.GetTemporary(rawW, rawH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
                 RenderTexture previous = RenderTexture.active;
                 Texture2D readback = null;
                 try
@@ -1397,19 +1412,18 @@ namespace PEV.Events.NoiseField
                         new Vector2(textureRect.width / sw, textureRect.height / sh),
                         new Vector2(textureRect.x / sw, textureRect.y / sh));
                     RenderTexture.active = rt;
-                    readback = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
-                    readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
+                    readback = new Texture2D(rawW, rawH, TextureFormat.RGBA32, false, true);
+                    readback.ReadPixels(new Rect(0f, 0f, rawW, rawH), 0, 0, false);
                     readback.Apply(false, false);
-                    Color32[] pixels = readback.GetPixels32();
-                    alpha = new float[pixels.Length];
-                    for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a / 255f;
-                    return true;
+                    float[] raw = AlphaFromPixels(readback.GetPixels32());
+                    return CropAndResampleAlpha(raw, rawW, rawH, out width, out height, out alpha, out uvRect);
                 }
                 catch
                 {
                     alpha = null;
                     width = 0;
                     height = 0;
+                    uvRect = Vector4.zero;
                     return false;
                 }
                 finally
@@ -1420,20 +1434,25 @@ namespace PEV.Events.NoiseField
                 }
             }
 
-            private static bool CaptureTextAlpha(Text source, out int width, out int height, out float[] alpha)
+            private static bool CaptureTextAlpha(
+                Text source, out int width, out int height, out float[] alpha, out Vector4 uvRect)
             {
                 width = 0;
                 height = 0;
                 alpha = null;
+                uvRect = Vector4.zero;
                 if (source == null || source.font == null) return false;
                 Rect sourceRect = source.rectTransform.rect;
                 float sourceW = Mathf.Max(1f, sourceRect.width);
                 float sourceH = Mathf.Max(1f, sourceRect.height);
-                float downscale = Mathf.Min(1f, (float)MaxMaskAlphaDimension / Mathf.Max(sourceW, sourceH));
-                width = Mathf.Clamp(Mathf.RoundToInt(sourceW * downscale), 4, MaxMaskAlphaDimension);
-                height = Mathf.Clamp(Mathf.RoundToInt(sourceH * downscale), 4, MaxMaskAlphaDimension);
+                // Capture the real 960x540 (or larger) text surface, crop to its ink bounds, then
+                // resample that crop. Downscaling the full canvas first turned glyphs into 1-2px blocks.
+                float captureScale = Mathf.Min(1f,
+                    (float)MaxMaskCaptureDimension / Mathf.Max(sourceW, sourceH));
+                int rawW = Mathf.Clamp(Mathf.RoundToInt(sourceW * captureScale), 1, MaxMaskCaptureDimension);
+                int rawH = Mathf.Clamp(Mathf.RoundToInt(sourceH * captureScale), 1, MaxMaskCaptureDimension);
 
-                RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                RenderTexture rt = RenderTexture.GetTemporary(rawW, rawH, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
                 RenderTexture previous = RenderTexture.active;
                 GameObject root = null;
                 Texture2D readback = null;
@@ -1505,19 +1524,18 @@ namespace PEV.Events.NoiseField
                     cam.targetTexture = rt;
                     cam.Render();
                     RenderTexture.active = rt;
-                    readback = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
-                    readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
+                    readback = new Texture2D(rawW, rawH, TextureFormat.RGBA32, false, true);
+                    readback.ReadPixels(new Rect(0f, 0f, rawW, rawH), 0, 0, false);
                     readback.Apply(false, false);
-                    Color32[] pixels = readback.GetPixels32();
-                    alpha = new float[pixels.Length];
-                    for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a / 255f;
-                    return true;
+                    float[] raw = AlphaFromPixels(readback.GetPixels32());
+                    return CropAndResampleAlpha(raw, rawW, rawH, out width, out height, out alpha, out uvRect);
                 }
                 catch
                 {
                     alpha = null;
                     width = 0;
                     height = 0;
+                    uvRect = Vector4.zero;
                     return false;
                 }
                 finally
@@ -1528,6 +1546,74 @@ namespace PEV.Events.NoiseField
                     RenderTexture.ReleaseTemporary(rt);
                     if (root != null) UnityEngine.Object.Destroy(root);
                 }
+            }
+
+            private static float[] AlphaFromPixels(Color32[] pixels)
+            {
+                float[] alpha = new float[pixels.Length];
+                for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a / 255f;
+                return alpha;
+            }
+
+            private static bool CropAndResampleAlpha(
+                float[] raw, int rawW, int rawH,
+                out int width, out int height, out float[] alpha, out Vector4 uvRect)
+            {
+                width = 0;
+                height = 0;
+                alpha = null;
+                uvRect = Vector4.zero;
+                if (raw == null || rawW <= 0 || rawH <= 0 || raw.Length != rawW * rawH) return false;
+                int minX = rawW, minY = rawH, maxX = -1, maxY = -1;
+                for (int y = 0; y < rawH; y++)
+                {
+                    int row = y * rawW;
+                    for (int x = 0; x < rawW; x++)
+                    {
+                        if (raw[row + x] <= 0.01f) continue;
+                        if (x < minX) minX = x;
+                        if (x > maxX) maxX = x;
+                        if (y < minY) minY = y;
+                        if (y > maxY) maxY = y;
+                    }
+                }
+                if (maxX < minX || maxY < minY) return false;
+                int cropW = maxX - minX + 1;
+                int cropH = maxY - minY + 1;
+                float fit = Mathf.Min(1f,
+                    (float)MaxMaskAlphaDimension / Mathf.Max(cropW, cropH));
+                width = Mathf.Max(1, Mathf.RoundToInt(cropW * fit));
+                height = Mathf.Max(1, Mathf.RoundToInt(cropH * fit));
+                alpha = new float[width * height];
+                for (int y = 0; y < height; y++)
+                {
+                    float sy = minY + (y + 0.5f) * cropH / height - 0.5f;
+                    int row = y * width;
+                    for (int x = 0; x < width; x++)
+                    {
+                        float sx = minX + (x + 0.5f) * cropW / width - 0.5f;
+                        alpha[row + x] = SampleAlphaBilinear(raw, rawW, rawH, sx, sy);
+                    }
+                }
+                uvRect = new Vector4(
+                    minX / (float)rawW,
+                    minY / (float)rawH,
+                    cropW / (float)rawW,
+                    cropH / (float)rawH);
+                return true;
+            }
+
+            private static float SampleAlphaBilinear(float[] raw, int width, int height, float x, float y)
+            {
+                if (x < 0f) x = 0f; else if (x > width - 1) x = width - 1;
+                if (y < 0f) y = 0f; else if (y > height - 1) y = height - 1;
+                int x0 = Mathf.FloorToInt(x), y0 = Mathf.FloorToInt(y);
+                int x1 = Mathf.Min(width - 1, x0 + 1), y1 = Mathf.Min(height - 1, y0 + 1);
+                float tx = x - x0, ty = y - y0;
+                int row0 = y0 * width, row1 = y1 * width;
+                float a = raw[row0 + x0] * (1f - tx) + raw[row0 + x1] * tx;
+                float b = raw[row1 + x0] * (1f - tx) + raw[row1 + x1] * tx;
+                return a * (1f - ty) + b * ty;
             }
 
             private void CollectParticleEmitters()

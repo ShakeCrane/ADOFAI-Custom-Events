@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "packageId": "pev.noise-field",
-  "version": "2.2.0",
+  "version": "3.0.0",
   "runtime": {
     "tier": "native",
     "assembly": "runtime/NoiseField.Module.dll",

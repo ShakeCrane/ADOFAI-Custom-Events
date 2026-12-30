@@ -21,7 +21,7 @@
       <Private>false</Private>
     </ProjectReference>
     <ProjectReference Include="..\..\PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj">
-      <Private>true</Private>
+      <Private>false</Private>
     </ProjectReference>
     <Reference Include="UnityEngine.CoreModule">
       <HintPath>$(ManagedDir)\UnityEngine.CoreModule.dll</HintPath>
@@ -52,7 +52,7 @@
   <Target Name="PrunePackageRuntime" AfterTargets="Build">
     <ItemGroup>
       <UnexpectedRuntimeFile Include="$(OutputPath)**\*"
-                             Exclude="$(OutputPath)NoiseField.Module.dll;$(OutputPath)PEV.Host.ADOFAI.dll" />
+                             Exclude="$(OutputPath)NoiseField.Module.dll" />
     </ItemGroup>
     <Delete Files="@(UnexpectedRuntimeFile)" />
   </Target>
