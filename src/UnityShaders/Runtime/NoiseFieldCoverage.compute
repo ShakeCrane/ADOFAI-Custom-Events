@@ -15,7 +15,7 @@ struct Area
     float angleRadians;
     float yScale;
     float opacity;
-    uint flags; // bit 0 active, bit 1 inverted, bit 2 ready
+    uint flags; // bit 0 active, bit 1 inverted, bit 2 ready, bit 3 circle/ellipse
 };
 struct Touch
 {
@@ -76,12 +76,22 @@ void BuildSources(uint3 tid : SV_DispatchThreadID)
     {
         Area a = _Areas[i];
         if (a.halfSize.x <= 0.0 || a.halfSize.y <= 0.0 || a.yScale <= 0.0) continue;
-        float s, c;
-        sincos(a.angleRadians, s, c);
         float2 delta = samplePosition - a.center;
         delta.y /= a.yScale;
+        if (dot(delta, delta) > dot(a.halfSize, a.halfSize)) continue;
+        float s, c;
+        sincos(a.angleRadians, s, c);
         float2 local = float2(c * delta.x + s * delta.y, -s * delta.x + c * delta.y);
-        if (any(abs(local) > a.halfSize)) continue;
+        bool isCircle = (a.flags & 8u) != 0u;
+        if (isCircle)
+        {
+            float2 norm = local / a.halfSize;
+            if (dot(norm, norm) > 1.0) continue;
+        }
+        else if (any(abs(local) > a.halfSize))
+        {
+            continue;
+        }
         bool active = (a.flags & 1u) != 0u;
         bool inverted = (a.flags & 2u) != 0u;
         bool ready = (a.flags & 4u) != 0u;

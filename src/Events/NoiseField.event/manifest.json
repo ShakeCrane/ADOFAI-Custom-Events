@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "packageId": "pev.noise-field",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "runtime": {
     "tier": "native",
     "assembly": "runtime/NoiseField.Module.dll",
@@ -39,11 +39,23 @@
       },
       "params": [
         {
+          "name": "shape",
+          "type": "Choice",
+          "default": "Rect",
+          "group": "Geometry",
+          "order": 0,
+          "options": [
+            { "value": "Rect",   "label": { "en": "Rectangle", "zh-CN": "矩形" } },
+            { "value": "Circle", "label": { "en": "Circle",    "zh-CN": "圆形" } }
+          ],
+          "label": { "en": "Shape", "zh-CN": "形状" }
+        },
+        {
           "name": "anchor",
           "type": "Choice",
           "default": "Center",
           "group": "Geometry",
-          "order": 0,
+          "order": 1,
           "options": [
             { "value": "TopLeft",     "label": { "en": "Top Left",     "zh-CN": "左上" } },
             { "value": "Top",         "label": { "en": "Top",          "zh-CN": "上" } },
@@ -57,12 +69,13 @@
           ],
           "label": { "en": "Expansion Anchor", "zh-CN": "展开锚点" }
         },
-        { "name": "invert", "type": "Bool", "default": false, "group": "Geometry", "order": 1, "label": { "en": "Invert Region", "zh-CN": "反转区域" } },
-        { "name": "coastWidth", "type": "Float", "default": 0.5, "min": 0, "max": 4, "group": "DepthStyle", "order": 2, "label": { "en": "Coastline Width (World)", "zh-CN": "海岸线宽度（世界单位）" } },
-        { "name": "outlineWidth", "type": "Float", "default": 0.045, "min": 0.005, "max": 0.5, "group": "DepthStyle", "order": 3, "label": { "en": "Outline Width (World)", "zh-CN": "边缘宽度（世界单位）" } },
-        { "name": "touchOpacity", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "DepthStyle", "order": 4, "label": { "en": "Contact Opacity", "zh-CN": "触点透明度" } },
-        { "name": "touchSize", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 5, "label": { "en": "Contact Size", "zh-CN": "触点大小" } },
-        { "name": "animationSpeed", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 6, "label": { "en": "Animation Speed", "zh-CN": "动画速度" } }
+        { "name": "invert", "type": "Bool", "default": false, "group": "Geometry", "order": 2, "label": { "en": "Invert Region", "zh-CN": "反转区域" } },
+        { "name": "coastWidth", "type": "Float", "default": 0.5, "min": 0, "max": 4, "group": "DepthStyle", "order": 3, "label": { "en": "Coastline Width (World)", "zh-CN": "海岸线宽度（世界单位）" } },
+        { "name": "outlineWidth", "type": "Float", "default": 0.045, "min": 0.005, "max": 0.5, "group": "DepthStyle", "order": 4, "label": { "en": "Outline Width (World)", "zh-CN": "边缘宽度（世界单位）" } },
+        { "name": "touchOpacity", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "DepthStyle", "order": 5, "label": { "en": "Contact Opacity", "zh-CN": "触点透明度" } },
+        { "name": "touchSize", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 6, "label": { "en": "Contact Size", "zh-CN": "触点大小" } },
+        { "name": "animationSpeed", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 7, "label": { "en": "Animation Speed", "zh-CN": "动画速度" } },
+        { "name": "emitterTag", "type": "String", "default": "", "group": "DepthStyle", "order": 8, "label": { "en": "Particle Emitter Tag", "zh-CN": "粒子发射器标签" } }
       ]
     },
     {
