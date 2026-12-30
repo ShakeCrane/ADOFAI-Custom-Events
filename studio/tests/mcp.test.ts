@@ -38,8 +38,8 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.ok(tools.some(tool => tool.name === 'get_reference'))
 
   const capabilities = await call('get_capabilities')
-  assert.equal(capabilities.coreVersion, '2.1.0')
-  assert.equal(capabilities.studioVersion, '2.1.0')
+  assert.equal(capabilities.coreVersion, '3.0.0')
+  assert.equal(capabilities.studioVersion, '3.0.0')
   assert.ok(Array.isArray(capabilities.templates) && capabilities.templates.includes('pulse'))
   assert.ok(Array.isArray(capabilities.capabilities) && capabilities.capabilities.length === 14)
   assert.ok(Array.isArray(capabilities.controlKeys) && capabilities.controlKeys.length === 10)

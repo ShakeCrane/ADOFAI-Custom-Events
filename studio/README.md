@@ -4,7 +4,7 @@
 
 ## 安装
 
-1. Windows 上安装 Unity Mod Manager、启用 PEV.Core 2.1.0。确保游戏启动时 PATH 可找到 Node.js 22.18+（node）和 Python 3.11+（python）；安装后重启 Steam 使其读取新环境。编译 C# 另需 .NET SDK 和 net48 引用程序集。
+1. Windows 上安装 Unity Mod Manager、启用 PEV.Core 3.0.0。确保游戏启动时 PATH 可找到 Node.js 22.18+（node）和 Python 3.11+（python）；安装后重启 Steam 使其读取新环境。编译 C# 另需 .NET SDK 和 net48 引用程序集。
 2. 退出游戏，将构建产物 **dist/PEV.Studio.zip** 解压到游戏的 Mods，确认 Mods/PEV.Studio/Info.json 存在。启动游戏，在 UMM 启用 PEV Studio。无需 npm install 或启动网页。
 3. 打开一张已保存的测试谱面，选一块地板。按 F8 → 新建工程 → 填工程名与唯一包 ID。脉冲、镜头震动、音频频谱、空白事件可直接用图编辑；[全功能示范](SHOWCASE.md) 是带原生源码的混合包。也可填写 .event 的本地绝对路径导入新副本。
 
@@ -34,7 +34,7 @@
 
 从源码开发可在 studio 目录直接运行 `node --import tsx server/mcp.ts`。连接后建议按以下流程使用：
 
-1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 2.1.0 LTS 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线 AI 参考（含冻结版 Contracts 声明）同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
+1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 3.0.0 LTS 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线 AI 参考（含冻结版 Contracts 声明）同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
 2. **创建或导入工程**：调用 `list_projects`、`create_project`（传 `name`、`packageId`、`template`：`pulse` / `shake` / `spectrum` / `blank` / `showcase`），或 `import_package`（传 `name` 和 `example` 或 `base64`）。`open_project` 返回工程与 `revision`。
 
 用 apply_changes 预览一组操作，例如：
@@ -66,4 +66,4 @@ node build.mjs --tools-only
 
 最后一条命令单独验证打包后的 MCP 和游戏通信入口。Windows 下还可运行 `python tests/smoke.py "dist/build-实际目录/PEV.Studio"`，直接用 .NET 4.8 通信代码和本机 Core 的加载器验证脉冲、全功能模板的内容与程序集指纹，无需启动游戏。构建命令会打印对应目录。
 
-构建引用本机 UMM 和 Managed 程序集，不分发游戏 DLL。产物位于 studio/dist/PEV.Studio.zip。运行时桥接针对 PEV.Core 2.1.0 的内部接口；升级 Core 后应重新验证加载、信任和插入流程。
+构建引用本机 UMM 和 Managed 程序集，不分发游戏 DLL。产物位于 studio/dist/PEV.Studio.zip。运行时桥接针对 PEV.Core 3.0.0 的内部接口；升级 Core 后应重新验证加载、信任和插入流程。

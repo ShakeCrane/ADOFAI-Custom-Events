@@ -1,4 +1,4 @@
-# ADOFAI Custom Events (`PEV.Core 2.1.0`)
+# ADOFAI Custom Events (`PEV.Core 3.0.0`)
 
 <p align="center">
   <a href="./README.md">English</a> |
@@ -39,7 +39,7 @@
 
 ## 공식 `.event` 패키지
 
-현재 빌드의 일곱 패키지는 `dist/release-2.1.0/`에 생성됩니다. 기존 채보의 원래 패키지는 유지하세요.
+현재 빌드의 일곱 패키지는 `dist/release-3.0.0/`에 생성됩니다. 기존 채보의 원래 패키지는 유지하세요.
 
 | 패키지 | 티어 | 설명 |
 |---|---|---|
@@ -56,7 +56,7 @@
 ## 설치 및 사용 방법
 
 1. *얼음과 불의 춤(ADOFAI)* 에 [Unity Mod Manager(UMM)](https://www.nexusmods.com/site/mods/21) 을 설치합니다.
-2. 빌드한 `dist/release-2.1.0/PEV.Core-2.1.0.zip`을 UMM의 **Mods** 탭에 끌어다 놓습니다.
+2. 빌드한 `dist/release-3.0.0/PEV.Core-3.0.0.zip`을 UMM의 **Mods** 탭에 끌어다 놓습니다.
 3. 채보에 사용할 `.event` 파일들을 `level.adofai` 와 같은 폴더에 넣고 에디터에서 채보를 엽니다.
 4. 라이트 티어 `.event` 는 즉시 자동 로드되며, 네이티브 티어 `.event` 는 처음 로드할 때 이벤트 이름과 SHA-256 지문을 한 번 승인하면 이후부터 묻지 않고 바로 실행됩니다.
 
@@ -86,7 +86,7 @@ docs/                     # 아키텍처 베이스라인, 개발 가이드, 서�
 # 1. Jint / Acornima 의존성 복원
 python tools/restore_dependencies.py
 
-# 2. PEV.Core 2.1.0 릴리스 ZIP 및 공식 7종 .event 빌드
+# 2. PEV.Core 3.0.0 릴리스 ZIP 및 공식 7종 .event 빌드
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. 코어 순수성 검증(코어/계약 내 기능 용어 0건) 및 패키지 유효성 테스트 실행
@@ -97,7 +97,7 @@ python tools/test_v2_suite.py
 
 ## 문서 및 라이선스
 
-- [2.1.0 검증 기록(중국어)](./docs/LTS-VERIFICATION.md)
+- [3.0.0 검증 기록(중국어)](./docs/LTS-VERIFICATION.md)
 - [PEV.Core 2.0 베이스라인 및 검증 보고서 (중국어)](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 개발 가이드 (중국어)](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI & MCP 이벤트 제작 완전 명세](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)

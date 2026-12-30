@@ -1,4 +1,4 @@
-# ADOFAI Custom Events（`PEV.Core 2.1.0`）
+# ADOFAI Custom Events（`PEV.Core 3.0.0`）
 
 [PEV Studio 事件工坊](studio/README.md) · 独立的游戏内可视化创建器与 Agent MCP 工具。
 
@@ -11,7 +11,9 @@
 
 **Programmable Events Core（`PEV.Core`）** 把独立 `.event` 接入《冰与火之舞》的编辑器和游玩流程。只装核心不增加具体事件。包决定图标、参数、编辑界面和行为，核心统一处理身份、保存、导出、生命周期与共享的宿主服务。
 
-2.1.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议](./docs/LTS-DECISION.md) 和 [本地验收与复跑方法](./docs/LTS-VERIFICATION.md)。
+3.0.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议](./docs/LTS-DECISION.md) 和 [本地验收与复跑方法](./docs/LTS-VERIFICATION.md)。
+
+**3.0 最终分层：** 所有面向游戏的服务实现已迁入独立 `PEV.Host.ADOFAI` 适配层，并随 Core ZIP 安装；`PEV.Core` 只负责加载它以及存储、信任、生命周期、编辑器和仲裁。永久契约与各层修改责任见 [LTS-SPEC.md](./docs/LTS-SPEC.md)，通俗版结论见 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md)。
 
 ---
 
@@ -43,7 +45,7 @@
 
 ## 官方 `.event` 事件包
 
-本次构建生成的七个事件在 `dist/release-2.1.0/`，与核心 ZIP 分开。旧谱应保留原版包和内容指纹。[开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)说明旧调色包的外部素材如何补交。
+本次构建生成的七个事件在 `dist/release-3.0.0/`，与核心 ZIP 分开。旧谱应保留原版包和内容指纹。[开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)说明旧调色包的外部素材如何补交。
 
 | 事件包 | 档位 | 说明 |
 |---|---|---|
@@ -60,7 +62,7 @@
 ## 安装与使用
 
 1. 为《冰与火之舞》安装 [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21)。
-2. 将下方构建产生的 `dist/release-2.1.0/PEV.Core-2.1.0.zip` 拖入 UMM 的 **Mods** 标签页。已上线的版本见 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)。
+2. 将下方构建产生的 `dist/release-3.0.0/PEV.Core-3.0.0.zip` 拖入 UMM 的 **Mods** 标签页。已上线的版本见 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)。
 3. 将谱面所需的 `.event` 文件放到 `level.adofai` 同级目录下，用编辑器打开谱面即可。
 4. 轻量档 `.event` 直接静默加载；首次遇到新的原生档 `.event` 时，核对事件名与 SHA-256 指纹并同意一次即可永久放行。
 
@@ -90,7 +92,7 @@ docs/                     # 架构基线报告、2.0 开发指南与第三方许
 # 1. 还原 Jint / Acornima 依赖
 python tools/restore_dependencies.py
 
-# 2. 构建 PEV.Core 2.1.0 安装包及七个独立 .event 包
+# 2. 构建 PEV.Core 3.0.0 安装包及七个独立 .event 包
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. 运行纯净度门禁（核心/契约零业务词）与事件包校验测试
@@ -101,7 +103,7 @@ python tools/test_v2_suite.py
 
 ## 文档与许可
 
-- [2.1.0 验收与兼容边界](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
+- [3.0.0 验收与兼容边界](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI 与 MCP 通用事件规范（单一真值）](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
 - [PEV Studio · 事件工坊与 MCP 接入](./studio/README.md)

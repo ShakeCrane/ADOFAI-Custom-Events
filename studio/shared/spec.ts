@@ -1,10 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { catalog } from './graph.js'
 
-export const CORE_VERSION = '2.1.0'
+export const CORE_VERSION = '3.0.0'
 export const CONTRACT_VERSION = 2
 export const MANIFEST_SCHEMA = 2
-export const STUDIO_VERSION = '2.1.0'
+export const STUDIO_VERSION = '3.0.0'
 
 export type SpecTopic =
   | 'overview'
@@ -730,7 +730,7 @@ const STUDIO_WORKFLOW_MD = `# PEV Studio (${STUDIO_VERSION}) — MCP & Visual Gr
 5. **Verify & Pack**:
    - Call \`validate({ name })\` — checks manifest schema 2 rules, JS syntax, AND static zero-execution \`pev.*\` API usage (blocks nonexistent \`pev.*\` calls, unsupported native actions/properties, and warns on control key / callback typos). Must have zero \`severity: "error"\` diagnostics.
    - For graph-backed events, call \`simulate_graph\` (numeric frame check) and \`compile_graph\` (inspect generated JS).
-   - For handwritten or compiled JS you authored/trust, call \`simulate_script\` to dry-run \`onCompile\`, \`onStart\`, \`onTrigger\`, \`onUpdate\`, \`onLateUpdate\`, \`onPause\`, \`onRewind\` state-leak verification, \`isStartReplay\` guard check, and \`onEditorPreview\` inside an isolated Node \`vm\` sandbox mimicking \`PEV.Core 2.1.0\`. (Note: Node \`vm\` catches logic/API bugs and rewind leaks early, but real Jint timing still requires an in-game playtest!)
+   - For handwritten or compiled JS you authored/trust, call \`simulate_script\` to dry-run \`onCompile\`, \`onStart\`, \`onTrigger\`, \`onUpdate\`, \`onLateUpdate\`, \`onPause\`, \`onRewind\` state-leak verification, \`isStartReplay\` guard check, and \`onEditorPreview\` inside an isolated Node \`vm\` sandbox mimicking \`PEV.Core 3.0.0\`. (Note: Node \`vm\` catches logic/API bugs and rewind leaks early, but real Jint timing still requires an in-game playtest!)
    - Call \`build({ name, revision, buildNative })\` — returns \`output\` path, \`size\`, \`contentSha256V1\`, and (for native/hybrid) \`sha256\`. Enable \`buildNative: true\` ONLY for trusted C# sources with \`ADOFAI_GAME_DIR\` set.
 6. **In-Game Test**: User clicks **「重新载入 / 同步 MCP」** inside F8 PEV Studio, installs to a saved test chart, approves native SHA-256 fingerprint if native/hybrid, inserts onto a tile, and plays natively.
 

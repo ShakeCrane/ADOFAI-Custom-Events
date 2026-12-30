@@ -1,4 +1,4 @@
-# ADOFAI Custom Events（`PEV.Core 2.1.0`）
+# ADOFAI Custom Events（`PEV.Core 3.0.0`）
 
 <p align="center">
   <a href="./README.md">English</a> |
@@ -39,7 +39,7 @@
 
 ## 公式 `.event` パッケージ
 
-このビルドの 7 パッケージは `dist/release-2.1.0/` に生成されます。既存の譜面では元のパッケージを保持してください。
+このビルドの 7 パッケージは `dist/release-3.0.0/` に生成されます。既存の譜面では元のパッケージを保持してください。
 
 | パッケージ | 階層 | 概要 |
 |---|---|---|
@@ -56,7 +56,7 @@
 ## 導入と使い方
 
 1. *A Dance of Fire and Ice* に [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21) を導入します。
-2. ビルドした `dist/release-2.1.0/PEV.Core-2.1.0.zip` を UMM の **Mods** タブにドラッグ＆ドロップします。
+2. ビルドした `dist/release-3.0.0/PEV.Core-3.0.0.zip` を UMM の **Mods** タブにドラッグ＆ドロップします。
 3. 使用したい `.event` ファイルを `level.adofai` と同じ譜面フォルダに配置し、エディタで譜面を開きます。
 4. ライト層 `.event` はそのまま自動読み込みされます。ネイティブ層 `.event` を初めて読み込む際は、表示されるイベント名と SHA-256 を確認して一度承認すれば次回以降は確認なしで動作します。
 
@@ -86,7 +86,7 @@ docs/                     # アーキテクチャ基準・開発ガイド・サ�
 # 1. Jint / Acornima 依存ライブラリを復元
 python tools/restore_dependencies.py
 
-# 2. PEV.Core 2.1.0 リリース ZIP と全 7 種の .event をビルド
+# 2. PEV.Core 3.0.0 リリース ZIP と全 7 種の .event をビルド
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. コア純粋性ゲート（業務語彙 0 件）とパッケージ検証テストを実行
@@ -97,7 +97,7 @@ python tools/test_v2_suite.py
 
 ## ドキュメントとライセンス
 
-- [2.1.0 検証記録（中国語）](./docs/LTS-VERIFICATION.md)
+- [3.0.0 検証記録（中国語）](./docs/LTS-VERIFICATION.md)
 - [PEV.Core 2.0 ベースライン＆検証レポート（中国語）](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 開発ガイド（中国語）](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI & MCP イベント作成完全仕様](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)

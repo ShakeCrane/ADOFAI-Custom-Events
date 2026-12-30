@@ -1,22 +1,22 @@
-# ADOFAI Custom Events (PEV 2.1.0 LTS) — AI & MCP Authoring Specification
+# ADOFAI Custom Events (PEV 3.0.0 LTS) — AI & MCP Authoring Specification
 
-> Generated from `studio/shared/spec.ts` with selected parity checks against frozen `PEV.Core 2.1.0` & `PEV.Contracts` ABI v2.
+> Generated from `studio/shared/spec.ts` with selected parity checks against frozen `PEV.Core 3.0.0` & `PEV.Contracts` ABI v2.
 > Feed this document to any AI coding assistant, or connect your AI client to the `pev-studio` MCP server (`Mods/PEV.Studio/studio/server/mcp.mjs`) to create, validate, simulate, and pack `.event` packages end-to-end.
 
 ## Table of Contents
-1. [PEV 2.1.0 LTS Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
+1. [PEV 3.0.0 LTS Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
 2. [PEV Schema 2 manifest.json Specification](#section-2-manifest)
-3. [PEV 2.1.0 JavaScript Sandbox API (pev.*)](#section-3-script-api)
-4. [PEV 2.1.0 Native C# PEV.Contracts Reference](#section-4-native-contracts)
-5. [PEV Studio 2.1.0 MCP & Visual Graph Workflow](#section-5-studio-workflow)
-6. [PEV 2.1.0 Copy-Ready Templates & Top 14 Pitfalls](#section-6-cookbook)
+3. [PEV 3.0.0 JavaScript Sandbox API (pev.*)](#section-3-script-api)
+4. [PEV 3.0.0 Native C# PEV.Contracts Reference](#section-4-native-contracts)
+5. [PEV Studio 3.0.0 MCP & Visual Graph Workflow](#section-5-studio-workflow)
+6. [PEV 3.0.0 Copy-Ready Templates & Top 14 Pitfalls](#section-6-cookbook)
 
 ---
 <a id="section-1-overview"></a>
 
-# PEV 2.1.0 LTS + PEV Studio — Architecture & Intent Alignment Guide
+# PEV 3.0.0 LTS + PEV Studio — Architecture & Intent Alignment Guide
 
-PEV.Core `2.1.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agnostic micro-core** for *A Dance of Fire and Ice* (ADOFAI). All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
+PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agnostic micro-core** for *A Dance of Fire and Ice* (ADOFAI). All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
 
 ## 1. The 6 Iron Rules (Non-Negotiable for Every `.event`)
 
@@ -66,7 +66,7 @@ PEV.Core `2.1.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agn
 | `NoiseField.event` | `native` | `pev.noise-field` (decoration), `pev.noise-field-state` (action) | Multi-event package (decoration + state-changer action), ComputeShader pipeline, planet contact ripples (IPlanetQuery), 9-direction Choice anchor, SortingGroup layering, and 100%=1x1 tile native sprite/gizmo sync. |
 | `Video.event` | `native` | `pev.video` (decoration) | Native decoration hosting external chart-relative File(Video), FFmpeg frame decoding, IAudioHost managed audio channel sync, pivotOffset inheritance, and automatic export. |
 
-## 4. All 14 Frozen Core Capabilities (`PEV.Core 2.1.0`)
+## 4. All 14 Frozen Core Capabilities (`PEV.Core 3.0.0`)
 
 | Capability ID | Script `required`? | Editor Only? | Meaning |
 |---|---|---|---|
@@ -197,7 +197,7 @@ Every `.event` ZIP archive MUST contain a UTF-8 `manifest.json` at the archive r
 
 <a id="section-3-script-api"></a>
 
-# PEV 2.1.0 Light Tier — JavaScript Sandbox API (`pev.*`)
+# PEV 3.0.0 Light Tier — JavaScript Sandbox API (`pev.*`)
 
 Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run in the **Jint ES engine**. Script-only packages need no approval. Hybrid packages require Core approval of the native fingerprint before activation. Each phase (compile, playback, editor preview) gets its own **isolated sandbox instance** and unique `ResourceOwnerId`.
 
@@ -315,7 +315,7 @@ Every `instance` object passed to JS has the exact plain shape:
 
 <a id="section-4-native-contracts"></a>
 
-# PEV 2.1.0 Native & Hybrid Tier — C# `PEV.Contracts` Reference
+# PEV 3.0.0 Native & Hybrid Tier — C# `PEV.Contracts` Reference
 
 Native (`tier: "native"`) and Hybrid (`tier: "hybrid"`) packages compile a `.NET Framework 4.8` class library into `runtime/<Name>.dll`. PEV.Core executes native DLLs only after the user approves the package's **SHA-256 assembly fingerprint** once.
 
@@ -1440,7 +1440,7 @@ namespace PEV.Contracts.Storage
 
 <a id="section-5-studio-workflow"></a>
 
-# PEV Studio (2.1.0) — MCP & Visual Graph Authoring Protocol
+# PEV Studio (3.0.0) — MCP & Visual Graph Authoring Protocol
 
 `pev-studio` is the companion MCP server and in-game F8 editor mod for authoring, validating, simulating, and packing `.event` archives without touching ADOFAI's live chart file.
 
@@ -1458,7 +1458,7 @@ namespace PEV.Contracts.Storage
 5. **Verify & Pack**:
    - Call `validate({ name })` — checks manifest schema 2 rules, JS syntax, AND static zero-execution `pev.*` API usage (blocks nonexistent `pev.*` calls, unsupported native actions/properties, and warns on control key / callback typos). Must have zero `severity: "error"` diagnostics.
    - For graph-backed events, call `simulate_graph` (numeric frame check) and `compile_graph` (inspect generated JS).
-   - For handwritten or compiled JS you authored/trust, call `simulate_script` to dry-run `onCompile`, `onStart`, `onTrigger`, `onUpdate`, `onLateUpdate`, `onPause`, `onRewind` state-leak verification, `isStartReplay` guard check, and `onEditorPreview` inside an isolated Node `vm` sandbox mimicking `PEV.Core 2.1.0`. (Note: Node `vm` catches logic/API bugs and rewind leaks early, but real Jint timing still requires an in-game playtest!)
+   - For handwritten or compiled JS you authored/trust, call `simulate_script` to dry-run `onCompile`, `onStart`, `onTrigger`, `onUpdate`, `onLateUpdate`, `onPause`, `onRewind` state-leak verification, `isStartReplay` guard check, and `onEditorPreview` inside an isolated Node `vm` sandbox mimicking `PEV.Core 3.0.0`. (Note: Node `vm` catches logic/API bugs and rewind leaks early, but real Jint timing still requires an in-game playtest!)
    - Call `build({ name, revision, buildNative })` — returns `output` path, `size`, `contentSha256V1`, and (for native/hybrid) `sha256`. Enable `buildNative: true` ONLY for trusted C# sources with `ADOFAI_GAME_DIR` set.
 6. **In-Game Test**: User clicks **「重新载入 / 同步 MCP」** inside F8 PEV Studio, installs to a saved test chart, approves native SHA-256 fingerprint if native/hybrid, inserts onto a tile, and plays natively.
 
@@ -1512,7 +1512,7 @@ Graph inputs accept either a literal (`number` or 6/8-hex `color` string) or a w
 
 <a id="section-6-cookbook"></a>
 
-# PEV 2.1.0 — Minimal Templates & Top 14 Pitfalls
+# PEV 3.0.0 — Minimal Templates & Top 14 Pitfalls
 
 ## 1. Minimal Action Script (`tier: "script"`, Zero Trust Prompt)
 

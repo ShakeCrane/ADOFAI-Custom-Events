@@ -320,7 +320,7 @@ function isObjectPropertyKey(tokens: Token[], idx: number): boolean {
 }
 
 /**
- * Pure static JS API linter for PEV 2.1.0 scripts. Never executes user code.
+ * Pure static JS API linter for PEV 3.0.0 scripts. Never executes user code.
  * Catches nonexistent `pev.*` calls, invalid native action types/properties,
  * suspicious native control key typos, and mistyped lifecycle callback names.
  */
@@ -348,7 +348,7 @@ export function lintScript(path: string, source: string): Diagnostic[] {
             severity: 'warning',
             code: 'JS_CALLBACK_TYPO',
             path,
-            message: `第 ${fn.line} 行：顶层回调「${fn.value}」不会被 PEV.Core 2.1.0 调用，是否应为「${suggestion}」？`,
+            message: `第 ${fn.line} 行：顶层回调「${fn.value}」不会被 PEV.Core 3.0.0 调用，是否应为「${suggestion}」？`,
           })
         }
       }
@@ -386,7 +386,7 @@ export function lintScript(path: string, source: string): Diagnostic[] {
         severity: 'error',
         code: 'JS_API_UNKNOWN',
         path,
-        message: `第 ${member1.line} 行：PEV.Core 2.1.0 脚本沙箱不存在「pev.${member1.value}」。合法顶层接口为 log、clock 及命名空间 ${[...VALID_NAMESPACES.keys()].join('、')}。`,
+        message: `第 ${member1.line} 行：PEV.Core 3.0.0 脚本沙箱不存在「pev.${member1.value}」。合法顶层接口为 log、clock 及命名空间 ${[...VALID_NAMESPACES.keys()].join('、')}。`,
       })
       continue
     }
@@ -411,7 +411,7 @@ export function lintScript(path: string, source: string): Diagnostic[] {
         severity: 'error',
         code: 'JS_API_UNKNOWN',
         path,
-        message: `第 ${member2.line} 行：PEV.Core 2.1.0 不存在「pev.${member1.value}.${member2.value}」。合法方法：${[...nsMethods].join('、')}。`,
+        message: `第 ${member2.line} 行：PEV.Core 3.0.0 不存在「pev.${member1.value}.${member2.value}」。合法方法：${[...nsMethods].join('、')}。`,
       })
       continue
     }
@@ -462,7 +462,7 @@ export function lintScript(path: string, source: string): Diagnostic[] {
             severity: 'warning',
             code: 'JS_CONTROL_KEY_UNKNOWN',
             path,
-            message: `第 ${keyArg[0].line} 行：控制键「${key}」不在 PEV.Core 2.1.0 内置 ControlKeys 列表中，可能存在拼写错误。内置键：${[...KNOWN_CONTROL_KEYS].join('、')}。`,
+            message: `第 ${keyArg[0].line} 行：控制键「${key}」不在 PEV.Core 3.0.0 内置 ControlKeys 列表中，可能存在拼写错误。内置键：${[...KNOWN_CONTROL_KEYS].join('、')}。`,
           })
         }
       }

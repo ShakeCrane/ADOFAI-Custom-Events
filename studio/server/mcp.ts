@@ -67,7 +67,7 @@ async function atRevision(run: () => Promise<Record<string, unknown>>): Promise<
 }
 
 server.registerTool('get_capabilities', {
-  description: 'Discover frozen PEV.Core 2.1.0 LTS capabilities, control keys, whitelisted native actions, manifest parameter types, sandbox limits, graph nodes, templates, bundled example index, intent decision matrix, and reference topics.',
+  description: 'Discover frozen PEV.Core 3.0.0 LTS capabilities, control keys, whitelisted native actions, manifest parameter types, sandbox limits, graph nodes, templates, bundled example index, intent decision matrix, and reference topics.',
   annotations: readOnly,
 }, () => result({
   coreVersion: CORE_VERSION,
@@ -98,7 +98,7 @@ server.registerTool('get_capabilities', {
 }))
 
 server.registerTool('get_reference', {
-  description: 'Read authoritative PEV 2.1.0 LTS specification documentation by topic ("overview", "manifest", "script-api", "native-contracts", "studio-workflow", "cookbook"). Use this to avoid guessing APIs, limits, control keys, or manifest rules.',
+  description: 'Read authoritative PEV 3.0.0 LTS specification documentation by topic ("overview", "manifest", "script-api", "native-contracts", "studio-workflow", "cookbook"). Use this to avoid guessing APIs, limits, control keys, or manifest rules.',
   inputSchema: { topic: specTopic.describe('Specification topic to read') },
   annotations: readOnly,
 }, ({ topic }) => {
@@ -129,15 +129,15 @@ for (const topic of SPEC_TOPICS) {
 }
 
 server.registerPrompt('design_event', {
-  title: 'Design a PEV 2.1.0 .event Package from User Intent',
-  description: 'Guides an AI agent to align user intent with frozen PEV.Core 2.1.0 LTS capabilities, pick the right tier and carrier kind, and author a clean .event package via PEV Studio.',
+  title: 'Design a PEV 3.0.0 .event Package from User Intent',
+  description: 'Guides an AI agent to align user intent with frozen PEV.Core 3.0.0 LTS capabilities, pick the right tier and carrier kind, and author a clean .event package via PEV Studio.',
   argsSchema: {
     idea: text.describe('Natural-language description of the custom ADOFAI event the user wants to create'),
     preferNoPrompt: z.enum(['yes', 'no', 'auto']).optional().describe('Whether to prefer zero-prompt script tier over native C#'),
     language: z.enum(['zh-CN', 'en']).optional().describe('Preferred response and primary label language'),
   },
 }, ({ idea, preferNoPrompt = 'auto', language = 'zh-CN' }) => ({
-  description: 'Intent-aligned PEV 2.1.0 .event design and implementation workflow',
+  description: 'Intent-aligned PEV 3.0.0 .event design and implementation workflow',
   messages: [{
     role: 'user',
     content: {
@@ -160,7 +160,7 @@ server.registerPrompt('design_event', {
 }))
 
 server.registerPrompt('audit_event', {
-  title: 'Audit an Existing PEV Studio Project Against PEV 2.1.0 LTS Rules',
+  title: 'Audit an Existing PEV Studio Project Against PEV 3.0.0 LTS Rules',
   description: 'Systematically checks an existing PEV Studio project for manifest errors, rewind/replay bugs, resource leaks, sandbox limits, and native carrier pitfalls.',
   argsSchema: {
     projectName: text.describe('Studio project name to inspect and audit'),
@@ -284,7 +284,7 @@ server.registerTool('compile_graph', {
 })
 
 server.registerTool('simulate_script', {
-  description: 'Explicitly dry-run an event\'s JavaScript (handwritten source or compiled graph) inside an isolated Node vm sandbox mimicking frozen PEV.Core 2.1.0 pev.* APIs. Tests onCompile, onStart, onTrigger, onUpdate, onLateUpdate, onPause, onRewind state cleanup, isStartReplay guard, and onEditorPreview. Only invoke on scripts you authored or trust.',
+  description: 'Explicitly dry-run an event\'s JavaScript (handwritten source or compiled graph) inside an isolated Node vm sandbox mimicking frozen PEV.Core 3.0.0 pev.* APIs. Tests onCompile, onStart, onTrigger, onUpdate, onLateUpdate, onPause, onRewind state cleanup, isStartReplay guard, and onEditorPreview. Only invoke on scripts you authored or trust.',
   inputSchema: {
     ...event,
     params: z.record(z.string(), z.unknown()).optional().describe('Optional parameter overrides merged over manifest defaults'),

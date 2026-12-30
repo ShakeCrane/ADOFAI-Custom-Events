@@ -21,7 +21,7 @@ namespace PEV.Studio
         {
             var mod = UnityModManager.FindMod("PEV.Core");
             if (mod?.Active != true || mod.Assembly == null)
-                throw new InvalidOperationException("请启用 PEV.Core 2.1.0 并重新打开谱面。");
+                throw new InvalidOperationException("请启用 PEV.Core 3.0.0 并重新打开谱面。");
             return mod.Assembly.GetType("PEV." + name) ?? throw Missing(name);
         }
 

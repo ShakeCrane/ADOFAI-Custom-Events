@@ -2,7 +2,7 @@
   "schema": 2,
   "packageId": "pev.pulse",
   "id": "pev.pulse",
-  "version": "2.0.0",
+  "version": "3.0.0",
   "kind": "action",
   "category": "VisualFx",
   "icon": "icon.png",

@@ -1,4 +1,4 @@
-# ADOFAI Custom Events (`PEV.Core 2.1.0`)
+# ADOFAI Custom Events (`PEV.Core 3.0.0`)
 
 [PEV Studio](studio/README.md) · Optional in-game event authoring mod and MCP tools for agents.
 
@@ -11,7 +11,9 @@
 
 **Programmable Events Core (`PEV.Core`)** connects chart-local `.event` packages to the editor and runtime of *A Dance of Fire and Ice*. The core adds no effects on its own. Packages provide their presentation and behavior.
 
-2.1.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design](./docs/LTS-DECISION.md) and [verification and reproduction steps](./docs/LTS-VERIFICATION.md) (Chinese).
+3.0.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design](./docs/LTS-DECISION.md) and [verification and reproduction steps](./docs/LTS-VERIFICATION.md) (Chinese).
+
+**3.0 final split:** all game-facing service implementations now live in the separate `PEV.Host.ADOFAI` adapter, shipped inside the Core ZIP; `PEV.Core` only loads it and keeps storage/trust/lifecycle/editor/arbitration. The permanent contract and edit responsibilities are in [LTS-SPEC.md](./docs/LTS-SPEC.md); the plain-language verdict is in [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md).
 
 ---
 
@@ -43,7 +45,7 @@
 
 ## Official `.event` Packages
 
-The build outputs seven packages alongside the host ZIP in `dist/release-2.1.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
+The build outputs seven packages alongside the host ZIP in `dist/release-3.0.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
 
 | Package | Tier | Description |
 |---|---|---|
@@ -60,7 +62,7 @@ The build outputs seven packages alongside the host ZIP in `dist/release-2.1.0/`
 ## Installation & Usage
 
 1. Install [Unity Mod Manager (UMM)](https://www.nexusmods.com/site/mods/21) for *A Dance of Fire and Ice*.
-2. Drag the locally built `dist/release-2.1.0/PEV.Core-2.1.0.zip` into UMM’s **Mods** tab. See [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases) for published versions.
+2. Drag the locally built `dist/release-3.0.0/PEV.Core-3.0.0.zip` into UMM’s **Mods** tab. See [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases) for published versions.
 3. Place the `.event` files your chart uses next to `level.adofai` in the chart folder, then open the chart in the editor.
 4. Light Tier `.event` packages load immediately. The first time a Native Tier `.event` is encountered, confirm its event name and SHA-256 fingerprint once—thereafter it loads automatically.
 
@@ -90,7 +92,7 @@ Prerequisites: .NET SDK (net48), Python 3.10+, and a local ADOFAI r150 installat
 # 1. Restore Jint / Acornima dependencies
 python tools/restore_dependencies.py
 
-# 2. Build PEV.Core 2.1.0 release ZIP and all 7 .event packages
+# 2. Build PEV.Core 3.0.0 release ZIP and all 7 .event packages
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
 # 3. Run purity lint (0 business terms in Core/Contracts) and package validation tests

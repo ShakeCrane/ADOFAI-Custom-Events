@@ -1,6 +1,6 @@
-# ADOFAI Custom Events (PEV 2.1.0 LTS + PEV Studio 2.1.0)
+# ADOFAI Custom Events (PEV 3.0.0 LTS + PEV Studio 3.0.0)
 
-> A frozen, feature-agnostic custom event micro-core (`PEV.Core 2.1.0`) and companion event editor + MCP server (`PEV.Studio 2.1.0`) for *A Dance of Fire and Ice* (ADOFAI). All custom events are self-contained `.event` ZIP archives (schema 2).
+> A frozen, feature-agnostic custom event micro-core (`PEV.Core 3.0.0`) and companion event editor + MCP server (`PEV.Studio 3.0.0`) for *A Dance of Fire and Ice* (ADOFAI). All custom events are self-contained `.event` ZIP archives (schema 2).
 
 ## Core Specifications (Read These First)
 
