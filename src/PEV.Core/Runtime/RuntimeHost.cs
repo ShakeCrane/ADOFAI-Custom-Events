@@ -3,14 +3,12 @@ using System.Collections.Generic;
 using System.Linq;
 using ADOFAI;
 using HarmonyLib;
-using PEV.Bridge;
 using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
 using PEV.Contracts.Storage;
 using PEV.Core;
 using PEV.Loading;
 using PEV.Model;
-using PEV.Output;
 using PEV.Storage;
 using UnityEngine;
 
@@ -124,7 +122,7 @@ namespace PEV.Runtime
             foreach (var (pkg, rows) in Packages(Enabled(level)))
             {
                 if (!ChartPackages.IsCurrent(level)) return;
-                using var package = (compiler as ChartCompilerHost)?.BeginBatch();
+                using var package = HostRuntimeGateway.Runtime.BeginChartCompilerBatch(compiler);
                 var emitter = package ?? compiler;
                 try
                 {
@@ -250,9 +248,7 @@ namespace PEV.Runtime
                     if (_active != playback) return;
                     if (ctx.Reason != RewindReason.ExitPlayMode)
                     {
-                        AudioHostImpl.OnRewindOwner(target.Owner);
-                        CameraArbitratorHost.ClearOwner(target.Owner);
-                        GameControlArbitratorHost.Instance.ClearOwner(target.Owner);
+                        HostRuntimeGateway.Runtime.RewindOwner(target.Owner);
                     }
                     target.Runtime.OnRewind(ctx);
                 }
@@ -264,7 +260,7 @@ namespace PEV.Runtime
             }
         }
 
-        private static bool Playing() => GameBridgeImpl.IsGameplayActive(ADOBase.controller) &&
+        private static bool Playing() => HostRuntimeGateway.Runtime.IsGameplayActive() &&
             (ADOBase.editor == null || Editor.EditorHostImpl.IsEditorPlayMode(ADOBase.editor));
 
         private void Update()
@@ -285,13 +281,13 @@ namespace PEV.Runtime
             }
             playback.Schedule.Dispatch(frame);
             if (_active != playback || !playback.Started) return;
-            CameraPassHost.EnsureRunners();
+            HostRuntimeGateway.Runtime.EnsureCameraPassRunners();
             foreach (var target in playback.Targets)
             {
                 target.Runtime.OnFrameUpdate(frame);
                 if (_active != playback || !playback.Started) return;
             }
-            GameControlArbitratorHost.SyncActiveFrame();
+            HostRuntimeGateway.Runtime.SyncActiveFrame();
         }
 
         private void LateUpdate()

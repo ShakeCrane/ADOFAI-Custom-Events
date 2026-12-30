@@ -1,13 +1,11 @@
 using System;
 using System.Collections.Generic;
-using PEV.Bridge;
 using PEV.Contracts.Arbitration;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
 using PEV.Contracts.Output;
 using PEV.Editor;
-using PEV.Output;
 using UnityEngine;
 
 namespace PEV.Core
@@ -42,7 +40,7 @@ namespace PEV.Core
         private static readonly Dictionary<Type, (string OwnerId, object Service)> Extensions =
             new Dictionary<Type, (string, object)>();
 
-        public string CoreVersion => "2.1.0";
+        public string CoreVersion => "3.0.0";
         public int ContractVersion => 2;
         public string HostGameVersion
         {
@@ -100,13 +98,15 @@ namespace PEV.Core
             return false;
         }
 
-        public IGameBridge Game => GameBridgeImpl.Instance;
-        public IDecorationVisualHost DecorationVisuals => DecorationVisualHostImpl.Instance;
-        public ICameraPassHost CameraPasses => CameraPassHost.Instance;
-        public ICameraArbitrator CameraArbitrator => CameraArbitratorHost.Instance;
-        public IAudioHost Audio => AudioHostImpl.Instance;
-        public IOverlayHost Overlays => OverlayHostImpl.Instance;
-        public IControlArbitrator Controls => GameControlArbitratorHost.Instance;
+        // The game-facing implementations live in PEV.Host.ADOFAI. Core only forwards to the
+        // installed runtime; never reference the moved types directly from this assembly.
+        public IGameBridge Game => HostRuntimeGateway.Runtime.Game;
+        public IDecorationVisualHost DecorationVisuals => HostRuntimeGateway.Runtime.DecorationVisuals;
+        public ICameraPassHost CameraPasses => HostRuntimeGateway.Runtime.CameraPasses;
+        public ICameraArbitrator CameraArbitrator => HostRuntimeGateway.Runtime.CameraArbitrator;
+        public IAudioHost Audio => HostRuntimeGateway.Runtime.Audio;
+        public IOverlayHost Overlays => HostRuntimeGateway.Runtime.Overlays;
+        public IControlArbitrator Controls => HostRuntimeGateway.Runtime.Controls;
         public IEditorHost Editor => EditorHostImpl.Instance;
     }
 }

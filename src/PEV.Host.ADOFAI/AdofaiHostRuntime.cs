@@ -1,0 +1,89 @@
+using System;
+using PEV.Bridge;
+using PEV.Contracts.Arbitration;
+using PEV.Contracts.Game;
+using PEV.Contracts.Lifecycle;
+using PEV.Contracts.Output;
+using PEV.Core;
+using PEV.Output;
+
+namespace PEV.Host.ADOFAI
+{
+    /// <summary>
+    /// Adapter that exposes the seven historical PEV.Bridge / PEV.Output singletons through
+    /// Core's internal <see cref="IHostRuntime"/> seam. Behavior and ordering are unchanged.
+    /// </summary>
+    internal sealed class AdofaiHostRuntime : IHostRuntime
+    {
+        private readonly IGameBridge _game = GameBridgeImpl.Instance;
+        private readonly IDecorationVisualHost _decorationVisuals = DecorationVisualHostImpl.Instance;
+        private readonly ICameraPassHost _cameraPasses = CameraPassHost.Instance;
+        private readonly ICameraArbitrator _cameraArbitrator = CameraArbitratorHost.Instance;
+        private readonly IAudioHost _audio = AudioHostImpl.Instance;
+        private readonly IOverlayHost _overlays = OverlayHostImpl.Instance;
+        private readonly IControlArbitrator _controls = GameControlArbitratorHost.Instance;
+
+        public IGameBridge Game => _game;
+        public IDecorationVisualHost DecorationVisuals => _decorationVisuals;
+        public ICameraPassHost CameraPasses => _cameraPasses;
+        public ICameraArbitrator CameraArbitrator => _cameraArbitrator;
+        public IAudioHost Audio => _audio;
+        public IOverlayHost Overlays => _overlays;
+        public IControlArbitrator Controls => _controls;
+
+        public void ClearOwner(string ownerId)
+        {
+            // Same order and empty-catch isolation as ResourceScopeRegistry.CleanupOwner.
+            try { GameControlArbitratorHost.Instance.ClearOwner(ownerId); } catch { }
+            try { GameSignalsHost.ClearOwner(ownerId); } catch { }
+            try { GameJudgmentHost.ClearOwner(ownerId); } catch { }
+            try { CameraArbitratorHost.ClearOwner(ownerId); } catch { }
+            try { CameraPassHost.ClearOwner(ownerId); } catch { }
+            try { AudioHostImpl.ClearOwner(ownerId); } catch { }
+            try { OverlayHostImpl.ClearOwner(ownerId); } catch { }
+        }
+
+        public void ClearAll()
+        {
+            // Same order and per-step isolation/logging as ChartPackages.ResetSession's Safe calls.
+            Safe(CameraPassHost.ClearAll);
+            Safe(CameraArbitratorHost.ClearAll);
+            Safe(AudioHostImpl.ClearAll);
+            Safe(OverlayHostImpl.ClearAll);
+            Safe(GameControlArbitratorHost.ClearAll);
+            Safe(GameSignalsHost.ClearAll);
+            Safe(GameJudgmentHost.ClearAll);
+        }
+
+        public void RewindOwner(string ownerId)
+        {
+            // Same order as RuntimeHost.NotifyRewind; exceptions are not swallowed there.
+            AudioHostImpl.OnRewindOwner(ownerId);
+            CameraArbitratorHost.ClearOwner(ownerId);
+            GameControlArbitratorHost.Instance.ClearOwner(ownerId);
+        }
+
+        public void ClearOverlayOwner(string ownerId) => OverlayHostImpl.ClearOwner(ownerId);
+
+        public void SetOrReplaceControlOverride(string ownerId, string key, object value, int priority) =>
+            GameControlArbitratorHost.Instance.SetOrReplaceOverride(ownerId, key, value, priority);
+
+        public bool IsGameplayActive() => GameBridgeImpl.IsGameplayActive(ADOBase.controller);
+
+        public void EnsureCameraPassRunners() => CameraPassHost.EnsureRunners();
+
+        public void SyncActiveFrame() => GameControlArbitratorHost.SyncActiveFrame();
+
+        public IChartCompilerBatch BeginChartCompilerBatch(IChartCompiler compiler) =>
+            (compiler as ChartCompilerHost)?.BeginBatch();
+
+        private static void Safe(Action action)
+        {
+            try { action(); }
+            catch (Exception e)
+            {
+                try { Plugin.Log($"chart operation {action.Method.Name} failed: {e.GetType().Name}"); } catch { }
+            }
+        }
+    }
+}

@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using PEV.Bridge;
 using PEV.Contracts.Lifecycle;
-using PEV.Output;
 
 namespace PEV.Core
 {
@@ -106,13 +104,9 @@ namespace PEV.Core
                 foreach (var h in grant.Handles)
                     try { h.Dispose(); } catch { }
 
-            try { GameControlArbitratorHost.Instance.ClearOwner(ownerId); } catch { }
-            try { GameSignalsHost.ClearOwner(ownerId); } catch { }
-            try { GameJudgmentHost.ClearOwner(ownerId); } catch { }
-            try { CameraArbitratorHost.ClearOwner(ownerId); } catch { }
-            try { CameraPassHost.ClearOwner(ownerId); } catch { }
-            try { AudioHostImpl.ClearOwner(ownerId); } catch { }
-            try { OverlayHostImpl.ClearOwner(ownerId); } catch { }
+            // The Host runtime performs all seven revocations in the historical order with
+            // per-service failure isolation, exactly as the previous inline calls did.
+            try { HostRuntimeGateway.Runtime.ClearOwner(ownerId); } catch { }
             try { CoreServices.ClearExtensionOwner(ownerId); } catch { }
         }
 

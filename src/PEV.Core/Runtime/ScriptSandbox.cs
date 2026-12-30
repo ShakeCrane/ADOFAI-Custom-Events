@@ -4,7 +4,6 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
 using System.Text;
-using PEV.Bridge;
 using Jint;
 using Jint.Native;
 using Newtonsoft.Json;
@@ -151,7 +150,7 @@ namespace PEV.Runtime
         public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
         {
             if (!Live || compiler == null || !HasFunction("onCompile")) return;
-            using var batch = (compiler as ChartCompilerHost)?.BeginBatch();
+            using var batch = HostRuntimeGateway.Runtime.BeginChartCompilerBatch(compiler);
             _compiler = batch ?? compiler;
             _emits = 0;
             _compileRejected = false;
@@ -283,7 +282,7 @@ namespace PEV.Runtime
             _cameraChannel?.Dispose();
             _cameraChannel = null;
             ClearControls();
-            Output.OverlayHostImpl.ClearOwner(_scopeOwnerId);
+            HostRuntimeGateway.Runtime.ClearOverlayOwner(_scopeOwnerId);
             _overlaySprites.Clear();
 
             foreach (var item in _decoQuads.Values)
@@ -575,7 +574,7 @@ namespace PEV.Runtime
                 int next = _owner._controlBytes - old + bytes;
                 if (next > MaxJsonBytes || ParseJson(valueJson) is not { } token) return false;
                 var val = Storage.EventInstanceData.Unwrap(token);
-                GameControlArbitratorHost.Instance.SetOrReplaceOverride(_owner._scopeOwnerId, key, val, priority);
+                HostRuntimeGateway.Runtime.SetOrReplaceControlOverride(_owner._scopeOwnerId, key, val, priority);
                 _owner._controls[key] = bytes;
                 _owner._controlBytes = next;
                 return true;

@@ -43,6 +43,13 @@ namespace PEV.Loading
             {
                 if (args.RequestingAssembly == null || !Allowed.TryGetValue(args.RequestingAssembly, out var scope)) return null;
                 if (Names.Equals(requested.Name, "PEV.Contracts")) return typeof(IPevEventModule).Assembly;
+                // The game-facing host ships inside the Core install directory and is loaded by
+                // Plugin.Load. A module compiled against it must bind to that one resident copy,
+                // never to a second copy bundled in a package or to a default-probed duplicate.
+                var host = HostRuntimeGateway.HostAssembly;
+                if (host != null && Names.Equals(requested.Name, host.GetName().Name) &&
+                    (requested.Version == null || requested.Version.Equals(host.GetName().Version)))
+                    return host;
                 if (!scope.Contains(requested.Name) || !Loaded.TryGetValue(requested.Name, out var image)) return null;
                 return requested.Version == null || Names.Equals(requested.FullName, image.Image.FullName) ? image.Bound : null;
             }
@@ -365,7 +372,7 @@ namespace PEV.Loading
         public void OnCompileChart(PEV.Contracts.Game.IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
         {
             if (!Live) return;
-            using var batch = (compiler as Bridge.ChartCompilerHost)?.BeginBatch();
+            using var batch = HostRuntimeGateway.Runtime.BeginChartCompilerBatch(compiler);
             try
             {
                 using (ResourceScopeRegistry.Enter(Owner)) Inner.OnCompileChart(batch ?? compiler, instances);

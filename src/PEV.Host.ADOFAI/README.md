@@ -1,4 +1,4 @@
-# PEV.Host.ADOFAI 2.2.0
+# PEV.Host.ADOFAI 3.0.0
 
 独立的标准 ADOFAI 宿主适配层，目标程序集 `PEV.Host.ADOFAI.dll`，命名空间 `PEV.Host.ADOFAI`。它只包装反编译核实的 r150 原生对象与字段，不包含视频、调色、噪域、项目或玩法策略，也不被 `PEV.Core` 引用。
 
@@ -12,7 +12,7 @@
 ## 关键边界（以反编译 r150 为准）
 
 - 装饰 view 写的是**实时场景对象**；不会擅自改谱面行或 undo 快照。要持久化和可撤销，仍通过 core 的 Editor 事务/参数变更面。
-- `VisualDecorationView.MaskingTarget` 读写的是原生 `spriteAlphaMask.targetTag`。对现有 PEV 自定义装饰，这个字段目前仍被 core 2.1.0 的 `pev2:` 载体占用（见 `docs/V2.2-HOST-AUDIT.md`）；事件不要在这个载体上直接写它，否则会破坏载荷。
+- `VisualDecorationView.MaskingTarget` 读写的是原生 `spriteAlphaMask.targetTag`。对现有 PEV 自定义装饰，这个字段目前仍被 `pev2:` 载体占用（见 `docs/V2.2-HOST-AUDIT.md`）；事件不要在这个载体上直接写它，否则会破坏载荷。
 - `VisualDecorationView.TrySetSpriteUnscaledSize` 是唯一集中使用私有字段的适配点（r150 的 `spriteUnscaledSize` auto-property backing field），供原生选择框/拖拽尺寸计算使用；若未来游戏没有该布局，方法诚实返回 `false`。
 - `ParticleDecorationView.MaskingType` 反映 `ParticleSystemRenderer.maskInteraction`；r150 的 `scrParticleDecoration.SetMaskingType` 对 `MaskingType.Mask` 分支为空，粒子本身不能充当原生遮罩。
 - `PrefabDecorationView` 中的 `scrPrefabDecoration` 在 r150 就带有空的 `SetDepth`/`SetVisible`/`ApplyColor`/`SetTile`；宿主照实暴露，不伪造可用性。自定义谱面只有官方/Unity Editor 分支会实例化 `prefab:`。
@@ -21,8 +21,20 @@
 
 ## 程序集加载顺序
 
-`PEV.Host.ADOFAI` 没有修改 `PEV.Core` 的加载器。当前唯一已接线消费方 `NoiseField.event 2.2.0` 把 `PEV.Host.ADOFAI.dll` 与 `NoiseField.Module.dll` 一起放在 `.event` 的 `runtime/` 中；清单的 `runtime.assembly` 仍指向模块 DLL。
+**3.0.0 起 Host 是 PEV.Core 安装包的一部分**：`tools/build_release.py` 构建 Core 后构建 Host，并把
+`PEV.Host.ADOFAI.dll`（及 XML）放进 `PEV.Core/`。`PEV.Core.Plugin.Load` 用
+`Assembly.LoadFrom(entry.Path\PEV.Host.ADOFAI.dll)` 加载它，先安装 `HostRuntimeGateway`，再用同一个
+Harmony id 依次打 Core 与 Host 的补丁。Core 的程序集从不编译引用 Host（避免循环）；Host 编译引用
+Core，运行时绑定已经加载的 `PEV.Core`/`PEV.Contracts`。若 Host 缺失、身份不符、安装或打补丁失败，
+`Plugin.Load` 失败关闭并撤销已经应用的补丁，不保留半套宿主。
 
-`NativeModuleLoader.Bind` 先校验包内全部 DLL 的 SHA-256，再按“主模块最后”的顺序 `Assembly.Load` 整个 `runtime/` scope；因此模块绑定 `PEV.Host.ADOFAI` 时程序集已在域中，且 `PEV.Contracts` 由 core 的统一身份解析。包内所有 DLL 都纳入 `AssemblySha256`，未修改信任的旧包不会因此被静默升级。
+事件模块引用 `PEV.Host.ADOFAI.csproj` 时必须是 `Private=false`，`.event` 的 `runtime/` **只放本模块
+DLL**。`NativeModuleLoader` 对包内请求的 `PEV.Host.ADOFAI` 返回 Core 已安装的同一个 Host 程序集
+（版本相符才通过），不会加载第二份副本，也不会允许包内隐藏另一份 Host 绕过全局身份。3.0 之前的
+未发布 v2.2 草稿包把 Host 装进包内，这种包不兼容本版；已发布的 2.1 包不引用 Host，仍通过 Host
+提供的旧服务适配正常工作。
 
-新事件包作者若需要本层：在事件模块项目添加对 `PEV.Host.ADOFAI.csproj` 的项目引用（默认复制到输出）并重打包，确保包内 `runtime/PEV.Host.ADOFAI.dll` 存在。多个包携带同名同内容 DLL 可由 `NativeModuleLoader` 复用；同名不同哈希会在批量校验阶段拒绝该批包，这是既有的进程身份保护，不要绕过；统一发布同一版本 Host DLL。
+新增原生对象/能力时优先在 Host 增加新的公开视图或扩展接口（只增不改旧签名）；旧事件继续绑定旧
+签名，Core/`PEV.Contracts` 原 ABI 不动。极端或尚未封装的能力通过各 view 的 `Native` 直接操作
+Unity / ADOFAI 原对象，底座不设上限。游戏更新时只改 Host 的字段映射/私有访问和（若有）新增
+适配器；Core 的存储/信任/生命周期协议与已发布 Contracts 保持不变。

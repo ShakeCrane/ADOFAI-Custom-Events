@@ -46,7 +46,7 @@ test('spec control keys match frozen ArbitrationContracts.ControlKeys exactly', 
 })
 
 test('spec native actions match frozen ChartCompilerHost whitelist exactly', async () => {
-  const src = await readRepo('src/PEV.Core/Bridge/ChartCompilerHost.cs')
+  const src = await readRepo('src/PEV.Host.ADOFAI/ChartCompilerHost.cs')
   const switchBlock = src.match(/switch\s*\(eventTypeName\)\s*\{([\s\S]*?)\}/)
   assert.ok(switchBlock, 'eventTypeName switch not found')
   const coreTypes = new Set([...switchBlock[1].matchAll(/case\s+"([^"]+)"/g)].map(m => m[1]))

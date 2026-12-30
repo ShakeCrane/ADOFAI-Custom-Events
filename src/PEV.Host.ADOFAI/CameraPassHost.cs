@@ -8,7 +8,7 @@ using UnityEngine;
 namespace PEV.Output
 {
     /// <summary>
-    /// Surface 6 & 7: Single unified camera post-processing arbitrator.
+    /// Surface 6 and 7: Single unified camera post-processing arbitrator.
     /// Orders passes by (Stage, Order, Sequence), ping-pongs RenderTextures cleanly,
     /// and isolates any failing pass by passthrough Blit so one faulty .event never black-screens.
     /// </summary>

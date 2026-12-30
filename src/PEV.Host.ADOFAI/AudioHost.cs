@@ -7,7 +7,7 @@ using UnityEngine;
 namespace PEV.Output
 {
     /// <summary>
-    /// Surface 6 & 7: Audio & DSP host synchronized with ADOFAI's scrConductor.
+    /// Surface 6 and 7: Audio and DSP host synchronized with ADOFAI's scrConductor.
     /// Exposes accurate song DSP timing, FFT spectrum, managed AudioSource channels, and
     /// scoped multi-event song duck/mute arbitration without clobbering vanilla volume.
     /// </summary>

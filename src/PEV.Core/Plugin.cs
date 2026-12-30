@@ -22,6 +22,8 @@ namespace PEV.Core
     public static class Plugin
     {
         private const string HarmonyId = "org.shakecrane.pev.core.v2";
+        private const string HostAssemblyName = "PEV.Host.ADOFAI";
+        private const string HostBootstrapTypeName = "PEV.Host.ADOFAI.HostBootstrap";
 
         public static UnityModManager.ModEntry Mod;
         public static bool Verbose = true;
@@ -40,6 +42,19 @@ namespace PEV.Core
 
             NativeModuleLoader.EnsureResolverInstalled();
 
+            // The game-facing services now live in PEV.Host.ADOFAI next to this assembly.
+            // Load it by absolute path and fail closed: Core never falls back to a half-host.
+            Assembly hostAssembly;
+            try
+            {
+                hostAssembly = LoadHostAssembly(entry.Path);
+            }
+            catch (Exception e)
+            {
+                Log("FATAL: PEV.Host.ADOFAI could not be loaded from the PEV.Core directory: " + e);
+                return false;
+            }
+
             EventSettings = new EventGlobalSettings();
             _settingsPath = Path.Combine(entry.Path, "event-settings.json");
             try { EventSettings.Load(_settingsPath); }
@@ -56,13 +71,16 @@ namespace PEV.Core
             try
             {
                 ResourceScopeRegistry.BindMainThread();
+                InstallHost(hostAssembly, entry.Path);
                 harmony.PatchAll(Assembly.GetExecutingAssembly());
+                harmony.PatchAll(hostAssembly);
                 ObjectHost.Install();
             }
             catch (Exception e)
             {
                 Log("FATAL: Harmony patch failed; rolling back all patches cleanly: " + e);
                 try { harmony.UnpatchAll(HarmonyId); } catch { }
+                HostRuntimeGateway.Clear();
                 return false;
             }
 #if PEV_DIAGNOSTICS
@@ -70,6 +88,42 @@ namespace PEV.Core
 #endif
             Log("PEV.Core " + CoreServices.Instance.CoreVersion + " ready");
             return true;
+        }
+
+        private static Assembly LoadHostAssembly(string hostDirectory)
+        {
+            string hostPath = Path.GetFullPath(Path.Combine(hostDirectory, HostAssemblyName + ".dll"));
+            if (!File.Exists(hostPath))
+                throw new FileNotFoundException("PEV.Host.ADOFAI.dll is missing from the PEV.Core install directory.", hostPath);
+            Assembly assembly = Assembly.LoadFrom(hostPath);
+            var identity = assembly.GetName();
+            if (!string.Equals(identity.Name, HostAssemblyName, StringComparison.Ordinal))
+                throw new BadImageFormatException("unexpected PEV host assembly identity: " + identity.FullName);
+            if (assembly.GetType(HostBootstrapTypeName, throwOnError: false) == null)
+                throw new TypeLoadException("PEV.Host.ADOFAI has no " + HostBootstrapTypeName + " entry point.");
+            Log("PEV.Host.ADOFAI " + identity.Version + " loaded from " + hostPath);
+            return assembly;
+        }
+
+        private static void InstallHost(Assembly hostAssembly, string hostDirectory)
+        {
+            Type bootstrap = hostAssembly.GetType(HostBootstrapTypeName, throwOnError: true);
+            MethodInfo install = bootstrap.GetMethod("Install", BindingFlags.Public | BindingFlags.Static, null,
+                new[] { typeof(string), typeof(Action<string>) }, null);
+            if (install == null || install.ReturnType != typeof(bool))
+                throw new MissingMethodException(HostBootstrapTypeName, "Install(string, Action<string>)");
+            bool installed;
+            try
+            {
+                installed = (bool)install.Invoke(null, new object[] { hostDirectory, (Action<string>)Log });
+            }
+            catch (TargetInvocationException e)
+            {
+                throw new InvalidOperationException("PEV.Host.ADOFAI install threw: " + (e.InnerException ?? e), e);
+            }
+            if (!installed || !HostRuntimeGateway.IsInstalled)
+                throw new InvalidOperationException("PEV.Host.ADOFAI did not install its runtime services.");
+            Log("PEV.Host.ADOFAI services installed");
         }
 
         private static void OnGUI(UnityModManager.ModEntry entry)

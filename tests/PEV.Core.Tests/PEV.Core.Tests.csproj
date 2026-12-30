@@ -20,6 +20,7 @@
     <PackageReference Include="System.Runtime.CompilerServices.Unsafe" Version="6.0.0" />
     <ProjectReference Include="..\..\src\PEV.Contracts\PEV.Contracts.csproj" />
     <ProjectReference Include="..\..\src\PEV.Core\PEV.Core.csproj" />
+    <ProjectReference Include="..\..\src\PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj" />
   </ItemGroup>
 
   <ItemGroup>

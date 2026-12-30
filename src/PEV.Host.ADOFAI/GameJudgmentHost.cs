@@ -8,7 +8,7 @@ using PEV.Core;
 namespace PEV.Bridge
 {
     /// <summary>
-    /// Surface 5 & 7: Priority-ordered pre/post judgment interceptor and real timing margin recorder.
+    /// Surface 5 and 7: Priority-ordered pre/post judgment interceptor and real timing margin recorder.
     /// Uses a thread-local reentrancy guard so if ADOFAI's GetHitMarginInDeg calls GetHitMarginInSec
     /// internally (or vice-versa), interceptors execute strictly once per judgment.
     /// </summary>

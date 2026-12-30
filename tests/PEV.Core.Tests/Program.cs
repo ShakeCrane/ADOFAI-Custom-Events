@@ -16,6 +16,7 @@ using PEV.Contracts.Output;
 using PEV.Contracts.Packages;
 using PEV.Contracts.Storage;
 using PEV.Core;
+using PEV.Host.ADOFAI;
 using PEV.Loading;
 using PEV.Model;
 using PEV.Output;
@@ -51,6 +52,14 @@ namespace PEV.Core.Tests
             _managedDir = Path.Combine(gameDir, "A Dance of Fire and Ice_Data", "Managed");
 
             AppDomain.CurrentDomain.AssemblyResolve += ResolveGameAssembly;
+
+            // CoreServices now forwards to the host installed from PEV.Host.ADOFAI.
+            // Install its seven services (no Harmony patch pass) before any CoreServices use.
+            if (!HostBootstrap.InstallServices(Console.WriteLine))
+            {
+                Console.WriteLine("FATAL: PEV.Host.ADOFAI services failed to install");
+                return 2;
+            }
 
             RunSuite();
             RunRegressionProbes();
@@ -153,8 +162,51 @@ namespace PEV.Core.Tests
             try { ResourceScopeRegistry.ClearAll(); } catch { }
         }
 
+        private static void Test_HostRuntimeGateway()
+        {
+            var core = CoreServices.Instance;
+            var services = new object[]
+            {
+                core.Game, core.DecorationVisuals, core.CameraPasses, core.CameraArbitrator,
+                core.Audio, core.Overlays, core.Controls
+            };
+            foreach (var service in services)
+                Assert(service != null && service.GetType().Assembly.GetName().Name == "PEV.Host.ADOFAI",
+                    "service is not implemented by PEV.Host.ADOFAI: " +
+                    (service == null ? "null" : service.GetType().FullName));
+            Assert(!typeof(CoreServices).Assembly.GetReferencedAssemblies()
+                    .Any(r => r.Name == "PEV.Host.ADOFAI"),
+                "PEV.Core must not reference PEV.Host.ADOFAI at compile time");
+            foreach (var name in new[]
+                     {
+                         "PEV.Bridge.GameBridgeImpl", "PEV.Output.AudioHostImpl", "PEV.Bridge.ChartCompilerHost",
+                         "PEV.Bridge.GameSignalsHost", "PEV.Bridge.GameJudgmentHost",
+                         "PEV.Bridge.GameControlArbitratorHost", "PEV.Output.CameraPassHost",
+                         "PEV.Output.CameraArbitratorHost", "PEV.Output.OverlayHostImpl",
+                         "PEV.Output.DecorationVisualHostImpl"
+                     })
+                Assert(typeof(CoreServices).Assembly.GetType(name) == null, "moved type still in PEV.Core: " + name);
+            Assert(HostBootstrap.InstallServices(), "idempotent service reinstall failed");
+            Assert(ReferenceEquals(core.Game, services[0]) && ReferenceEquals(core.Controls, services[6]),
+                "service reinstall replaced the live host services");
+
+            // Exercise Core's reflection-only bridge (the same path Plugin.Load uses) without
+            // applying any Harmony patches.
+            string hostDirectory = Path.GetDirectoryName(typeof(HostBootstrap).Assembly.Location);
+            var load = typeof(Plugin).GetMethod("LoadHostAssembly", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert(load != null, "Plugin.LoadHostAssembly is missing");
+            var loaded = (Assembly)load.Invoke(null, new object[] { hostDirectory });
+            Assert(ReferenceEquals(loaded, typeof(HostBootstrap).Assembly),
+                "explicit LoadFrom did not return the installed Host assembly");
+            var install = typeof(Plugin).GetMethod("InstallHost", BindingFlags.NonPublic | BindingFlags.Static);
+            Assert(install != null, "Plugin.InstallHost is missing");
+            install.Invoke(null, new object[] { loaded, hostDirectory });
+            Assert(ReferenceEquals(core.Game, services[0]), "reflection install replaced the live host services");
+        }
+
         private static void RunSuite()
         {
+            Test("Host_GatewayForwardsToHostAssembly_AndCoreHasNoHostReference", Test_HostRuntimeGateway);
             Test("S1_CompileRuntime_DoesNotClearMainRuntimeResources", Test_S1_CompileRuntimeIsolation);
             Test("S1_EditorPreview_ScopedIsolation_And_ModuleDisposeSweep", Test_S1_EditorPreviewAndModuleSweep);
             Test("S2_Signals_OwnerCleanup_OnFaultAndDispose", Test_S2_SignalsOwnerCleanup);

@@ -566,13 +566,8 @@ namespace PEV.Loading
             for (int i = ActivePackages.Count - 1; i >= 0; i--) Safe(ActivePackages[i].Dispose);
             ActivePackages.Clear();
             Safe(ResourceScopeRegistry.ClearAll);
-            Safe(Output.CameraPassHost.ClearAll);
-            Safe(Output.CameraArbitratorHost.ClearAll);
-            Safe(Output.AudioHostImpl.ClearAll);
-            Safe(Output.OverlayHostImpl.ClearAll);
-            Safe(Bridge.GameControlArbitratorHost.ClearAll);
-            Safe(Bridge.GameSignalsHost.ClearAll);
-            Safe(Bridge.GameJudgmentHost.ClearAll);
+            // Host clears the seven services in the same order and isolates each failure.
+            Safe(() => HostRuntimeGateway.Runtime.ClearAll());
             Safe(() => ChartEventPalette.Clear(ADOBase.editor));
             Safe(EventRegistry.ClearChart);
         }

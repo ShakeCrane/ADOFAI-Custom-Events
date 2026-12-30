@@ -15,6 +15,7 @@ import pack_event
 
 REPO = Path(__file__).resolve().parent.parent
 CORE_PROJECT = REPO / "src" / "PEV.Core" / "PEV.Core.csproj"
+HOST_PROJECT = REPO / "src" / "PEV.Host.ADOFAI" / "PEV.Host.ADOFAI.csproj"
 CORE_VERSION = ET.parse(CORE_PROJECT).findtext("PropertyGroup/Version")
 
 
@@ -42,13 +43,23 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
         "dotnet", "build", str(CORE_PROJECT),
         "-c", "Release", f"-p:GameDir={game_dir}", "-p:NuGetAudit=false", "--nologo",
     ])
+    # PEV.Host.ADOFAI holds the game-facing services and is loaded from the PEV.Core
+    # install directory by Plugin.Load. It references Core compile-time only
+    # (Private=false), so the ZIP still carries one Core and one Contracts copy.
+    run([
+        "dotnet", "build", str(HOST_PROJECT),
+        "-c", "Release", f"-p:GameDir={game_dir}", "-p:NuGetAudit=false", "--nologo",
+    ])
 
     bin_dir = REPO / "src" / "PEV.Core" / "bin" / "Release"
     core_dll = bin_dir / "PEV.Core.dll"
     contracts_dll = bin_dir / "PEV.Contracts.dll"
     jint_dll = bin_dir / "Jint.dll"
     acornima_dll = bin_dir / "Acornima.dll"
-    for p in (core_dll, contracts_dll, jint_dll, acornima_dll):
+    host_bin_dir = REPO / "src" / "PEV.Host.ADOFAI" / "bin" / "Release"
+    host_dll = host_bin_dir / "PEV.Host.ADOFAI.dll"
+    host_xml = host_bin_dir / "PEV.Host.ADOFAI.xml"
+    for p in (core_dll, contracts_dll, jint_dll, acornima_dll, host_dll):
         if not p.is_file():
             raise FileNotFoundError(f"missing release output: {p}")
 
@@ -71,10 +82,14 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
         zf.writestr("PEV.Core/Info.json", info_json.encode("utf-8"))
         for f in (core_dll, contracts_dll, jint_dll, acornima_dll):
             zf.write(f, f"PEV.Core/{f.name}")
+        zf.write(host_dll, f"PEV.Core/{host_dll.name}")
+        if host_xml.is_file():
+            zf.write(host_xml, f"PEV.Core/{host_xml.name}")
 
     print(f"RELEASE ZIP: {zip_path} ({zip_path.stat().st_size} bytes)")
     print(f"  PEV.Core.dll      SHA-256: {sha256_file(core_dll)}")
     print(f"  PEV.Contracts.dll SHA-256: {sha256_file(contracts_dll)}")
+    print(f"  PEV.Host.ADOFAI.dll SHA-256: {sha256_file(host_dll)}")
 
     # Build native event modules and pack all 7 sample .event packages
     for csproj in sorted((REPO / "src" / "Events").glob("*/*.csproj")):

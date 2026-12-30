@@ -4,6 +4,7 @@ using System.Threading;
 using ADOFAI;
 using HarmonyLib;
 using PEV.Contracts.Game;
+using PEV.Core;
 using PEV.Loading;
 using PEV.Runtime;
 using PEV.Storage;
@@ -11,7 +12,7 @@ using PEV.Storage;
 namespace PEV.Bridge
 {
     /// <summary>One chart, one transaction per package, one short-lived emitter per callback.</summary>
-    internal sealed class ChartCompilerHost : IChartCompiler, IDisposable
+    internal sealed class ChartCompilerHost : IChartCompilerBatch
     {
         internal const int MaxRowsPerChart = 8192;
         private readonly int _floorCount, _checkpoint, _thread = Thread.CurrentThread.ManagedThreadId;
@@ -19,7 +20,7 @@ namespace PEV.Bridge
         private readonly List<LevelEvent> _additions;
         private readonly ChartCompilerHost _parent;
         private bool _closed;
-        internal bool Rejected { get; private set; }
+        public bool Rejected { get; private set; }
 
         internal ChartCompilerHost(int floorCount, HashSet<int> conditionalFloors, List<LevelEvent> additions,
             HashSet<int> repeatFloors = null, ChartCompilerHost parent = null)
@@ -33,8 +34,8 @@ namespace PEV.Bridge
         }
 
         internal ChartCompilerHost BeginBatch() => new ChartCompilerHost(_floorCount, _conditionalFloors, _additions, _repeatFloors, this);
-        internal void Reject() => Rejected = true;
-        internal void Commit()
+        public void Reject() => Rejected = true;
+        public void Commit()
         {
             if (Rejected) Dispose();
             else _closed = true;
