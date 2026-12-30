@@ -1,7 +1,5 @@
 using System;
-using System.Collections;
 using System.Collections.Generic;
-using System.Reflection;
 using System.Runtime.InteropServices;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Game;
@@ -10,8 +8,10 @@ using PEV.Contracts.Output;
 using PEV.Contracts.Packages;
 using PEV.Contracts.Storage;
 using PEV.EventSDK.Visual;
+using PEV.Host.ADOFAI;
 using UnityEngine;
 using UnityEngine.Rendering;
+using UnityEngine.UI;
 
 namespace PEV.Events.NoiseField
 {
@@ -30,8 +30,9 @@ namespace PEV.Events.NoiseField
         private const float CarrierPixelsPerUnit = 100f;
         private const string NoiseFieldVirtualImage = "pev/pev.noise-field";
         private const int MaxParticlesPerEmitter = 128;
-        private const int MaxTotalAreasPerLayer = 256;
+        private const int MaxTotalAreasPerLayer = 1024;
         private const int MaxTotalGpuAreasPerLayer = 1024;
+        private const int MaxMaskAlphaDimension = 64;
         // Set to true after rebuilding assets/noise-field.bundle with updated NoiseFieldCoverage.compute (requires activated Unity Editor license).
         // Until then, circular/elliptical areas are emitted as disjoint angle-spaced GPU strip rects straight into the native BuildSources kernel.
         private const bool BundleSupportsCircleBit = false;
@@ -118,241 +119,27 @@ namespace PEV.Events.NoiseField
             public float Opacity;
         }
 
-        /// <summary>
-        /// Safe optional reflection helpers for syncing native ADOFAI tileSize, decoration collider,
-        /// and gizmo drag unscaled size without taking a compile-time dependency on Assembly-CSharp.
-        /// </summary>
-        private static class NativeDecorationInterop
+        private sealed class AlphaShapeCache
         {
-            private static bool _controllerResolved;
-            private static PropertyInfo _controllerInstanceProp;
-            private static PropertyInfo _controllerTileSizeProp;
-
-            private static bool _decoTypesResolved;
-            private static Type _visualDecoType;
-            private static FieldInfo _editorColliderField;
-            private static PropertyInfo _spriteUnscaledSizeProp;
-            private static FieldInfo _spriteUnscaledSizeBackingField;
-            private static PropertyInfo _colliderSizeProp;
-            private static PropertyInfo _colliderOffsetProp;
-
-            private static bool _particleTypesResolved;
-            private static Type _decoManagerType;
-            private static PropertyInfo _decoManagerInstanceProp;
-            private static FieldInfo _allDecorationsField;
-            private static Type _decoBaseType;
-            private static FieldInfo _decoTagsField;
-            private static FieldInfo _decoSourceEventField;
-            private static Type _particleDecoType;
-            private static FieldInfo _psField;
-            private static PropertyInfo _psRendererProp;
-            private static FieldInfo _isPreviewField;
-            private static MethodInfo _levelEventGetStringMethod;
-
-            internal struct ParticleEmitterInfo
-            {
-                public ParticleSystem System;
-                public ParticleSystemRenderer Renderer;
-                public HashSet<string> Tags;
-                public bool IsNoiseFieldImage;
-            }
-
-            internal static void CollectParticleEmitters(List<ParticleEmitterInfo> output)
-            {
-                output.Clear();
-                try
-                {
-                    if (!_particleTypesResolved)
-                    {
-                        _particleTypesResolved = true;
-                        _decoManagerType = FindHostType("scrDecorationManager");
-                        if (_decoManagerType != null)
-                        {
-                            _decoManagerInstanceProp = _decoManagerType.GetProperty("instance", BindingFlags.Public | BindingFlags.Static);
-                            _allDecorationsField = _decoManagerType.GetField("allDecorations", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                        }
-                        _decoBaseType = FindHostType("scrDecoration");
-                        if (_decoBaseType != null)
-                        {
-                            _decoTagsField = _decoBaseType.GetField("tags", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            _decoSourceEventField = _decoBaseType.GetField("sourceLevelEvent", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                        }
-                        _particleDecoType = FindHostType("scrParticleDecoration");
-                        if (_particleDecoType != null)
-                        {
-                            _psField = _particleDecoType.GetField("particleSystem", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            _psRendererProp = _particleDecoType.GetProperty("particleRenderer", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            _isPreviewField = _particleDecoType.GetField("isPreview", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                        }
-                    }
-
-                    if (_decoManagerInstanceProp == null || _allDecorationsField == null ||
-                        _particleDecoType == null || _psField == null || _isPreviewField == null)
-                        return;
-
-                    object mgr = _decoManagerInstanceProp.GetValue(null);
-                    if (mgr == null) return;
-                    if (!(_allDecorationsField.GetValue(mgr) is IList list) || list.Count == 0) return;
-
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        object deco = list[i];
-                        if (deco == null || !_particleDecoType.IsInstanceOfType(deco)) continue;
-                        if (_isPreviewField.GetValue(deco) is bool isPreview && isPreview) continue;
-                        var ps = _psField.GetValue(deco) as ParticleSystem;
-                        if (ps == null || !ps.gameObject.activeInHierarchy) continue;
-
-                        ParticleSystemRenderer renderer = null;
-                        if (_psRendererProp != null)
-                            renderer = _psRendererProp.GetValue(deco) as ParticleSystemRenderer;
-                        if (renderer == null)
-                            renderer = ps.GetComponent<ParticleSystemRenderer>();
-                        if (renderer == null) continue;
-
-                        var tags = _decoTagsField != null ? _decoTagsField.GetValue(deco) as HashSet<string> : null;
-                        bool isNfImage = false;
-                        if (_decoSourceEventField != null)
-                        {
-                            object ev = _decoSourceEventField.GetValue(deco);
-                            if (ev != null)
-                            {
-                                if (_levelEventGetStringMethod == null)
-                                    _levelEventGetStringMethod = ev.GetType().GetMethod("GetString", BindingFlags.Public | BindingFlags.Instance, null, new[] { typeof(string) }, null);
-                                if (_levelEventGetStringMethod != null)
-                                {
-                                    string img = _levelEventGetStringMethod.Invoke(ev, new object[] { "decorationImage" }) as string;
-                                    if (!string.IsNullOrEmpty(img) && img.Trim().Equals(NoiseFieldVirtualImage, StringComparison.OrdinalIgnoreCase))
-                                        isNfImage = true;
-                                }
-                            }
-                        }
-
-                        output.Add(new ParticleEmitterInfo
-                        {
-                            System = ps,
-                            Renderer = renderer,
-                            Tags = tags,
-                            IsNoiseFieldImage = isNfImage
-                        });
-                    }
-                }
-                catch { }
-            }
-
-            internal static float ResolveTileSize()
-            {
-                try
-                {
-                    if (!_controllerResolved)
-                    {
-                        _controllerResolved = true;
-                        var ctrlType = FindHostType("scrController");
-                        if (ctrlType != null)
-                        {
-                            _controllerInstanceProp = ctrlType.GetProperty("instance", BindingFlags.Public | BindingFlags.Static);
-                            _controllerTileSizeProp = ctrlType.GetProperty("tileSize", BindingFlags.Public | BindingFlags.Instance);
-                        }
-                    }
-
-                    if (_controllerInstanceProp != null && _controllerTileSizeProp != null)
-                    {
-                        object ctrl = _controllerInstanceProp.GetValue(null);
-                        if (ctrl != null)
-                        {
-                            float ts = Convert.ToSingle(_controllerTileSizeProp.GetValue(ctrl));
-                            if (!float.IsNaN(ts) && !float.IsInfinity(ts) && ts > 0.05f && ts < 20f)
-                                return ts;
-                        }
-                    }
-                }
-                catch { }
-                return DefaultTileSize;
-            }
-
-            internal static void SyncDecorationBounds(GameObject decoGo, SpriteRenderer nativeRenderer, Sprite carrierSprite, float tileSize, Vector2 anchorSign)
-            {
-                if (nativeRenderer == null || carrierSprite == null) return;
-
-                bool spriteChanged = !ReferenceEquals(nativeRenderer.sprite, carrierSprite);
-                if (spriteChanged)
-                    nativeRenderer.sprite = carrierSprite;
-
-                if (decoGo == null) return;
-                try
-                {
-                    if (!_decoTypesResolved)
-                    {
-                        _decoTypesResolved = true;
-                        _visualDecoType = FindHostType("scrVisualDecoration");
-                        if (_visualDecoType != null)
-                        {
-                            _editorColliderField = _visualDecoType.GetField("editorCollider", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            _spriteUnscaledSizeProp = _visualDecoType.GetProperty("spriteUnscaledSize", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-                            _spriteUnscaledSizeBackingField = _visualDecoType.GetField("<spriteUnscaledSize>k__BackingField", BindingFlags.NonPublic | BindingFlags.Instance);
-                        }
-                    }
-
-                    if (_visualDecoType == null) return;
-                    var comp = decoGo.GetComponent(_visualDecoType);
-                    if (comp == null) return;
-
-                    var targetSize = new Vector2(tileSize, tileSize);
-                    if (spriteChanged)
-                    {
-                        if (_spriteUnscaledSizeBackingField != null)
-                            _spriteUnscaledSizeBackingField.SetValue(comp, targetSize);
-                        else if (_spriteUnscaledSizeProp != null && _spriteUnscaledSizeProp.CanWrite)
-                            _spriteUnscaledSizeProp.SetValue(comp, targetSize);
-                    }
-
-                    if (_editorColliderField != null)
-                    {
-                        object col = _editorColliderField.GetValue(comp);
-                        if (col != null)
-                        {
-                            if (_colliderSizeProp == null)
-                            {
-                                var colType = col.GetType();
-                                _colliderSizeProp = colType.GetProperty("size", BindingFlags.Public | BindingFlags.Instance);
-                                _colliderOffsetProp = colType.GetProperty("offset", BindingFlags.Public | BindingFlags.Instance);
-                            }
-
-                            if (_colliderSizeProp != null)
-                            {
-                                var curSize = (Vector2)_colliderSizeProp.GetValue(col);
-                                if (!Mathf.Approximately(curSize.x, targetSize.x) || !Mathf.Approximately(curSize.y, targetSize.y))
-                                    _colliderSizeProp.SetValue(col, targetSize);
-                            }
-
-                            if (_colliderOffsetProp != null)
-                            {
-                                var targetOffset = new Vector2(anchorSign.x * 0.5f * tileSize, anchorSign.y * 0.5f * tileSize);
-                                var curOffset = (Vector2)_colliderOffsetProp.GetValue(col);
-                                if (!Mathf.Approximately(curOffset.x, targetOffset.x) || !Mathf.Approximately(curOffset.y, targetOffset.y))
-                                    _colliderOffsetProp.SetValue(col, targetOffset);
-                            }
-                        }
-                    }
-                }
-                catch { }
-            }
-
-            private static Type FindHostType(string fullName)
-            {
-                var t = Type.GetType(fullName + ", Assembly-CSharp", throwOnError: false);
-                if (t != null) return t;
-                foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                {
-                    if (asm == null) continue;
-                    try
-                    {
-                        t = asm.GetType(fullName, throwOnError: false);
-                        if (t != null) return t;
-                    }
-                    catch { }
-                }
-                return null;
-            }
+            public DecorationKind Kind;
+            public Sprite Sprite;
+            public string TextValue;
+            public Font Font;
+            public int FontSize;
+            public FontStyle FontStyle;
+            public TextAnchor Alignment;
+            public float LineSpacing;
+            public bool SupportRichText;
+            public HorizontalWrapMode HorizontalOverflow;
+            public VerticalWrapMode VerticalOverflow;
+            public bool ResizeTextForBestFit;
+            public int ResizeTextMinSize;
+            public int ResizeTextMaxSize;
+            public Vector2 RectSize;
+            public int Width;
+            public int Height;
+            public float[] Alpha;
+            public bool HasAlpha;
         }
 
         private IPackageContext _pkg;
@@ -748,22 +535,26 @@ namespace PEV.Events.NoiseField
         {
             private readonly NoiseFieldModule _mod;
             private readonly bool _editorPreview;
+            private readonly IAdofaiHost _host;
             private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
             private readonly Dictionary<string, (FieldPhase Phase, double ActivateAt)> _tagStates =
                 new Dictionary<string, (FieldPhase, double)>(StringComparer.Ordinal);
             private readonly Dictionary<LayerKey, DepthLayerState> _layers = new Dictionary<LayerKey, DepthLayerState>();
-            private readonly List<NativeDecorationInterop.ParticleEmitterInfo> _emitters = new List<NativeDecorationInterop.ParticleEmitterInfo>();
+            private readonly List<ParticleDecorationView> _emitters = new List<ParticleDecorationView>();
             private readonly HashSet<ParticleSystemRenderer> _boundRenderers = new HashSet<ParticleSystemRenderer>();
-            private readonly HashSet<ParticleSystemRenderer> _suppressedRenderers = new HashSet<ParticleSystemRenderer>();
-            private readonly HashSet<ParticleSystemRenderer> _frameSuppressed = new HashSet<ParticleSystemRenderer>();
-            private readonly List<ParticleSystemRenderer> _restoreScratch = new List<ParticleSystemRenderer>();
-            private readonly ParticleSystem.Particle[] _particleBuffer = new ParticleSystem.Particle[MaxParticlesPerEmitter];
+            private readonly Dictionary<ParticleSystemRenderer, ParticleDecorationView> _frameSuppressed =
+                new Dictionary<ParticleSystemRenderer, ParticleDecorationView>();
+            private readonly Dictionary<ParticleSystemRenderer, IParticleRendererLease> _particleLeases =
+                new Dictionary<ParticleSystemRenderer, IParticleRendererLease>();
+            private readonly List<ParticleSystemRenderer> _leaseScratch = new List<ParticleSystemRenderer>();
+            private readonly Dictionary<int, AlphaShapeCache> _alphaShapeCache = new Dictionary<int, AlphaShapeCache>();
             private double _time;
 
             internal NoiseFieldDriver(NoiseFieldModule mod, bool editorPreview)
             {
                 _mod = mod;
                 _editorPreview = editorPreview;
+                _host = AdofaiHost.For(mod._core);
             }
 
             public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances) { }
@@ -870,7 +661,7 @@ namespace PEV.Events.NoiseField
                     return;
                 }
 
-                NativeDecorationInterop.CollectParticleEmitters(_emitters);
+                CollectParticleEmitters();
                 bool hasInstances = _instances != null && _instances.Count > 0;
                 if (!hasInstances && _emitters.Count == 0)
                 {
@@ -881,7 +672,7 @@ namespace PEV.Events.NoiseField
 
                 foreach (var l in _layers.Values) l.ResetFrameInput();
 
-                float tileSize = NativeDecorationInterop.ResolveTileSize();
+                float tileSize = _host.Tiles.TileSize;
                 Sprite carrierSprite = _mod.EnsureCarrierSprite(tileSize);
 
                 float screenAspect = Mathf.Max(0.1f, cam.aspect);
@@ -894,19 +685,24 @@ namespace PEV.Events.NoiseField
                     {
                         var inst = _instances[i];
                         if (inst == null || !inst.Enabled || inst.Kind != EventKind.Decoration) continue;
-                        if (!_mod._core.DecorationVisuals.TryGetVisual(inst.Uid, out var vis) || vis.Transform == null) continue;
+                        if (!_host.Decorations.TryGetByUid(inst.Uid, out var decoration)) continue;
+                        if (!(decoration is VisualDecorationView visual) || visual.Transform == null) continue;
 
                         Vector2 anchorSign = ResolveAnchorSign(inst.GetString("anchor", "Center"));
 
                         // Sync the native AddDecoration carrier sprite & collider so 100%x100% == 1x1 tile
                         // in both editor selection gizmos/clickboxes and rendered output.
-                        NativeDecorationInterop.SyncDecorationBounds(vis.GameObject, vis.NativeRenderer, carrierSprite, tileSize, anchorSign);
+                        SyncDecorationCarrier(visual, carrierSprite, tileSize, anchorSign);
 
-                        if (!vis.IsVisible) continue;
+                        if (!visual.IsVisible) continue;
 
-                        bool isCircle = string.Equals(inst.GetString("shape", "Rect"), "Circle", StringComparison.OrdinalIgnoreCase);
-                        int unityLayer = vis.NativeRenderer != null ? vis.NativeRenderer.gameObject.layer : (vis.Depth >= 0 ? 9 : 7);
-                        var layerKey = new LayerKey(vis.SortingLayerId, vis.SortingOrder, unityLayer);
+                        string shape = inst.GetString("shape", "Rect") ?? "Rect";
+                        bool isCircle = string.Equals(shape, "Circle", StringComparison.OrdinalIgnoreCase);
+                        SpriteRenderer nativeRenderer = visual.SpriteRenderer;
+                        int sortingLayerId = nativeRenderer != null ? nativeRenderer.sortingLayerID : 0;
+                        int sortingOrder = nativeRenderer != null ? nativeRenderer.sortingOrder : 0;
+                        int unityLayer = nativeRenderer != null ? nativeRenderer.gameObject.layer : (visual.Depth >= 0 ? 9 : 7);
+                        var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer);
 
                         var phase = ResolvePhase(inst.Tag);
                         bool active = phase == FieldPhase.Active;
@@ -925,12 +721,27 @@ namespace PEV.Events.NoiseField
                                 emitterTag, cam, screenAspect, layerKey,
                                 coastWidth, outlineWidth, animSpeed,
                                 active, ready, inverted, isCircle,
-                                vis.Tint, vis.Opacity, touchOpacity, touchSize);
+                                visual.RendererColor, visual.Opacity, touchOpacity, touchSize);
+                            continue;
+                        }
+
+                        if (string.Equals(shape, "Mask", StringComparison.OrdinalIgnoreCase))
+                        {
+                            string maskTag = (inst.GetString("maskTag", "") ?? "").Trim();
+                            float maskThreshold = Mathf.Clamp(inst.GetFloat("maskThreshold", 0.5f), 0.05f, 0.95f);
+                            if (maskTag.Length > 0)
+                            {
+                                EmitAlphaMaskTargets(
+                                    maskTag, maskThreshold, cam, screenAspect, layerKey,
+                                    coastWidth, outlineWidth, animSpeed,
+                                    active, ready, inverted,
+                                    visual.RendererColor, visual.Opacity, touchOpacity, touchSize);
+                            }
                             continue;
                         }
 
                         // Prefer NativeRenderer.transform (childTransform) so native pivotOffset is honored identically to vanilla decorations.
-                        Transform baseTr = vis.NativeRenderer != null ? vis.NativeRenderer.transform : vis.Transform;
+                        Transform baseTr = nativeRenderer != null ? nativeRenderer.transform : visual.Transform;
                         float halfWorldX = 0.5f * tileSize * Mathf.Abs(baseTr.lossyScale.x);
                         float halfWorldY = 0.5f * tileSize * Mathf.Abs(baseTr.lossyScale.y);
                         if (halfWorldX <= 1e-5f || halfWorldY <= 1e-5f) continue;
@@ -943,7 +754,7 @@ namespace PEV.Events.NoiseField
                             cam, screenAspect, layerKey, cWorld, worldRight, worldUp,
                             coastWidth, outlineWidth, animSpeed,
                             active, ready, inverted, isCircle, fromParticle: false,
-                            vis.Tint, vis.Opacity, touchOpacity, touchSize);
+                            visual.RendererColor, visual.Opacity, touchOpacity, touchSize);
                     }
                 }
 
@@ -952,11 +763,13 @@ namespace PEV.Events.NoiseField
                 for (int e = 0; e < _emitters.Count; e++)
                 {
                     var em = _emitters[e];
-                    if (!em.IsNoiseFieldImage || _boundRenderers.Contains(em.Renderer)) continue;
-                    var layerKey = new LayerKey(em.Renderer.sortingLayerID, em.Renderer.sortingOrder, em.System.gameObject.layer);
-                    _frameSuppressed.Add(em.Renderer);
+                    var renderer = em.ParticleRenderer;
+                    if (renderer == null || !string.Equals(em.DecorationImage, NoiseFieldVirtualImage, StringComparison.OrdinalIgnoreCase) ||
+                        _boundRenderers.Contains(renderer)) continue;
+                    var layerKey = new LayerKey(renderer.sortingLayerID, renderer.sortingOrder, em.ParticleSystem.gameObject.layer);
+                    _frameSuppressed[renderer] = em;
                     EmitFromParticleSystem(
-                        em.System, cam, screenAspect, layerKey,
+                        em, cam, screenAspect, layerKey,
                         coastWidth: 0.5f, outlineWidth: 0.045f, animSpeed: 1f,
                         active: true, ready: false, inverted: false, isCircle: true,
                         baseTint: DefaultFieldColor, baseOpacity: 1f, touchOpacity: 1f, touchSize: 1f);
@@ -1014,12 +827,13 @@ namespace PEV.Events.NoiseField
                 for (int e = 0; e < _emitters.Count; e++)
                 {
                     var em = _emitters[e];
-                    if (em.Tags == null || em.Tags.Count == 0) continue;
+                    string[] tags = em.Tags;
+                    if (tags == null || tags.Length == 0) continue;
                     bool matched = false;
                     for (int w = 0; w < wanted.Length; w++)
                     {
                         string token = wanted[w];
-                        if (token != "NO TAG" && em.Tags.Contains(token))
+                        if (token != "NO TAG" && Array.IndexOf(tags, token) >= 0)
                         {
                             matched = true;
                             break;
@@ -1027,10 +841,12 @@ namespace PEV.Events.NoiseField
                     }
                     if (!matched) continue;
 
-                    _boundRenderers.Add(em.Renderer);
-                    _frameSuppressed.Add(em.Renderer);
+                    var renderer = em.ParticleRenderer;
+                    if (renderer == null) continue;
+                    _boundRenderers.Add(renderer);
+                    _frameSuppressed[renderer] = em;
                     EmitFromParticleSystem(
-                        em.System, cam, screenAspect, layerKey,
+                        em, cam, screenAspect, layerKey,
                         coastWidth, outlineWidth, animSpeed,
                         active, ready, inverted, isCircle,
                         baseTint, baseOpacity, touchOpacity, touchSize);
@@ -1038,7 +854,7 @@ namespace PEV.Events.NoiseField
             }
 
             private void EmitFromParticleSystem(
-                ParticleSystem ps,
+                ParticleDecorationView emitter,
                 Camera cam,
                 float screenAspect,
                 LayerKey layerKey,
@@ -1054,50 +870,50 @@ namespace PEV.Events.NoiseField
                 float touchOpacity,
                 float touchSize)
             {
-                if (ps == null || ps.particleCount <= 0) return;
+                if (emitter == null) return;
+                ParticleSystem ps = emitter.ParticleSystem;
+                if (ps == null) return;
 
-                int count = ps.GetParticles(_particleBuffer, MaxParticlesPerEmitter);
-                if (count <= 0) return;
+                ParticleSnapshot snapshot = _host.Particles.ReadSnapshot(emitter, MaxParticlesPerEmitter);
+                if (snapshot.TotalParticleCount <= 0 || snapshot.Particles.Length == 0) return;
 
-                var main = ps.main;
-                var simSpace = main.simulationSpace;
                 Transform psTr = ps.transform;
-                Transform customSpace = main.customSimulationSpace;
+                Transform customSpace = ps.main.customSimulationSpace;
 
                 Vector3 sizeScale = Vector3.one;
-                if (main.scalingMode == ParticleSystemScalingMode.Hierarchy)
+                if (snapshot.ScalingMode == ParticleSystemScalingMode.Hierarchy)
                     sizeScale = psTr.lossyScale;
-                else if (main.scalingMode == ParticleSystemScalingMode.Local)
+                else if (snapshot.ScalingMode == ParticleSystemScalingMode.Local)
                     sizeScale = psTr.localScale;
 
-                for (int pIdx = 0; pIdx < count; pIdx++)
+                for (int pIdx = 0; pIdx < snapshot.Particles.Length; pIdx++)
                 {
-                    var p = _particleBuffer[pIdx];
-                    Color32 pc = p.GetCurrentColor(ps);
+                    ParticleSample p = snapshot.Particles[pIdx];
+                    Color32 pc = p.Color;
                     float opacity = baseOpacity * (pc.a / 255f);
                     if (opacity <= 0.002f) continue;
 
-                    Vector3 s3 = p.GetCurrentSize3D(ps);
+                    Vector3 s3 = p.Size3D;
                     float halfWorldX = 0.5f * Mathf.Abs(s3.x * sizeScale.x);
                     float halfWorldY = 0.5f * Mathf.Abs(s3.y * sizeScale.y);
                     if (halfWorldX <= 1e-4f || halfWorldY <= 1e-4f) continue;
 
                     Vector3 cWorld;
                     Quaternion baseRot;
-                    if (simSpace == ParticleSystemSimulationSpace.World)
+                    if (snapshot.SimulationSpace == ParticleSystemSimulationSpace.World)
                     {
-                        cWorld = p.position;
-                        baseRot = Quaternion.Euler(0f, 0f, -p.rotation3D.z);
+                        cWorld = p.Position;
+                        baseRot = Quaternion.Euler(0f, 0f, -p.Rotation3D.z);
                     }
-                    else if (simSpace == ParticleSystemSimulationSpace.Custom && customSpace != null)
+                    else if (snapshot.SimulationSpace == ParticleSystemSimulationSpace.Custom && customSpace != null)
                     {
-                        cWorld = customSpace.TransformPoint(p.position);
-                        baseRot = customSpace.rotation * Quaternion.Euler(0f, 0f, -p.rotation3D.z);
+                        cWorld = customSpace.TransformPoint(p.Position);
+                        baseRot = customSpace.rotation * Quaternion.Euler(0f, 0f, -p.Rotation3D.z);
                     }
                     else
                     {
-                        cWorld = psTr.TransformPoint(p.position);
-                        baseRot = psTr.rotation * Quaternion.Euler(0f, 0f, -p.rotation3D.z);
+                        cWorld = psTr.TransformPoint(p.Position);
+                        baseRot = psTr.rotation * Quaternion.Euler(0f, 0f, -p.Rotation3D.z);
                     }
 
                     Vector3 worldRight = baseRot * Vector3.right * halfWorldX;
@@ -1286,35 +1102,496 @@ namespace PEV.Events.NoiseField
                 }
             }
 
+            private void EmitAlphaMaskTargets(
+                string maskTag,
+                float threshold,
+                Camera cam,
+                float screenAspect,
+                LayerKey layerKey,
+                float coastWidth,
+                float outlineWidth,
+                float animSpeed,
+                bool active,
+                bool ready,
+                bool inverted,
+                Color tint,
+                float opacity,
+                float touchOpacity,
+                float touchSize)
+            {
+                IReadOnlyList<DecorationView> targets = _host.Decorations.FindByTag(maskTag);
+                for (int t = 0; t < targets.Count; t++)
+                {
+                    DecorationView target = targets[t];
+                    if (target == null || !target.IsAlive) continue;
+                    if (!TryGetAlphaShape(target, out AlphaShapeCache shape) ||
+                        shape == null || !shape.HasAlpha || shape.Width <= 0 || shape.Height <= 0)
+                        continue;
+
+                    Vector3 center;
+                    Vector3 right;
+                    Vector3 up;
+                    bool flipX = false;
+                    bool flipY = false;
+                    if (target is VisualDecorationView visual)
+                    {
+                        SpriteRenderer renderer = visual.SpriteRenderer;
+                        Sprite sprite = visual.Sprite;
+                        if (renderer == null || sprite == null) continue;
+                        Transform tr = renderer.transform;
+                        center = tr.TransformPoint(sprite.bounds.center);
+                        float sx = Mathf.Abs(tr.lossyScale.x);
+                        float sy = Mathf.Abs(tr.lossyScale.y);
+                        right = tr.right * (sprite.bounds.extents.x * sx);
+                        up = tr.up * (sprite.bounds.extents.y * sy);
+                        flipX = renderer.flipX;
+                        flipY = renderer.flipY;
+                    }
+                    else if (target is TextDecorationView textView)
+                    {
+                        Text text = textView.Text;
+                        if (text == null) continue;
+                        var corners = new Vector3[4];
+                        text.rectTransform.GetWorldCorners(corners);
+                        center = (corners[0] + corners[2]) * 0.5f;
+                        right = (corners[3] - corners[0]) * 0.5f;
+                        up = (corners[1] - corners[0]) * 0.5f;
+                    }
+                    else
+                    {
+                        continue;
+                    }
+
+                    if (right.sqrMagnitude <= 1e-10f || up.sqrMagnitude <= 1e-10f) continue;
+                    if (!IsShiftedBoxVisible(cam, center, right, up)) continue;
+
+                    Vector3 cVp = cam.WorldToViewportPoint(center);
+                    Vector3 rxVp = cam.WorldToViewportPoint(center + right);
+                    Vector3 uyVp = cam.WorldToViewportPoint(center + up);
+                    if (!Finite(cVp.z) || !Finite(rxVp.z) || !Finite(uyVp.z)) continue;
+                    float cx = cVp.x * 2f - 1f;
+                    float cy = (cVp.y * 2f - 1f) / screenAspect;
+                    Vector2 xAxis = new Vector2((rxVp.x - cVp.x) * 2f, (rxVp.y - cVp.y) * 2f / screenAspect);
+                    Vector2 yAxis = new Vector2((uyVp.x - cVp.x) * 2f, (uyVp.y - cVp.y) * 2f / screenAspect);
+                    float hx = xAxis.magnitude;
+                    float hy = yAxis.magnitude;
+                    if (!Finite(cx) || !Finite(cy) || !Finite(hx) || !Finite(hy) || hx <= 1e-5f || hy <= 1e-5f) continue;
+                    float angleRadians = Mathf.Atan2(xAxis.y, xAxis.x);
+
+                    AddAlphaShapeAreas(
+                        layerKey, shape, flipX, flipY, threshold,
+                        cx, cy, hx, hy, angleRadians,
+                        coastWidth, outlineWidth, animSpeed,
+                        active, ready, inverted, tint, opacity, touchOpacity, touchSize);
+                }
+            }
+
+            private void AddAlphaShapeAreas(
+                LayerKey layerKey,
+                AlphaShapeCache shape,
+                bool flipX,
+                bool flipY,
+                float threshold,
+                float cx,
+                float cy,
+                float hx,
+                float hy,
+                float angleRadians,
+                float coastWidth,
+                float outlineWidth,
+                float animSpeed,
+                bool active,
+                bool ready,
+                bool inverted,
+                Color tint,
+                float opacity,
+                float touchOpacity,
+                float touchSize)
+            {
+                if (!_layers.TryGetValue(layerKey, out DepthLayerState layer))
+                    _layers[layerKey] = layer = new DepthLayerState(layerKey);
+
+                int remaining = Mathf.Min(
+                    MaxTotalGpuAreasPerLayer - layer.GpuAreas.Count,
+                    MaxTotalAreasPerLayer - layer.Areas.Count);
+                if (remaining <= 0) return;
+
+                float cos = Mathf.Cos(angleRadians);
+                float sin = Mathf.Sin(angleRadians);
+                uint flags = (active ? 1u : 0u) | (inverted ? 2u : 0u) | (ready ? 4u : 0u);
+                int width = shape.Width;
+                int height = shape.Height;
+                float[] alpha = shape.Alpha;
+                int added = 0;
+
+                for (int y = 0; y < height && added < remaining; y++)
+                {
+                    int row = y * width;
+                    int x = 0;
+                    while (x < width && added < remaining)
+                    {
+                        while (x < width && alpha[row + x] < threshold) x++;
+                        if (x >= width) break;
+                        int runStart = x;
+                        while (x < width && alpha[row + x] >= threshold) x++;
+                        int runEnd = x;
+
+                        int destX0 = flipX ? width - runEnd : runStart;
+                        int destX1 = flipX ? width - runStart : runEnd;
+                        int destY = flipY ? height - 1 - y : y;
+
+                        float lx = ((destX0 + destX1) * 0.5f / width * 2f - 1f) * hx;
+                        float ly = ((destY + 0.5f) / height * 2f - 1f) * hy;
+                        float subHx = hx * (destX1 - destX0) / width + hx * 0.35f / width;
+                        float subHy = hy / height + hy * 0.35f / height;
+                        var gpu = new AreaGpu
+                        {
+                            cx = cx + cos * lx - sin * ly,
+                            cy = cy + sin * lx + cos * ly,
+                            hx = subHx,
+                            hy = subHy,
+                            angleRadians = angleRadians,
+                            yScale = 1f,
+                            opacity = opacity,
+                            flags = flags
+                        };
+
+                        if (added == 0)
+                        {
+                            if (layer.Areas.Count == 0)
+                            {
+                                layer.CoastWidth = coastWidth;
+                                layer.OutlineWidth = outlineWidth;
+                                layer.AnimSpeed = animSpeed;
+                            }
+                            if (active || ready) layer.HasActiveOrReady = true;
+                            else layer.HasDisabled = true;
+                            if (Mathf.Abs(tint.r - DefaultFieldColor.r) > 0.03f ||
+                                Mathf.Abs(tint.g - DefaultFieldColor.g) > 0.03f ||
+                                Mathf.Abs(tint.b - DefaultFieldColor.b) > 0.03f)
+                                layer.Colored = true;
+                        }
+
+                        layer.GpuAreas.Add(gpu);
+                        layer.Areas.Add(new AreaMeta
+                        {
+                            Gpu = gpu,
+                            Color = tint,
+                            TouchOpacity = touchOpacity,
+                            TouchSize = touchSize,
+                            IsActive = active,
+                            IsInverted = inverted,
+                            IsReady = ready,
+                            IsCircle = false
+                        });
+                        added++;
+                    }
+                }
+            }
+
+            private bool TryGetAlphaShape(DecorationView target, out AlphaShapeCache cache)
+            {
+                cache = null;
+                if (target == null || !target.IsAlive || target.GameObject == null) return false;
+                int id = target.GameObject.GetInstanceID();
+                if (_alphaShapeCache.TryGetValue(id, out AlphaShapeCache existing) && AlphaCacheMatches(existing, target))
+                {
+                    cache = existing;
+                    return cache.HasAlpha;
+                }
+
+                var built = new AlphaShapeCache { Kind = target.Kind };
+                if (target is VisualDecorationView visual)
+                {
+                    built.Sprite = visual.Sprite;
+                    if (built.Sprite == null) return false;
+                    if (!CaptureSpriteAlpha(built.Sprite, out built.Width, out built.Height, out built.Alpha))
+                        return false;
+                }
+                else if (target is TextDecorationView textView)
+                {
+                    Text source = textView.Text;
+                    if (source == null) return false;
+                    built.TextValue = source.text;
+                    built.Font = source.font;
+                    built.FontSize = source.fontSize;
+                    built.FontStyle = source.fontStyle;
+                    built.Alignment = source.alignment;
+                    built.LineSpacing = source.lineSpacing;
+                    built.SupportRichText = source.supportRichText;
+                    built.HorizontalOverflow = source.horizontalOverflow;
+                    built.VerticalOverflow = source.verticalOverflow;
+                    built.ResizeTextForBestFit = source.resizeTextForBestFit;
+                    built.ResizeTextMinSize = source.resizeTextMinSize;
+                    built.ResizeTextMaxSize = source.resizeTextMaxSize;
+                    built.RectSize = source.rectTransform.rect.size;
+                    if (!CaptureTextAlpha(source, out built.Width, out built.Height, out built.Alpha))
+                        return false;
+                }
+                else
+                {
+                    return false;
+                }
+
+                built.HasAlpha = HasAnyAlpha(built.Alpha);
+                _alphaShapeCache[id] = built;
+                cache = built;
+                return built.HasAlpha;
+            }
+
+            private static bool AlphaCacheMatches(AlphaShapeCache cache, DecorationView target)
+            {
+                if (cache == null || cache.Kind != target.Kind) return false;
+                if (target is VisualDecorationView visual) return cache.Sprite != null && cache.Sprite == visual.Sprite;
+                if (target is TextDecorationView textView)
+                {
+                    Text text = textView.Text;
+                    if (text == null) return false;
+                    return cache.TextValue == text.text &&
+                           cache.Font == text.font &&
+                           cache.FontSize == text.fontSize &&
+                           cache.FontStyle == text.fontStyle &&
+                           cache.Alignment == text.alignment &&
+                           cache.LineSpacing == text.lineSpacing &&
+                           cache.SupportRichText == text.supportRichText &&
+                           cache.HorizontalOverflow == text.horizontalOverflow &&
+                           cache.VerticalOverflow == text.verticalOverflow &&
+                           cache.ResizeTextForBestFit == text.resizeTextForBestFit &&
+                           cache.ResizeTextMinSize == text.resizeTextMinSize &&
+                           cache.ResizeTextMaxSize == text.resizeTextMaxSize &&
+                           cache.RectSize == text.rectTransform.rect.size;
+                }
+                return false;
+            }
+
+            private static bool HasAnyAlpha(float[] alpha)
+            {
+                if (alpha == null) return false;
+                for (int i = 0; i < alpha.Length; i++)
+                    if (alpha[i] > 0.01f) return true;
+                return false;
+            }
+
+            private static bool CaptureSpriteAlpha(Sprite sprite, out int width, out int height, out float[] alpha)
+            {
+                width = 0;
+                height = 0;
+                alpha = null;
+                if (sprite == null || sprite.texture == null) return false;
+                Rect textureRect = sprite.textureRect;
+                if (textureRect.width <= 0f || textureRect.height <= 0f) return false;
+                float downscale = Mathf.Min(1f,
+                    (float)MaxMaskAlphaDimension / Mathf.Max(textureRect.width, textureRect.height));
+                width = Mathf.Clamp(Mathf.RoundToInt(textureRect.width * downscale), 4, MaxMaskAlphaDimension);
+                height = Mathf.Clamp(Mathf.RoundToInt(textureRect.height * downscale), 4, MaxMaskAlphaDimension);
+
+                RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                RenderTexture previous = RenderTexture.active;
+                Texture2D readback = null;
+                try
+                {
+                    Texture2D source = sprite.texture;
+                    float sw = Mathf.Max(1, source.width);
+                    float sh = Mathf.Max(1, source.height);
+                    Graphics.Blit(source, rt,
+                        new Vector2(textureRect.width / sw, textureRect.height / sh),
+                        new Vector2(textureRect.x / sw, textureRect.y / sh));
+                    RenderTexture.active = rt;
+                    readback = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
+                    readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
+                    readback.Apply(false, false);
+                    Color32[] pixels = readback.GetPixels32();
+                    alpha = new float[pixels.Length];
+                    for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a / 255f;
+                    return true;
+                }
+                catch
+                {
+                    alpha = null;
+                    width = 0;
+                    height = 0;
+                    return false;
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                    if (readback != null) UnityEngine.Object.Destroy(readback);
+                    RenderTexture.ReleaseTemporary(rt);
+                }
+            }
+
+            private static bool CaptureTextAlpha(Text source, out int width, out int height, out float[] alpha)
+            {
+                width = 0;
+                height = 0;
+                alpha = null;
+                if (source == null || source.font == null) return false;
+                Rect sourceRect = source.rectTransform.rect;
+                float sourceW = Mathf.Max(1f, sourceRect.width);
+                float sourceH = Mathf.Max(1f, sourceRect.height);
+                float downscale = Mathf.Min(1f, (float)MaxMaskAlphaDimension / Mathf.Max(sourceW, sourceH));
+                width = Mathf.Clamp(Mathf.RoundToInt(sourceW * downscale), 4, MaxMaskAlphaDimension);
+                height = Mathf.Clamp(Mathf.RoundToInt(sourceH * downscale), 4, MaxMaskAlphaDimension);
+
+                RenderTexture rt = RenderTexture.GetTemporary(width, height, 0, RenderTextureFormat.ARGB32, RenderTextureReadWrite.Linear);
+                RenderTexture previous = RenderTexture.active;
+                GameObject root = null;
+                Texture2D readback = null;
+                Camera cam = null;
+                try
+                {
+                    var canvasObject = new GameObject("PEV.NoiseField.MaskCanvas",
+                        typeof(RectTransform), typeof(Canvas), typeof(CanvasRenderer));
+                    root = canvasObject;
+                    root.layer = 31;
+                    root.hideFlags = HideFlags.HideAndDontSave;
+                    var canvas = root.GetComponent<Canvas>();
+                    canvas.renderMode = RenderMode.WorldSpace;
+                    canvas.pixelPerfect = false;
+                    var canvasRect = (RectTransform)root.transform;
+                    canvasRect.sizeDelta = new Vector2(sourceW, sourceH);
+                    canvasRect.localScale = Vector3.one;
+                    canvasRect.position = Vector3.zero;
+
+                    var camObject = new GameObject("PEV.NoiseField.MaskCamera", typeof(Camera));
+                    camObject.layer = 31;
+                    camObject.hideFlags = HideFlags.HideAndDontSave;
+                    camObject.transform.SetParent(root.transform, false);
+                    camObject.transform.localPosition = new Vector3(0f, 0f, -10f);
+                    cam = camObject.GetComponent<Camera>();
+                    cam.enabled = false;
+                    cam.orthographic = true;
+                    cam.orthographicSize = sourceH * 0.5f;
+                    cam.aspect = sourceW / sourceH;
+                    cam.nearClipPlane = 0.1f;
+                    cam.farClipPlane = 20f;
+                    cam.clearFlags = CameraClearFlags.SolidColor;
+                    cam.backgroundColor = new Color(0f, 0f, 0f, 0f);
+                    cam.cullingMask = 1 << 31;
+                    cam.allowHDR = false;
+                    cam.allowMSAA = false;
+                    cam.useOcclusionCulling = false;
+                    canvas.worldCamera = cam;
+
+                    var textObject = new GameObject("PEV.NoiseField.MaskText",
+                        typeof(RectTransform), typeof(CanvasRenderer), typeof(Text));
+                    textObject.layer = 31;
+                    textObject.hideFlags = HideFlags.HideAndDontSave;
+                    textObject.transform.SetParent(root.transform, false);
+                    Text copy = textObject.GetComponent<Text>();
+                    copy.font = source.font;
+                    copy.text = source.text ?? string.Empty;
+                    copy.fontSize = source.fontSize;
+                    copy.fontStyle = source.fontStyle;
+                    copy.alignment = source.alignment;
+                    copy.lineSpacing = source.lineSpacing;
+                    copy.supportRichText = source.supportRichText;
+                    copy.horizontalOverflow = source.horizontalOverflow;
+                    copy.verticalOverflow = source.verticalOverflow;
+                    copy.resizeTextForBestFit = source.resizeTextForBestFit;
+                    copy.resizeTextMinSize = source.resizeTextMinSize;
+                    copy.resizeTextMaxSize = source.resizeTextMaxSize;
+                    copy.color = Color.white;
+                    copy.raycastTarget = false;
+                    copy.maskable = false;
+                    var copyRect = (RectTransform)textObject.transform;
+                    copyRect.anchorMin = Vector2.zero;
+                    copyRect.anchorMax = Vector2.one;
+                    copyRect.offsetMin = Vector2.zero;
+                    copyRect.offsetMax = Vector2.zero;
+                    copyRect.pivot = new Vector2(0.5f, 0.5f);
+
+                    Canvas.ForceUpdateCanvases();
+                    cam.targetTexture = rt;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    readback = new Texture2D(width, height, TextureFormat.RGBA32, false, true);
+                    readback.ReadPixels(new Rect(0f, 0f, width, height), 0, 0, false);
+                    readback.Apply(false, false);
+                    Color32[] pixels = readback.GetPixels32();
+                    alpha = new float[pixels.Length];
+                    for (int i = 0; i < pixels.Length; i++) alpha[i] = pixels[i].a / 255f;
+                    return true;
+                }
+                catch
+                {
+                    alpha = null;
+                    width = 0;
+                    height = 0;
+                    return false;
+                }
+                finally
+                {
+                    if (cam != null) cam.targetTexture = null;
+                    RenderTexture.active = previous;
+                    if (readback != null) UnityEngine.Object.Destroy(readback);
+                    RenderTexture.ReleaseTemporary(rt);
+                    if (root != null) UnityEngine.Object.Destroy(root);
+                }
+            }
+
+            private void CollectParticleEmitters()
+            {
+                _emitters.Clear();
+                var particles = _host.Particles.All;
+                for (int i = 0; i < particles.Count; i++)
+                {
+                    ParticleDecorationView emitter = particles[i];
+                    if (emitter == null || !emitter.IsAlive || emitter.IsPreview) continue;
+                    ParticleSystem system = emitter.ParticleSystem;
+                    if (system == null || !system.gameObject.activeInHierarchy || emitter.ParticleRenderer == null) continue;
+                    _emitters.Add(emitter);
+                }
+            }
+
+            private static void SyncDecorationCarrier(
+                VisualDecorationView visual, Sprite carrierSprite, float tileSize, Vector2 anchorSign)
+            {
+                if (visual == null || carrierSprite == null) return;
+                SpriteRenderer renderer = visual.SpriteRenderer;
+                if (renderer == null) return;
+                bool spriteChanged = !ReferenceEquals(renderer.sprite, carrierSprite);
+                if (spriteChanged)
+                {
+                    visual.SetSprite(carrierSprite);
+                    visual.TrySetSpriteUnscaledSize(new Vector2(tileSize, tileSize));
+                }
+                visual.SetEditorCollider(
+                    new Vector2(tileSize, tileSize),
+                    new Vector2(anchorSign.x * 0.5f * tileSize, anchorSign.y * 0.5f * tileSize));
+            }
+
             private void SyncSuppressedRenderers()
             {
-                _restoreScratch.Clear();
-                foreach (var r in _suppressedRenderers)
+                _leaseScratch.Clear();
+                foreach (var entry in _particleLeases)
                 {
-                    if (r == null || !_frameSuppressed.Contains(r))
-                        _restoreScratch.Add(r);
+                    if (entry.Key == null || !_frameSuppressed.ContainsKey(entry.Key))
+                        _leaseScratch.Add(entry.Key);
                 }
-                for (int i = 0; i < _restoreScratch.Count; i++)
+                for (int i = 0; i < _leaseScratch.Count; i++)
                 {
-                    var r = _restoreScratch[i];
-                    _suppressedRenderers.Remove(r);
-                    if (r != null) r.enabled = true;
+                    var renderer = _leaseScratch[i];
+                    if (_particleLeases.TryGetValue(renderer, out var lease))
+                    {
+                        _particleLeases.Remove(renderer);
+                        if (lease != null) lease.Dispose();
+                    }
                 }
-                foreach (var r in _frameSuppressed)
+                foreach (var entry in _frameSuppressed)
                 {
-                    if (r == null) continue;
-                    if (r.enabled) r.enabled = false;
-                    _suppressedRenderers.Add(r);
+                    if (entry.Key == null || _particleLeases.ContainsKey(entry.Key)) continue;
+                    _particleLeases[entry.Key] = _host.Particles.SuppressRenderer(entry.Value);
                 }
             }
 
             private void RestoreAllSuppressedRenderers()
             {
-                foreach (var r in _suppressedRenderers)
+                foreach (var entry in _particleLeases)
                 {
-                    if (r != null) r.enabled = true;
+                    if (entry.Value != null) entry.Value.Dispose();
                 }
-                _suppressedRenderers.Clear();
+                _particleLeases.Clear();
                 _frameSuppressed.Clear();
                 _boundRenderers.Clear();
             }

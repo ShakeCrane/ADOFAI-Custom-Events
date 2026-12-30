@@ -255,4 +255,55 @@ class V2PurityAndPackagingTests(unittest.TestCase):
         quad = (REPO / "src/PEV.EventSDK/Visual/QuadVisualHelpers.cs").read_text(encoding="utf-8-sig")
         self.assertIn("HideAndDontSave", quad, "UnitQuad Mesh missing HideFlags.HideAndDontSave")
 
+    def test_noise_shader_sources_expose_stencil_controls_with_preserving_defaults(self):
+        """NF-1: the source template exposes stencil knobs without changing default appearance."""
+        folder = REPO / "src/UnityShaders/Runtime/Generated"
+        shaders = sorted(folder.glob("PEVNoise_*.shader"))
+        self.assertEqual(len(shaders), 10)
+        required = [
+            '_Stencil ("Stencil ID", Float) = 0',
+            '_StencilComp ("Stencil Comparison", Float) = 8',
+            '_StencilOp ("Stencil Operation", Float) = 0',
+            '_StencilReadMask ("Stencil Read Mask", Float) = 255',
+            '_StencilWriteMask ("Stencil Write Mask", Float) = 255',
+            '_ColorMask ("Color Mask", Float) = 15',
+            'Ref [_Stencil]',
+            'ReadMask [_StencilReadMask]',
+            'WriteMask [_StencilWriteMask]',
+            'Comp [_StencilComp]',
+            'Pass [_StencilOp]',
+            'ColorMask [_ColorMask]',
+        ]
+        for shader in shaders:
+            text = shader.read_text(encoding="utf-8")
+            self.assertIn("Stencil {", text, shader.name)
+            for token in required:
+                self.assertIn(token, text, f"{shader.name}: missing {token}")
+        template = (REPO / "tools/generate_noise_unity_shaders.py").read_text(encoding="utf-8")
+        self.assertIn("_StencilComp", template)
+        self.assertIn("_ColorMask", template)
 
+    def test_noise_field_uses_host_layer_without_handwritten_reflection(self):
+        """NF-2: the event uses the standard host and keeps its new shape params additive."""
+        source = (REPO / "src/Events/NoiseField.event/NoiseFieldModule.cs").read_text(encoding="utf-8-sig")
+        self.assertIn("AdofaiHost.For(", source)
+        for forbidden in ("FindHostType", "NativeDecorationInterop", "System.Reflection",
+                          "BindingFlags", ".GetField(", ".GetProperty(", "Type.GetType("):
+            self.assertNotIn(forbidden, source, f"NoiseField must not hand-reflect: {forbidden}")
+        csproj = (REPO / "src/Events/NoiseField.event/NoiseField.Module.csproj").read_text(encoding="utf-8-sig")
+        self.assertIn(r"PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj", csproj)
+        self.assertIn("PrunePackageRuntime", csproj)
+        runtime = sorted(p.name for p in (REPO / "src/Events/NoiseField.event/runtime").glob("*") if p.is_file())
+        self.assertEqual(runtime, ["NoiseField.Module.dll", "PEV.Host.ADOFAI.dll"])
+
+        manifest = json.loads((REPO / "src/Events/NoiseField.event/manifest.json").read_text(encoding="utf-8"))
+        self.assertEqual(manifest["version"], "2.2.0")
+        event = next(e for e in manifest["events"] if e["id"] == "pev.noise-field")
+        params = {p["name"]: p for p in event["params"]}
+        self.assertEqual([o["value"] for o in params["shape"]["options"]], ["Rect", "Circle", "Mask"])
+        self.assertEqual(params["shape"]["default"], "Rect")
+        self.assertEqual(params["maskTag"]["type"], "String")
+        self.assertEqual(params["maskTag"]["default"], "")
+        self.assertEqual(params["maskThreshold"]["default"], 0.5)
+        self.assertEqual(set(event["decoration"]["hideNative"]),
+                         {"blendMode", "maskingType", "maskingTarget"})

@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "packageId": "pev.noise-field",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "runtime": {
     "tier": "native",
     "assembly": "runtime/NoiseField.Module.dll",
@@ -46,7 +46,8 @@
           "order": 0,
           "options": [
             { "value": "Rect",   "label": { "en": "Rectangle", "zh-CN": "矩形" } },
-            { "value": "Circle", "label": { "en": "Circle",    "zh-CN": "圆形" } }
+            { "value": "Circle", "label": { "en": "Circle",    "zh-CN": "圆形" } },
+            { "value": "Mask",   "label": { "en": "Alpha Mask", "zh-CN": "Alpha 轮廓遮罩" } }
           ],
           "label": { "en": "Shape", "zh-CN": "形状" }
         },
@@ -75,7 +76,9 @@
         { "name": "touchOpacity", "type": "Float", "default": 1, "min": 0, "max": 1, "group": "DepthStyle", "order": 5, "label": { "en": "Contact Opacity", "zh-CN": "触点透明度" } },
         { "name": "touchSize", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 6, "label": { "en": "Contact Size", "zh-CN": "触点大小" } },
         { "name": "animationSpeed", "type": "Float", "default": 1, "min": 0, "max": 3, "group": "DepthStyle", "order": 7, "label": { "en": "Animation Speed", "zh-CN": "动画速度" } },
-        { "name": "emitterTag", "type": "String", "default": "", "group": "DepthStyle", "order": 8, "label": { "en": "Particle Emitter Tag", "zh-CN": "粒子发射器标签" } }
+        { "name": "emitterTag", "type": "String", "default": "", "group": "DepthStyle", "order": 8, "label": { "en": "Particle Emitter Tag", "zh-CN": "粒子发射器标签" } },
+        { "name": "maskTag", "type": "String", "default": "", "group": "Geometry", "order": 9, "label": { "en": "Alpha Mask Target Tag", "zh-CN": "Alpha 轮廓目标标签" } },
+        { "name": "maskThreshold", "type": "Float", "default": 0.5, "min": 0.05, "max": 0.95, "group": "Geometry", "order": 10, "label": { "en": "Alpha Mask Threshold", "zh-CN": "Alpha 轮廓阈值" } }
       ]
     },
     {
