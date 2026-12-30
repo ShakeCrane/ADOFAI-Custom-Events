@@ -9,6 +9,7 @@
     <OutputPath>runtime\</OutputPath>
     <DebugType>none</DebugType>
     <Optimize>true</Optimize>
+    <Deterministic>true</Deterministic>
     <GameDir Condition="'$(GameDir)' == ''">$(ADOFAI_GAME_DIR)</GameDir>
     <ManagedDir>$(GameDir)\A Dance of Fire and Ice_Data\Managed</ManagedDir>
   </PropertyGroup>
