@@ -7,6 +7,7 @@
 #pragma kernel ExportMasks
 #pragma kernel BuildTouch
 #pragma kernel WarpColors
+#pragma kernel ApplyNativeMask
 
 struct Area
 {
@@ -52,6 +53,9 @@ SamplerState sampler_TouchTexture;
 uint2 _TouchTextureDimensions;
 Texture2D<float4> _RawActiveColors;
 RWTexture2D<unorm float4> _WarpedActiveColors;
+Texture2D<float4> _NativeMask;
+uint _MaskMode;
+float _MaskAlphaCutoff;
 
 uint unorm8(float value)
 {
@@ -144,6 +148,29 @@ void ComposeSources(uint3 tid : SV_DispatchThreadID)
     uint readySub = aux.w == 0u ? 0u : disabledSubtract(aux.y, aux.w).y;
     _Compose[tid.xy] = uint4(active, 0u, 0u, disabled);
     _AuxCompose[tid.xy] = uint4(aux.x, readySub, disabled, 0u);
+}
+
+[numthreads(8, 8, 1)]
+void ApplyNativeMask(uint3 tid : SV_DispatchThreadID)
+{
+    if (any(tid.xy >= _Dimensions)) return;
+    if (_MaskMode != 2u && _MaskMode != 3u) return;
+    float alpha = _NativeMask.Load(int3(tid.xy, 0)).a;
+    bool inMask = alpha >= _MaskAlphaCutoff;
+    bool keep = (_MaskMode == 2u) ? inMask : !inMask;
+    if (!keep)
+    {
+        uint4 comp = _Compose[tid.xy];
+        comp.x = 0u;
+        comp.w = 0u;
+        _Compose[tid.xy] = comp;
+
+        uint4 aux = _AuxCompose[tid.xy];
+        aux.x = 0u;
+        aux.y = 0u;
+        aux.z = 0u;
+        _AuxCompose[tid.xy] = aux;
+    }
 }
 
 uint mirroredIndex(float coordinate, uint size)

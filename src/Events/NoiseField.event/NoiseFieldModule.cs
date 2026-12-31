@@ -315,7 +315,8 @@ namespace PEV.Events.NoiseField
 
             internal ComputeBuffer AreaBuffer;
             internal ComputeBuffer TouchBuffer;
-            internal RenderTexture SourcesRt, AuxSourcesRt, ComposeRt, AuxComposeRt, EffectRt, PingRt, PongRt, MainOutRt, AuxOutRt;
+            internal RenderTexture SourcesRt, AuxSourcesRt, ComposeRt, AuxComposeRt, EffectRt, PingRt, PongRt, MainOutRt, AuxOutRt, MaskRt;
+            internal readonly HashSet<string> InstanceTags = new HashSet<string>(StringComparer.Ordinal);
             internal Texture2D RawActiveColorsTex, DisabledColorsTex;
             internal RenderTexture WarpedActiveColorsRt;
             internal Color32[] ActiveColorPixels, DisabledColorPixels;
@@ -345,6 +346,7 @@ namespace PEV.Events.NoiseField
                 Areas.Clear();
                 GpuAreas.Clear();
                 GpuTouches.Clear();
+                InstanceTags.Clear();
                 HasActiveOrReady = false;
                 HasDisabled = false;
                 HasCircle = false;
@@ -426,6 +428,8 @@ namespace PEV.Events.NoiseField
                 PongRt = QuadVisualHelpers.EnsureRenderTexture(PongRt, w, h, RenderTextureFormat.RInt, true, FilterMode.Point);
                 MainOutRt = QuadVisualHelpers.EnsureRenderTexture(MainOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
                 AuxOutRt = QuadVisualHelpers.EnsureRenderTexture(AuxOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
+                if (Key.MaskMode == 2 || Key.MaskMode == 3)
+                    MaskRt = QuadVisualHelpers.EnsureRenderTexture(MaskRt, w, h, RenderTextureFormat.ARGB32, false, FilterMode.Point);
 
                 if (needColors)
                 {
@@ -474,6 +478,7 @@ namespace PEV.Events.NoiseField
                 ReleaseRt(ref ComposeRt); ReleaseRt(ref AuxComposeRt);
                 ReleaseRt(ref EffectRt); ReleaseRt(ref PingRt); ReleaseRt(ref PongRt);
                 ReleaseRt(ref MainOutRt); ReleaseRt(ref AuxOutRt);
+                ReleaseRt(ref MaskRt);
                 ReleaseRt(ref WarpedActiveColorsRt);
                 if (RawActiveColorsTex != null) { UnityEngine.Object.Destroy(RawActiveColorsTex); RawActiveColorsTex = null; }
                 if (DisabledColorsTex != null) { UnityEngine.Object.Destroy(DisabledColorsTex); DisabledColorsTex = null; }
@@ -557,6 +562,11 @@ namespace PEV.Events.NoiseField
                 new Dictionary<ParticleSystemRenderer, IParticleRendererLease>();
             private readonly List<ParticleSystemRenderer> _leaseScratch = new List<ParticleSystemRenderer>();
             private readonly Dictionary<int, AlphaShapeCache> _alphaShapeCache = new Dictionary<int, AlphaShapeCache>();
+            private readonly Dictionary<int, Mesh> _spriteMaskMeshes = new Dictionary<int, Mesh>();
+            private readonly List<(Sprite Sprite, Transform Transform)> _frameMasks = new List<(Sprite, Transform)>();
+            private CommandBuffer _maskCmd;
+            private Material _maskMaterial;
+            private MaterialPropertyBlock _maskMpb;
             private double _time;
 
             internal NoiseFieldDriver(NoiseFieldModule mod, bool editorPreview)
@@ -718,6 +728,13 @@ namespace PEV.Events.NoiseField
                         // behave as the mask and do not draw the GPU field on top.
                         if (nativeMaskMode == 1) continue;
                         var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer, nativeMaskMode, nativeMaskTag);
+                        if (!string.IsNullOrEmpty(inst.Tag))
+                        {
+                            if (!_layers.TryGetValue(layerKey, out var tagLayer))
+                                _layers[layerKey] = tagLayer = new DepthLayerState(layerKey);
+                            foreach (string token in inst.Tag.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+                                tagLayer.InstanceTags.Add(token);
+                        }
 
                         var phase = ResolvePhase(inst.Tag);
                         bool active = phase == FieldPhase.Active;
@@ -1772,6 +1789,22 @@ namespace PEV.Events.NoiseField
                 cs.SetTexture(kCompose, "_AuxCompose", layer.AuxComposeRt);
                 cs.Dispatch(kCompose, gx, gy, 1);
 
+                // 2b. ApplyNativeMask BEFORE WarpActive & DilateRing so the flowing coastline,
+                // outline, and outer glow recompute from the masked boundary instead of being stencil-chopped.
+                bool maskApplied = false;
+                if (layer.Key.MaskMode == 2 || layer.Key.MaskMode == 3)
+                {
+                    float alphaCutoff = RenderLayerNativeMask(layer, cam);
+                    int kMask = cs.FindKernel("ApplyNativeMask");
+                    cs.SetInt("_MaskMode", layer.Key.MaskMode);
+                    cs.SetFloat("_MaskAlphaCutoff", alphaCutoff);
+                    cs.SetTexture(kMask, "_NativeMask", layer.MaskRt);
+                    cs.SetTexture(kMask, "_Compose", layer.ComposeRt);
+                    cs.SetTexture(kMask, "_AuxCompose", layer.AuxComposeRt);
+                    cs.Dispatch(kMask, gx, gy, 1);
+                    maskApplied = true;
+                }
+
                 // 3. BuildTouch (planet contact ripples)
                 if (layer.GpuTouches.Count > 0)
                 {
@@ -1854,7 +1887,7 @@ namespace PEV.Events.NoiseField
                     Material secMat = layer.GetMaterial(layer.SecondaryMats, secShader);
                     if (secMat != null)
                     {
-                        BindSharedUniforms(secMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount);
+                        BindSharedUniforms(secMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount, maskApplied);
                         if (layer.Colored && layer.DisabledColorsTex != null) secMat.SetTexture("uDisabledColors", layer.DisabledColorsTex);
                         layer.EnsureChildQuad(ref layer.SecondaryQuad, ref layer.SecondaryRenderer, "Secondary", secMat, 0);
                     }
@@ -1873,7 +1906,7 @@ namespace PEV.Events.NoiseField
                     Material priMat = layer.GetMaterial(layer.PrimaryMats, priShader);
                     if (priMat != null)
                     {
-                        BindSharedUniforms(priMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount);
+                        BindSharedUniforms(priMat, layer, viewVec, uTime, screenVec, texelSize, cam.backgroundColor, touchShine, contactCount, maskApplied);
                         if (layer.Colored)
                         {
                             if (layer.WarpedActiveColorsRt != null) priMat.SetTexture("uActiveColors", layer.WarpedActiveColorsRt);
@@ -1901,7 +1934,8 @@ namespace PEV.Events.NoiseField
                 Vector4 texelSize,
                 Color bg,
                 float touchShine,
-                int contactCount)
+                int contactCount,
+                bool maskApplied)
             {
                 mat.SetVector("uView", viewVec);
                 mat.SetVector("uUnityTime", uTime);
@@ -1916,7 +1950,111 @@ namespace PEV.Events.NoiseField
                 mat.SetFloat("_TouchPosShine", touchShine);
                 mat.SetInt("_TouchPosCount", contactCount);
                 if (contactCount > 0) mat.SetVectorArray("_TouchPos", layer.TouchPosArray);
-                ApplyLayerStencil(mat, layer.Key.MaskMode);
+                // When ApplyNativeMask already clipped _Compose/_AuxCompose before WarpActive & DilateRing,
+                // keep stencil open so the recomputed coastline and glow render cleanly across the mask edge.
+                ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);
+            }
+
+            private static int CompareSorting(int layerIdA, int orderA, int layerIdB, int orderB)
+            {
+                int valA = SortingLayer.GetLayerValueFromID(layerIdA);
+                int valB = SortingLayer.GetLayerValueFromID(layerIdB);
+                return valA != valB ? valA.CompareTo(valB) : orderA.CompareTo(orderB);
+            }
+
+            private static bool SpriteMaskCoversLayer(SpriteMask mask, int targetLayerId, int targetOrder)
+            {
+                if (!mask.isCustomRangeActive) return true;
+                return CompareSorting(targetLayerId, targetOrder, mask.backSortingLayerID, mask.backSortingOrder) >= 0 &&
+                       CompareSorting(targetLayerId, targetOrder, mask.frontSortingLayerID, mask.frontSortingOrder) < 0;
+            }
+
+            private float RenderLayerNativeMask(DepthLayerState layer, Camera cam)
+            {
+                _frameMasks.Clear();
+                float cutoff = 0.2f;
+                bool hasCutoff = false;
+                bool useAlphaMask = !_host.Controller.DisableV15Features;
+                var all = _host.Decorations.All;
+                for (int i = 0; i < all.Count; i++)
+                {
+                    if (!(all[i] is VisualDecorationView visual) || !visual.IsAlive || !visual.IsMask) continue;
+                    if (useAlphaMask)
+                    {
+                        var amSprite = visual.Sprite;
+                        if (amSprite == null) continue;
+                        string targetTag = visual.AlphaMaskTargetTag;
+                        if (string.IsNullOrEmpty(targetTag) || targetTag == "NO TAG" || !layer.InstanceTags.Contains(targetTag))
+                            continue;
+                        var tr = visual.SpriteRenderer != null ? visual.SpriteRenderer.transform : visual.Transform;
+                        if (tr == null) continue;
+                        _frameMasks.Add((amSprite, tr));
+                        if (!hasCutoff) { cutoff = 0.5f; hasCutoff = true; }
+                    }
+                    else
+                    {
+                        var sm = visual.SpriteMask;
+                        if (sm == null || !sm.enabled || !sm.gameObject.activeInHierarchy || sm.sprite == null) continue;
+                        if (!SpriteMaskCoversLayer(sm, layer.Key.SortingLayerId, layer.Key.SortingOrder)) continue;
+                        _frameMasks.Add((sm.sprite, sm.transform));
+                        float c = Mathf.Clamp01(sm.alphaCutoff);
+                        cutoff = hasCutoff ? Mathf.Min(cutoff, c) : c;
+                        hasCutoff = true;
+                    }
+                }
+
+                if (_maskMaterial == null)
+                {
+                    Shader spriteShader = Shader.Find("Sprites/Default");
+                    if (spriteShader == null) return cutoff;
+                    _maskMaterial = new Material(spriteShader) { hideFlags = HideFlags.HideAndDontSave };
+                }
+                if (_maskCmd == null) _maskCmd = new CommandBuffer { name = "PEV.NF.NativeMask" };
+                if (_maskMpb == null) _maskMpb = new MaterialPropertyBlock();
+
+                _maskCmd.Clear();
+                _maskCmd.SetRenderTarget(layer.MaskRt);
+                _maskCmd.ClearRenderTarget(false, true, Color.clear);
+
+                if (_frameMasks.Count > 0)
+                {
+                    _maskCmd.SetViewProjectionMatrices(cam.worldToCameraMatrix, GL.GetGPUProjectionMatrix(cam.projectionMatrix, false));
+                    for (int i = 0; i < _frameMasks.Count; i++)
+                    {
+                        var (sprite, tr) = _frameMasks[i];
+                        if (sprite == null || sprite.texture == null || tr == null) continue;
+                        Mesh mesh = GetOrCreateSpriteMesh(sprite);
+                        if (mesh == null) continue;
+                        _maskMpb.Clear();
+                        _maskMpb.SetTexture("_MainTex", sprite.texture);
+                        _maskCmd.DrawMesh(mesh, tr.localToWorldMatrix, _maskMaterial, 0, 0, _maskMpb);
+                    }
+                }
+                Graphics.ExecuteCommandBuffer(_maskCmd);
+                return cutoff;
+            }
+
+            private Mesh GetOrCreateSpriteMesh(Sprite sprite)
+            {
+                int id = sprite.GetInstanceID();
+                if (_spriteMaskMeshes.TryGetValue(id, out var mesh) && mesh != null)
+                    return mesh;
+                Vector2[] verts2 = sprite.vertices;
+                ushort[] tris16 = sprite.triangles;
+                Vector2[] uvs = sprite.uv;
+                if (verts2 == null || verts2.Length == 0 || tris16 == null || tris16.Length == 0)
+                    return null;
+                var verts3 = new Vector3[verts2.Length];
+                for (int i = 0; i < verts2.Length; i++) verts3[i] = new Vector3(verts2[i].x, verts2[i].y, 0f);
+                var tris = new int[tris16.Length];
+                for (int i = 0; i < tris16.Length; i++) tris[i] = tris16[i];
+                mesh = new Mesh { name = "PEV.NF.MaskSpriteMesh", hideFlags = HideFlags.HideAndDontSave };
+                mesh.vertices = verts3;
+                mesh.uv = uvs;
+                mesh.triangles = tris;
+                mesh.RecalculateBounds();
+                _spriteMaskMeshes[id] = mesh;
+                return mesh;
             }
 
             /// <summary>
@@ -2145,6 +2283,11 @@ namespace PEV.Events.NoiseField
                 RestoreAllSuppressedRenderers();
                 foreach (var l in _layers.Values) l.Dispose();
                 _layers.Clear();
+                if (_maskCmd != null) { _maskCmd.Release(); _maskCmd = null; }
+                if (_maskMaterial != null) { UnityEngine.Object.Destroy(_maskMaterial); _maskMaterial = null; }
+                foreach (var mesh in _spriteMaskMeshes.Values)
+                    if (mesh != null) UnityEngine.Object.Destroy(mesh);
+                _spriteMaskMeshes.Clear();
             }
         }
     }
