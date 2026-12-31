@@ -193,10 +193,11 @@ namespace PEV.Storage
             {
                 foreach (var obj in decos)
                 {
-                    if (!TryGetStringField(obj, "eventType", out var et) || et != "AddDecoration" ||
-                        !TryGetStringField(obj, "decorationImage", out string img) ||
-                        !TryGetStringField(obj, "maskingTarget", out string mt)) continue;
-                    var parsed = DecorationCarrier.Read(img, mt, out _);
+                    if (!TryGetStringField(obj, "eventType", out var et) || !DecorationCarrier.IsCarrierTypeName(et)) continue;
+                    TryGetStringField(obj, "tag", out string tag);
+                    TryGetStringField(obj, "decorationImage", out string img);
+                    TryGetStringField(obj, "maskingTarget", out string mt);
+                    var parsed = DecorationCarrier.ReadFields(et, tag, img, mt, out _);
                     if (parsed != null && !parsed.IsPlaceholder && parsed.NonObjectPayload == null) yield return parsed;
                 }
             }

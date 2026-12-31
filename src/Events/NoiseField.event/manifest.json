@@ -1,7 +1,7 @@
 {
   "schema": 2,
   "packageId": "pev.noise-field",
-  "version": "3.0.0",
+  "version": "2.0.0",
   "runtime": {
     "tier": "native",
     "assembly": "runtime/NoiseField.Module.dll",
@@ -35,7 +35,7 @@
         "defaultColor": "ff5454",
         "defaultTag": "",
         "listName": { "en": "Noise Field", "zh-CN": "噪域" },
-        "hideNative": ["blendMode", "maskingType", "maskingTarget"]
+        "hideNative": ["blendMode"]
       },
       "params": [
         {

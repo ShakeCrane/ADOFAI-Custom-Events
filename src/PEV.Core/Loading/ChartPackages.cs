@@ -195,8 +195,8 @@ namespace PEV.Loading
             }
             string Field(IDictionary<string, object> d, string k) => d.TryGetValue(k, out var v) ? v as string : null;
             return Any("actions", d => Field(d, "eventType") == "EditorComment" && EventInstanceData.IsPevComment(Field(d, "comment"))) ||
-                Any("decorations", d => Field(d, "eventType") == "AddDecoration" && DecorationCarrier.IsOurs(Field(d, "decorationImage")) &&
-                    Field(d, "maskingTarget")?.StartsWith(DecorationCarrier.PayloadPrefix, StringComparison.Ordinal) == true);
+                Any("decorations", d => DecorationCarrier.ReadFields(
+                    Field(d, "eventType"), Field(d, "tag"), Field(d, "decorationImage"), Field(d, "maskingTarget"), out _) != null);
         }
 
         private static IEnumerable<LevelEvent> Events(LevelData level)
@@ -216,8 +216,9 @@ namespace PEV.Loading
                 if (attached) LevelStorage.TryGetData(ev, out data);
                 else if (ev.eventType == LevelEventType.EditorComment)
                     data = EventInstanceData.ParseComment(ev.GetString("comment"), out _);
-                else if (ev.eventType == LevelEventType.AddDecoration)
-                    data = DecorationCarrier.Read(ev.GetString("decorationImage"), ev.GetString("maskingTarget"), out _);
+                else if (DecorationCarrier.IsCarrierType(ev.eventType))
+                    data = DecorationCarrier.ReadFields(ev.eventType.ToString(), ev.GetString("tag"),
+                        ev.GetString("decorationImage"), ev.GetString("maskingTarget"), out _);
                 if (data != null && !data.IsPlaceholder && data.UnparsedPayload == null && data.NonObjectPayload == null)
                     yield return data;
             }
@@ -251,9 +252,7 @@ namespace PEV.Loading
                 var entry = state.Find(package.PackageId);
                 bool Matches(EventManifest m, EventInstanceData d) => (entry != null || state.Entries.Count == 0 || previous != null) &&
                     (string.IsNullOrEmpty(d.PackageId) || d.PackageId == package.PackageId) &&
-                    (previous != null || (m.DecorationBacked == (d.DecorationImage != null) &&
-                    (!m.DecorationBacked || m.DecorationMarker == d.DecorationImage) &&
-                    (d.Version == package.Version || package.Tier != RuntimeTier.Script && (entry == null || entry.Version == d.Version))));
+                    (previous != null || (d.Version == package.Version || package.Tier != RuntimeTier.Script && (entry == null || entry.Version == d.Version)));
                 bool used = package.Events.Any(m => references[m.Id].Any(d => Matches(m, d)));
                 if (!used && !next.Editor) continue;
                 var feature = EventLoader.MissingCapability(package, next.Editor);

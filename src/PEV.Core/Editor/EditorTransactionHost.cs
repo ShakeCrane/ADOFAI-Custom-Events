@@ -201,8 +201,7 @@ namespace PEV.Editor
             LevelStorage.Attach(row, data, editor.levelData);
             if (row.IsDecoration)
             {
-                row["maskingTarget"] = DecorationCarrier.Pack(data);
-                if (row.disabled != null) row.disabled["maskingTarget"] = false;
+                LevelStorage.WriteCarrier(row, data);
                 editor.AddDecoration(row, index);
             }
             else if (index < 0) editor.levelData.levelEvents.Add(row);

@@ -297,7 +297,7 @@ class V2PurityAndPackagingTests(unittest.TestCase):
         self.assertEqual(runtime, ["NoiseField.Module.dll"])
 
         manifest = json.loads((REPO / "src/Events/NoiseField.event/manifest.json").read_text(encoding="utf-8"))
-        self.assertEqual(manifest["version"], "3.0.0")
+        self.assertEqual(manifest["version"], "2.0.0")
         event = next(e for e in manifest["events"] if e["id"] == "pev.noise-field")
         params = {p["name"]: p for p in event["params"]}
         self.assertEqual([o["value"] for o in params["shape"]["options"]], ["Rect", "Circle", "Mask"])
@@ -305,5 +305,4 @@ class V2PurityAndPackagingTests(unittest.TestCase):
         self.assertEqual(params["maskTag"]["type"], "String")
         self.assertEqual(params["maskTag"]["default"], "")
         self.assertEqual(params["maskThreshold"]["default"], 0.5)
-        self.assertEqual(set(event["decoration"]["hideNative"]),
-                         {"blendMode", "maskingType", "maskingTarget"})
+        self.assertEqual(set(event["decoration"]["hideNative"]), {"blendMode"})

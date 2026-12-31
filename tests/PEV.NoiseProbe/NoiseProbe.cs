@@ -108,6 +108,22 @@ namespace PEV.Tests
             File.WriteAllText(chart, level.Encode());
             string star = Path.Combine(Path.GetDirectoryName(typeof(NoiseProbe).Assembly.Location), "star.png");
             if (File.Exists(star)) File.Copy(star, Path.Combine(scenario, "star.png"), true);
+            bool masked = _mode.Contains("-mask-");
+            if (masked)
+            {
+                const int n = 128;
+                var circle = new Texture2D(n, n, TextureFormat.RGBA32, false);
+                var px = new Color32[n * n];
+                for (int y = 0; y < n; y++)
+                    for (int x = 0; x < n; x++)
+                    {
+                        float dx = (x + 0.5f) / n * 2f - 1f, dy = (y + 0.5f) / n * 2f - 1f;
+                        px[y * n + x] = new Color32(255, 255, 255, dx * dx + dy * dy <= 0.62f ? (byte)255 : (byte)0);
+                    }
+                circle.SetPixels32(px); circle.Apply();
+                File.WriteAllBytes(Path.Combine(scenario, "mask_circle.png"), circle.EncodeToPNG());
+                Destroy(circle);
+            }
             _editor.OpenLevel(chart);
             yield return Ready();
 
@@ -199,7 +215,45 @@ namespace PEV.Tests
                         mut.Set("outlineWidth", 0.01f);
                         mut.Set("animationSpeed", 0f);
                     }
+                    Write("nf_tag_after_set=" + nfRow.GetString("tag"));
+                    Write("nf_decorationImage=" + (nfRow.GetString("decorationImage") ?? ""));
+                    Require(string.IsNullOrEmpty(nfRow.GetString("decorationImage")), "NoiseField decorationImage is empty");
+                    Require((nfRow.GetString("tag") ?? "").IndexOf("pev3:", StringComparison.Ordinal) < 0, "NoiseField live tag has no token");
                     Write("PASS NoiseField params updated");
+                }
+                if (masked)
+                {
+                    var mask = new LevelEvent(1, LevelEventType.AddDecoration);
+                    mask["decorationImage"] = "mask_circle.png";
+                    mask["tag"] = "mask_circle";
+                    mask["relativeTo"] = DecPlacementType.Tile;
+                    mask["position"] = Vector2.zero;
+                    mask["scale"] = new Vector2(100f, 100f);
+                    mask["imageSmoothing"] = false;
+                    mask["depth"] = -1;
+                    mask["maskingType"] = MaskingType.Mask;
+                    mask["maskingTarget"] = "";
+                    mask.floor = 1;
+                    _editor.AddDecoration(mask);
+                    yield return null;
+                    var nfDeco = scrDecorationManager.GetDecoration(nfRow) as scrVisualDecoration;
+                    Require(nfDeco != null, "NoiseField native decoration found for mask");
+                    var maskDeco = scrDecorationManager.GetDecoration(mask) as scrVisualDecoration;
+                    if (maskDeco != null && maskDeco.spriteMask != null)
+                        Write("mask_spriteMask enabled=" + maskDeco.spriteMask.enabled + " sprite=" +
+                              (maskDeco.spriteMask.sprite != null ? maskDeco.spriteMask.sprite.name : "null") +
+                              " front=" + SortingLayer.IDToName(maskDeco.spriteMask.frontSortingLayerID) + ":" + maskDeco.spriteMask.frontSortingOrder +
+                              " back=" + SortingLayer.IDToName(maskDeco.spriteMask.backSortingLayerID) + ":" + maskDeco.spriteMask.backSortingOrder);
+                    if (nfDeco.spriteRenderer != null)
+                        Write("nf_native_layer=" + SortingLayer.IDToName(nfDeco.spriteRenderer.sortingLayerID) + ":" + nfDeco.spriteRenderer.sortingOrder);
+                    bool outside = _mode.Contains("-outside");
+                    nfRow["maskingType"] = outside ? MaskingType.VisibleOutsideMask : MaskingType.VisibleInsideMask;
+                    nfRow["maskingTarget"] = "mask_circle";
+                    nfDeco.SetMaskingType(outside ? MaskingType.VisibleOutsideMask : MaskingType.VisibleInsideMask);
+                    nfDeco.SetMaskingTarget("mask_circle");
+                    Write("nf_maskingType=" + nfRow["maskingType"] + " nf_maskingTarget=" + nfRow["maskingTarget"]);
+                    Write("nf_decorationTag=" + nfDeco.decorationTag + " nf_gameObject=" + nfDeco.gameObject.name);
+                    Require(nfDeco.decorationTag.IndexOf("pev3:", StringComparison.Ordinal) < 0, "decorationTag has no token");
                 }
                 _editor.DeselectAllDecorations();
                 yield return new WaitForSecondsRealtime(1.5f);

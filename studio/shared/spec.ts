@@ -31,7 +31,7 @@ export interface CapabilitySpec {
 }
 
 export const CAPABILITIES: readonly CapabilitySpec[] = [
-  { id: 'storage.v2', scriptAllowed: true, editorOnly: false, summary: 'Schema 2 manifests, pev2: carrier payloads, and pev.packages chart dependency locking.' },
+  { id: 'storage.v2', scriptAllowed: true, editorOnly: false, summary: 'Schema 2 manifests, pev3: tag carriers on AddDecoration/AddParticle/AddText/AddObject, and pev.packages chart dependency locking.' },
   { id: 'objects.v1', scriptAllowed: false, editorOnly: false, summary: 'Process-level non-event ChartObject document storage (ObjectModules.Register) for standalone UMM mods.' },
   { id: 'storage.lossless-placeholder', scriptAllowed: true, editorOnly: false, summary: 'Missing/untrusted packages preserve raw parameters and original carrier bodies without data loss.' },
   { id: 'storage.clipboard-cross-chart', scriptAllowed: true, editorOnly: false, summary: 'Cross-chart copy/paste retains event parameters and allocates fresh unique UIDs.' },
@@ -386,8 +386,8 @@ PEV.Core \`${CORE_VERSION}\` (Contract ABI v${CONTRACT_VERSION}, Manifest Schema
    - Use \`tier: "native"\` or \`tier: "hybrid"\` (C# \`.NET Framework 4.8\` DLL) only when the effect truly requires \`ICameraPassHost\`, ComputeShaders, custom meshes/RenderTextures, \`IGameSignals\`, \`IJudgmentInterceptor\`, \`IAudioHost\` channels/ducking, \`IPlanetQuery\`, \`IInspectorWidget\`, \`IExportAssetProvider\`, or \`IPackageMigrator\`.
 2. **Respect native ADOFAI carriers**:
    - \`kind: "action"\` lives on a tile (persisted via lossless \`EditorComment\` \`pev2:\` carrier).
-   - \`kind: "decoration"\` IS a real native \`AddDecoration\` row (persisted via \`decorationImage: "pev/<id>"\` + \`maskingTarget: "pev2:..."\`), inheriting native dragging, scaling, rotation, \`MoveDecorations\`, \`pivotOffset\`, multi-select, copy/paste, and Undo/Redo.
-   - **Never put internal IDs or metadata into \`tag\`**. \`decoration.defaultTag\` MUST be \`""\` (or omitted).
+   - \`kind: "decoration"\` is a native object row (\`AddDecoration\` by default; optional \`decoration.nativeType\` can select \`AddParticle\`, \`AddText\`, or \`AddObject\`). All payload is in a trailing space-separated \`pev3:<base64url>\` token in the native \`tag\`; \`decorationImage\` and \`maskingTarget\` are completely player-owned (empty unless the event uses an image). PEV strips the token from the inspector, decoration list, native tags, \`gameObject.name\`, and \`IParamSnapshot.Tag\`; the event receives only the user's tag.
+   - **The user tag is free-form** (multiple words allowed); \`decoration.defaultTag\` MUST be \`""\` (or omitted) because the runtime appends its own token after it. Legacy \`pev2:\` + \`pev/<id>\` charts are read-only compatible and migrate to \`pev3:\` on save.
 3. **Prefer native inspector controls over custom UI**:
    - Use native \`Choice\`, \`Float\`, \`Int\`, \`Bool\`, \`Color\`, \`Tile\`, \`Vector2\`, \`FloatPair\`, \`Enum:Ease\`, \`File\`, \`Note\` parameters so the inspector looks 100% native to ADOFAI.
    - For \`kind: "decoration"\`, follow the **\`scale = [100, 100]\` = 1×1 ADOFAI tile (\`tileSize × tileSize\`, 1.5×1.5 world units on standard Long tiles)** convention and sync a transparent carrier sprite if you draw custom geometry.
@@ -471,7 +471,7 @@ Every \`.event\` ZIP archive MUST contain a UTF-8 \`manifest.json\` at the archi
 
 | Field | Type | Rules & Defaults |
 |---|---|---|
-| \`id\` | string | Required. Globally unique, not \`"pev.missing"\`, no whitespace, control chars, \`/\`, \`\\\`, \`:\`. For \`kind:"decoration"\`, case-insensitive unique across package (carrier marker is \`"pev/" + id\`). |
+| \`id\` | string | Required. Globally unique, not \`"pev.missing"\`, no whitespace, control chars, \`/\`, \`\\\`, \`:\`. |
 | \`kind\` | \`"action"\` \\| \`"decoration"\` | Default \`"action"\`. |
 | \`category\` | string | One of: ${CATEGORIES.map(c => `\`${c}\``).join(', ')}. (\`"Favorites"\` is rejected and falls back to \`VisualFx\`.) |
 | \`name\` | string \\| locale map | Localized button/title text. Keys normalized: \`en\`/\`English\`, \`zh-CN\`/\`zh\`/\`ChineseSimplified\`, \`zh-TW\`/\`ChineseTraditional\`, \`ja\`/\`Japanese\`, \`ko\`/\`Korean\`. |
@@ -480,7 +480,7 @@ Every \`.event\` ZIP archive MUST contain a UTF-8 \`manifest.json\` at the archi
 | \`allowFirstFloor\` | bool | Default \`true\`. Set \`false\` to disallow placement on floor 0. |
 | \`script\` | string | Optional per-event JS entry override for \`script\`/\`hybrid\` tiers (package \`runtime.script\` must still exist as default). |
 | \`groups\` | array | Optional inspector tabs for \`kind:"action"\`: \`[{ "name": "Basic", "icon": "Misc", "default": true, "label": { "en": "Basic", "zh-CN": "基础" } }]\`. **Note**: Do NOT put custom \`groups\` on \`kind:"decoration"\` (ADOFAI AddDecoration uses its own native groups; unknown group names fall back to default group). |
-| \`decoration\` | object | For \`kind:"decoration"\` only: \`defaultColor\` (6/8 hex), \`defaultTag\` (**MUST be \`""\` or omitted**), \`listName\` (locale map), \`hideNative\` (string array of native AddDecoration fields to hide, typically \`["blendMode", "maskingType", "maskingTarget"]\`). |
+| \`decoration\` | object | For \`kind:"decoration"\` only: \`nativeType\` (optional; \`AddDecoration\` default, or \`AddParticle\`/\`AddText\`/\`AddObject\`), \`defaultColor\` (6/8 hex), \`defaultTag\` (**MUST be \`""\` or omitted**), \`listName\` (locale map), \`hideNative\` (string array of native fields to hide; only hide what is genuinely not implemented). |
 | \`params\` | array | Ordered parameter specs (sorted by \`order\`, 32-bit int). |
 
 ## 3. All 14 Parameter Types

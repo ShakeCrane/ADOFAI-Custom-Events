@@ -147,12 +147,15 @@ namespace PEV.Core.Tests
             var level = Deco();
             LevelStorage.SyncDecorations(level);
             var ev = level.decorations[0];
+            Assert(LevelStorage.TryGetData(ev, out var bound), "missing bound decoration");
+            string encodedTag = DecorationCarrier.SerializedTag(ev, bound);
             var row = new Dictionary<string, object> { ["eventType"] = "AddDecoration", ["floor"] = ev.floor,
+                ["tag"] = encodedTag,
                 ["decorationImage"] = ev.GetString("decorationImage"), ["maskingTarget"] = ev.GetString("maskingTarget"),
                 ["active"] = ev.active, ["locked"] = ev.locked, ["visible"] = ev.visible };
             var root = new Dictionary<string, object> { ["decorations"] = new List<Dictionary<string, object>> { row } };
             LevelStorage.ValidateDecorations(level, root);
-            foreach (string key in new[] { "decorationImage", "maskingTarget", "active", "locked", "visible" })
+            foreach (string key in new[] { "tag", "decorationImage", "maskingTarget", "active", "locked", "visible" })
             {
                 var value = row[key];
                 row[key] = value is bool flag ? (object)!flag : "changed";

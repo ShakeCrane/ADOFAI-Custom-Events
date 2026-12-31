@@ -1,38 +1,43 @@
-# NoiseField `shape=Mask` 隔离实机证据
+# NoiseField 3.0 隔离实机证据（最终 bundle）
 
-全部 PNG 由 `tests/PEV.NoiseProbe` 在一次性 `%TEMP%\PEV-Probe-*` 游戏副本中通过
-`Camera.Render()` 写入 RT 后 `ReadPixels` 得到；原始 PNG bytes 未修改。测试使用
-`dist/release-2.1.0/PEV.Core-2.1.0.zip`、本次 3.0 分支之前修复的 NoiseField 模块包和
-`tests/PEV.NoiseProbe/star.png`（透明底五角星）；`PEV.NoiseProbe` 只写入
-`PEV_NOISE_PROBE_DIR`，没有改动真实 `Mods/` 或玩家谱面。
+全部 PNG 未修改，来自 `tests/PEV.NoiseProbe` 在一次性 `%TEMP%\PEV-Probe-*` 荒岛游戏副本中通过
+`Camera.Render()` 写入 RT 后 `ReadPixels`。测试使用 **3.0.0 正式构建** 的
+`PEV.Core-3.0.0.zip`（内含唯一 Host）与 `NoiseField.event`（runtime 不含 Host/Core/Contracts），
+并在隔离副本的 `trusted-modules.json` 中只写入该模块的测试信任 SHA；真实 `Mods\` 与玩家谱面未动。
+
+**bundle 已由本机 Unity 6000.3.25f1 真实重建**（`tools/build_noise_shader_bundle.py`，exit 0），
+覆盖 `src/Events/NoiseField.event/assets/noise-field.bundle`；新 bundle 含 Stencil 属性和
+`NoiseFieldCoverage.compute` 的 bit 3 (8u) 圆形核。`BundleSupportsCircleBit` 已切为 true。
 
 | 文件 | 场景 |
 |---|---|
-| `star-target.png` | 原生 AddDecoration（五角星 PNG，tag=`shape_star`）单独显示 |
-| `star-normal.png` | `shape=Mask, maskTag=shape_star, invert=false`，默认 coast 风格 |
-| `star-normal-flat.png` | 同上，`coastWidth=0.05, outlineWidth=0.01, animationSpeed=0`，验证轮廓数据本身 |
-| `star-invert.png` | 同上 `invert=true`，默认 coast 风格 |
-| `star-invert-flat.png` | 同上 `invert=true` 且低扰动，验证不再出现重叠反向 byte 导致的横条孔洞 |
-| `star-alpha-96x91.png` | 探针从 NoiseField 预览驱动中反射读出的实际 alpha 栅格（裁切后 96×91） |
-| `text-target.png` | 原生 AddText，文字 `PEV`，tag=`shape_text`（实机确认 `rect=960×540, fontSize=100`） |
-| `text-normal.png` | `shape=Mask, maskTag=shape_text, invert=false`，默认 coast 风格 |
-| `text-normal-flat.png` | 同上，低 coast 扰动；用于确认文字轮廓不再是 64×36 色块 |
+| `star-target.png` | 原生 AddDecoration 自带透明底白星（tag=`shape_star`）单独显示 |
+| `star-normal.png` | NoiseField `shape=Mask, maskTag=shape_star` 默认 coast；仅篡改用户标签以外的存储 |
+| `star-normal-flat.png` | 低扰动（coastWidth=0.05）对照：确认轮廓数据完好 |
+| `star-invert-flat.png` | `invert=true` 低扰动：反色条带无横条孔洞 |
+| `star-alpha-96x91.png` | 反射读到的实际 alpha 栅格（裁切后 96×91） |
+| `text-target.png` | 原生 AddText `PEV`（实机 `rect=960×540,font=100`） |
+| `text-normal-flat.png` | 低扰动下 `PEV` 字形可辨；默认 coast 仍按设计扭动细笔画 |
 | `text-alpha-96x47.png` | 实际 alpha 栅格（裁切后 96×47） |
+| `star-mask-inside.png` | 原生圆形 SpriteMask + `maskingType=VisibleInsideMask`；噪域仅在该圆形内可见 |
+| `star-mask-outside.png` | `maskingType=VisibleOutsideMask`；圆形区域内不显示噪域，外圈可见 |
+| `text-mask-inside.png` | 文字形状 + 圆形 SpriteMask 硬裁剪（圆形外不显示） |
+| `report-*.txt` | 对应场景的实机报告（记录 `nf_decorationImage`、`nf_maskingType`、原生 mask 排序范围等） |
 
-修复点：
+## 已修复并验证
 
-1. **invert 条纹**：旧代码对所有扫描条带都加 `+0.35 px` 双向 bleed。`BuildSources` 对
-   inverted 区域按 `addR8` 累计 0.1，两个重叠条带会把 inverse byte 推出 r150 的 `23..30`
-   合法带，`ComposeSources` 因此把周围切成横条孔洞。现在 inverted 使用极小的负 bleed
-   (`-0.04 px`)，normal 保留正向 bleed 闭合接缝。`star-invert-flat.png` 与
-   `star-normal-flat.png` 的实心星形一致（无横条）。
-2. **AddText 960×540 被缩成 64×36**：现在先在最高 1024 的原始尺寸捕获整个 960×540
-   UGUI 文本画布，按 alpha 边界裁切到墨迹框，再以双线性重采样把**墨迹裁切框**缩到最长
-   96 边，并把 uv 裁切矩形映射回目标的真实四角。实机 alpha 栅格为 96×47，肉眼可读为
-   `PEV`（`text-alpha-96x47.png`），低扰动画面中文字轮廓可辨。默认 coastWidth=0.5
-   仍会按 NoiseField 的流动算法扭曲细笔画；要得到清晰文字轮廓请使用较小 coastWidth，
-   这不是再缩放画布。
+1. **invert 横条**：旧实现所有条带都加 `+0.35px` 双向 bleed，`BuildSources` 的反色 byte 被推
+   出 `23..30` 合法带；inverted 改负 bleed 后 `star-invert-flat.png` 无横条。
+2. **AddText 960×540 被缩成 64×36**：现在先在 1024 上限内按原始 960×540 捕获，按 alpha 墨迹
+   bbox 裁切到 96×47，再把裁切 UV 映回目标四角；`text-alpha-96x47.png` 肉眼可读。
+3. **原生遮罩**：NoiseField 实时行 `decorationImage=""`，不写假路径；`maskingType`、`maskingTarget`
+   已从 `hideNative` 放开，Inspector 可编辑。原生 SpriteMask 与我们的材质 `_StencilComp`
+   （Equal=3 / NotEqual=6，Ref=1）配合，实机截图见上。
+4. **未放开 `blendMode`**：自有 GPU 层没有实现全部原生 blend 语义，因此 `hideNative` 仍保留它，
+   不假装生效。`MaskingType.Mask` 在 r150 是承载 Sprite 的单个 SpriteMask 轮廓，动态 compute
+   场不能充当 mask 源（已写入 LTS-SPEC），不假称支持。
+5. **标签隐私**：报告里 `nf_decorationTag=<i>(无标签)</i>`、`nf_gameObject=` 且 `nf_tag_after_set=`；
+   实机行 `nf_tag_after_set` 无 `pev3:`。核心在保存时才在序列化 `tag` 末尾加令牌。
 
-未验证 / 边界：以上是修复开发中输入隔离探针的观察，最终 3.0 架构发布前还会以正式
-打包文件重跑并更新结果；`Stencil`/Unity bundle 重建仍受 `exit 198` 阻塞，与本形状
-遮罩（GPU BuildSources 条带）无关。
+未验证/边界：默认大 coastWidth 对细文字的扭曲是 NoiseField 噪声算法本身（不是缩放错误）；
+本证据不声称 `blendMode`、GrabPass 或 `MaskingType.Mask` 动态轮廓已支持。

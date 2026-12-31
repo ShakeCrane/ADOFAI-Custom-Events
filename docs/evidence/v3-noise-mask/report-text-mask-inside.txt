@@ -1,0 +1,24 @@
+START text-mask-inside
+PASS editor ready
+PASS NoiseField registered
+PASS native target created
+target_type=scrTextDecoration tag=shape_text
+text_rect=960x540 font=100 canvas=WorldSpace
+PASS NoiseField row added
+PASS NoiseField mutation available
+nf_tag_after_set=
+nf_decorationImage=
+PASS NoiseField decorationImage is empty
+PASS NoiseField live tag has no token
+PASS NoiseField params updated
+PASS NoiseField native decoration found for mask
+mask_spriteMask enabled=True sprite= front=Default:2 back=Default:1
+nf_native_layer=Default:1
+nf_maskingType=VisibleInsideMask nf_maskingTarget=mask_circle
+nf_decorationTag=<i>(无标签)</i> nf_gameObject=
+PASS decorationTag has no token
+decoration_rows=2
+alpha_shape=96x47 uv=(0.44, 0.46, 0.12, 0.10)
+PASS camera available
+screenshot=C:\Users\Shake\AppData\Local\Temp\pev-v3-final-20261231-0819\noise\text-mask-inside.png
+DONE

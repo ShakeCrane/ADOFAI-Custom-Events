@@ -21,7 +21,7 @@
 
 - **Zero concrete features in Core**: `PEV.Core` knows nothing about noise fields, video decoding, color grading, LUTs, curves, or black holes. Every feature lives 100% inside its own `.event` package.
 - **Native-first parasitism**: Custom visual objects attach directly to native `AddDecoration` rows (inheriting dragging, scaling, rotation, depth, `MoveDecorations`, multi-selection, duplication, and `Ctrl+Z` / `Ctrl+Y`). Custom control actions attach cleanly to native tile events with vanilla-safe persistence.
-- **Clean panels & empty default tags**: Internal carrier fields (`decorationImage`, `maskingTarget`) are automatically hidden and never leak into user tags or `LevelEvent.data`. Default `tag` is always empty.
+- **Clean panels & player-owned native fields**: All four object families persist a single `pev3:<base64url>` token at the end of native `tag`; PEV strips it from the tag input, decoration list, `decorationTag`, `gameObject.name`, tag filters, and `IParamSnapshot.Tag`. `decorationImage` and `maskingTarget` are completely player-owned (empty unless the event uses an image/mask). Legacy `pev2:` + `pev/<id>` charts are read-only compatible and migrate automatically on save.
 - **Chart-local packages**: Keep the required `.event` files next to each chart. Declare external assets explicitly for export. Missing packages leave read-only records.
 - **Dual-tier `.event` architecture**:
   - **Light Tier (`JSON + JS`)**: Zero compilation, a few KB, runs silently in a hardened Jint sandbox with zero trust prompts.
@@ -33,7 +33,7 @@
 
 `PEV.Contracts.dll` defines seven event interfaces and a separate object registration protocol. It does not reference Harmony, Jint or `Assembly-CSharp`.
 
-1. **Persistence & Identity** (`PEV.Contracts.Storage`) — Vanilla-safe `EditorComment(@PEV2)` & `AddDecoration(pev2:)` carriers, unique UIDs, and immutable snapshot cloning.
+1. **Persistence & Identity** (`PEV.Contracts.Storage`) — `EditorComment(@PEV2)` actions plus the unified `pev3:` tag carrier for AddDecoration/AddParticle/AddText/AddObject, unique UIDs, legacy `pev2:` auto-migration, and immutable snapshot cloning.
 2. **Packages, Virtual Assets & Trust Gate** (`PEV.Contracts.Packages`) — Chart-scoped `.event` discovery, virtual ZIP asset access, Mono assembly caching by `(packageId, sha256)`, SHA-256 trust confirmation, and fault isolation.
 3. **Editor, Custom Widget Slot & Undo/Redo Transactions** (`PEV.Contracts.Editor`) — Panel pruning/injection, custom `IInspectorWidget` UI slots, and atomic `Ctrl+Z` / `Ctrl+Y` integration.
 4. **Timeline & Deterministic Lifecycle** (`PEV.Contracts.Lifecycle`) — Compile, session start, tile trigger, frame/late updates, pause/resume, deterministic rewind, and disposal.

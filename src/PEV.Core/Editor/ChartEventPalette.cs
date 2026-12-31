@@ -272,7 +272,7 @@ namespace PEV.Editor
     {
         private static void Postfix(ADOFAI.PropertyInfo __instance, LevelEvent __0, ref bool __result)
         {
-            if (!__result || __0?.eventType != LevelEventType.AddDecoration) return;
+            if (!__result || __0 == null || !PEV.Storage.DecorationCarrier.IsCarrierType(__0.eventType)) return;
             if (__0.isFake && __0.realEvents != null)
             {
                 foreach (var real in __0.realEvents)
@@ -321,7 +321,7 @@ namespace PEV.Editor
         private static void Prefix(scrDecoration __instance, LevelEvent ev)
         {
             if (__instance.tags == null || __instance.manager?.taggedDecorations == null ||
-                !PEV.Storage.DecorationCarrier.IsOurs(ev)) return;
+                !(PEV.Storage.LevelStorage.TryGetData(ev, out _) || PEV.Storage.DecorationCarrier.IsOurs(ev))) return;
             // Setup removes old memberships by indexing buckets that the game may have cleared.
             var index = __instance.manager.taggedDecorations;
             __instance.tags.RemoveWhere(tag => !index.ContainsKey(tag));

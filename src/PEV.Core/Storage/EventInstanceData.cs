@@ -32,6 +32,8 @@ namespace PEV.Storage
         /// <summary>Exact original comment/body preserved verbatim for corrupted or read-only placeholder rows.</summary>
         public string UnparsedPayload;
         public string OriginalBody;
+        /// <summary>Exact trailing pev3: token as read; used only to preserve malformed/unknown read-only payloads.</summary>
+        internal string RawCarrierToken;
         public bool IsPlaceholder;
 
         /// <summary>True on freshly cloned copies (clipboard/paste) until EnsureUniqueIdentities validates UID ownership.</summary>
@@ -83,6 +85,7 @@ namespace PEV.Storage
                 Uid = resolvedUid,
                 UnparsedPayload = UnparsedPayload,
                 OriginalBody = clonedOriginalBody,
+                RawCarrierToken = RawCarrierToken,
                 NonObjectPayload = NonObjectPayload?.DeepClone(),
                 IsPlaceholder = IsPlaceholder,
                 DecorationImage = DecorationImage,
@@ -322,7 +325,11 @@ namespace PEV.Storage
             string tag = string.Empty;
             if (ev != null)
             {
-                try { tag = ev.GetString("tag") ?? string.Empty; }
+                try
+                {
+                    tag = ev.GetString("tag") ?? string.Empty;
+                    if (ev.IsDecoration) tag = DecorationCarrier.StripTagPayload(tag);
+                }
                 catch { tag = string.Empty; }
             }
             Tag = tag;
@@ -377,7 +384,11 @@ namespace PEV.Storage
             get
             {
                 if (_event == null) return string.Empty;
-                try { return _event.GetString("tag") ?? string.Empty; }
+                try
+                {
+                    string value = _event.GetString("tag") ?? string.Empty;
+                    return _event.IsDecoration ? DecorationCarrier.StripTagPayload(value) : value;
+                }
                 catch { return string.Empty; }
             }
         }
@@ -474,8 +485,7 @@ namespace PEV.Storage
             {
                 try
                 {
-                    _event["maskingTarget"] = DecorationCarrier.Pack(_data);
-                    if (_event.disabled != null) _event.disabled["maskingTarget"] = false;
+                    LevelStorage.WriteCarrier(_event, _data);
                 }
                 catch (Exception e)
                 {

@@ -12,7 +12,7 @@
 ## 关键边界（以反编译 r150 为准）
 
 - 装饰 view 写的是**实时场景对象**；不会擅自改谱面行或 undo 快照。要持久化和可撤销，仍通过 core 的 Editor 事务/参数变更面。
-- `VisualDecorationView.MaskingTarget` 读写的是原生 `spriteAlphaMask.targetTag`。对现有 PEV 自定义装饰，这个字段目前仍被 `pev2:` 载体占用（见 `docs/V2.2-HOST-AUDIT.md`）；事件不要在这个载体上直接写它，否则会破坏载荷。
+- `VisualDecorationView.MaskingTarget` 读写的是原生 `spriteAlphaMask.targetTag`。3.0 起 PEV 载荷在 `tag` 的 `pev3:` 令牌中，`maskingTarget`/`decorationImage` 已归还玩家；NoiseField 的圆形原生 SpriteMask 硬裁剪在隔离实机验证通过。`blendMode` 仍未接通自有 GPU 层，因此 NoiseField 仍只在 manifest 隐藏它。
 - `VisualDecorationView.TrySetSpriteUnscaledSize` 是唯一集中使用私有字段的适配点（r150 的 `spriteUnscaledSize` auto-property backing field），供原生选择框/拖拽尺寸计算使用；若未来游戏没有该布局，方法诚实返回 `false`。
 - `ParticleDecorationView.MaskingType` 反映 `ParticleSystemRenderer.maskInteraction`；r150 的 `scrParticleDecoration.SetMaskingType` 对 `MaskingType.Mask` 分支为空，粒子本身不能充当原生遮罩。
 - `PrefabDecorationView` 中的 `scrPrefabDecoration` 在 r150 就带有空的 `SetDepth`/`SetVisible`/`ApplyColor`/`SetTile`；宿主照实暴露，不伪造可用性。自定义谱面只有官方/Unity Editor 分支会实例化 `prefab:`。

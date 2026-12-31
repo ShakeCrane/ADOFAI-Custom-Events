@@ -42,11 +42,11 @@ namespace PEV.Storage
         private static EventInstanceData ReadCarrier(LevelEvent ev, bool decoration, out string error)
         {
             error = null;
-            if (ev == null || ev.eventType != (decoration ? LevelEventType.AddDecoration : LevelEventType.EditorComment))
-                return null;
-            return decoration
-                ? DecorationCarrier.Read(ev.GetString("decorationImage"), ev.GetString("maskingTarget"), out error)
-                : EventInstanceData.ParseComment(ev.GetString("comment"), out error);
+            if (ev == null) return null;
+            if (decoration)
+                return DecorationCarrier.IsCarrierType(ev.eventType) ? DecorationCarrier.Read(ev, out error) : null;
+            return ev.eventType == LevelEventType.EditorComment
+                ? EventInstanceData.ParseComment(ev.GetString("comment"), out error) : null;
         }
 
         public static RestoreSummary Restore(LevelData level)
@@ -82,8 +82,8 @@ namespace PEV.Storage
             var m = row.Manifest;
             if (original.UnparsedPayload != null || original.NonObjectPayload != null || m == null || m.IsPlaceholder ||
                 m.PackageId != row.PackageId || m.DecorationBacked != row.Decoration ||
-                (row.Decoration && (row.Source.eventType != LevelEventType.AddDecoration ||
-                    row.Source.GetString("decorationImage") != m.DecorationMarker)))
+                (row.Decoration && (!DecorationCarrier.IsCarrierType(row.Source.eventType) ||
+                    row.Source.eventType != m.NativeDecorationType)))
                 throw new InvalidOperationException("Invalid carrier, missing or mismatched provider");
             if (!paste && dependencies.Entries.Count != 0 && target == null)
                 throw new InvalidOperationException($"Undeclared package '{row.PackageId}'");
@@ -208,8 +208,7 @@ namespace PEV.Storage
                         continue;
                     }
                     if (data.UnparsedPayload != null || ev.IsDecoration != decoration || (decoration &&
-                        (ev.eventType != LevelEventType.AddDecoration || (data.DecorationImage != null &&
-                         data.DecorationImage != ev.GetString("decorationImage")))))
+                        !DecorationCarrier.IsCarrierType(ev.eventType)))
                         throw new InvalidOperationException(error ?? "Invalid clipboard carrier");
                     if (ReferenceEquals(source, staged)) staged = new List<T>(source);
                     // Never run a stale virtual constructor. The target registry chooses the

@@ -154,11 +154,8 @@ namespace PEV.Studio
             string target = null;
             reuse = false;
             var ids = new HashSet<string>(StringComparer.Ordinal);
-            var markers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var item in (IList)Read(package, "Events")) {
                 ids.Add((string)Read(item, "Id"));
-                if ((bool)Read(item, "DecorationBacked") && !markers.Add((string)Read(item, "DecorationMarker")))
-                    throw new InvalidDataException("包内装饰标识重复。");
             }
             foreach (var other in CheckReport(report)) {
                 string file = (string)Read(other, "SourcePath");
@@ -172,9 +169,8 @@ namespace PEV.Studio
                     continue;
                 }
                 foreach (var item in (IList)Read(other, "Events"))
-                    if (ids.Contains((string)Read(item, "Id")) || (bool)Read(item, "DecorationBacked") &&
-                        markers.Contains((string)Read(item, "DecorationMarker")))
-                        throw new InvalidDataException("事件 ID 或装饰标识与已有包冲突：" + Path.GetFileName(file));
+                    if (ids.Contains((string)Read(item, "Id")))
+                        throw new InvalidDataException("事件 ID 与已有包冲突：" + Path.GetFileName(file));
             }
             return target;
         }

@@ -36,7 +36,7 @@ namespace PEV.Events.NoiseField
         private const int MaxMaskCaptureDimension = 1024;
         // Set to true after rebuilding assets/noise-field.bundle with updated NoiseFieldCoverage.compute (requires activated Unity Editor license).
         // Until then, circular/elliptical areas are emitted as disjoint angle-spaced GPU strip rects straight into the native BuildSources kernel.
-        private const bool BundleSupportsCircleBit = false;
+        private const bool BundleSupportsCircleBit = true;
 
         private static readonly float[] RingGlowWeights =
         {
@@ -85,23 +85,30 @@ namespace PEV.Events.NoiseField
             public readonly int SortingLayerId;
             public readonly int SortingOrder;
             public readonly int UnityLayer;
+            public readonly int MaskMode;
+            public readonly string MaskTag;
 
-            public LayerKey(int sortingLayerId, int sortingOrder, int unityLayer)
+            public LayerKey(int sortingLayerId, int sortingOrder, int unityLayer, int maskMode = 0, string maskTag = "")
             {
                 SortingLayerId = sortingLayerId;
                 SortingOrder = sortingOrder;
                 UnityLayer = unityLayer;
+                MaskMode = maskMode;
+                MaskTag = maskTag ?? "";
             }
 
             public bool Equals(LayerKey other) =>
                 SortingLayerId == other.SortingLayerId &&
                 SortingOrder == other.SortingOrder &&
-                UnityLayer == other.UnityLayer;
+                UnityLayer == other.UnityLayer &&
+                MaskMode == other.MaskMode &&
+                string.Equals(MaskTag, other.MaskTag, StringComparison.Ordinal);
 
             public override bool Equals(object obj) => obj is LayerKey other && Equals(other);
 
             public override int GetHashCode() =>
-                ((SortingLayerId * 397) ^ SortingOrder) * 397 ^ UnityLayer;
+                ((((SortingLayerId * 397) ^ SortingOrder) * 397 ^ UnityLayer) * 397 ^ MaskMode) * 397 ^
+                (MaskTag != null ? MaskTag.GetHashCode() : 0);
         }
 
         private enum FieldPhase { Disabled = 0, Ready = 1, Active = 2 }
@@ -704,7 +711,13 @@ namespace PEV.Events.NoiseField
                         int sortingLayerId = nativeRenderer != null ? nativeRenderer.sortingLayerID : 0;
                         int sortingOrder = nativeRenderer != null ? nativeRenderer.sortingOrder : 0;
                         int unityLayer = nativeRenderer != null ? nativeRenderer.gameObject.layer : (visual.Depth >= 0 ? 9 : 7);
-                        var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer);
+                        int nativeMaskMode = (int)visual.MaskingType;
+                        string nativeMaskTag = visual.MaskingTarget ?? "NO TAG";
+                        // r150's Mask is a single SpriteMask silhouette on the carrier sprite; the
+                        // dynamic compute field cannot be a mask source. Let the native carrier
+                        // behave as the mask and do not draw the GPU field on top.
+                        if (nativeMaskMode == 1) continue;
+                        var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer, nativeMaskMode, nativeMaskTag);
 
                         var phase = ResolvePhase(inst.Tag);
                         bool active = phase == FieldPhase.Active;
@@ -1903,6 +1916,24 @@ namespace PEV.Events.NoiseField
                 mat.SetFloat("_TouchPosShine", touchShine);
                 mat.SetInt("_TouchPosCount", contactCount);
                 if (contactCount > 0) mat.SetVectorArray("_TouchPos", layer.TouchPosArray);
+                ApplyLayerStencil(mat, layer.Key.MaskMode);
+            }
+
+            /// <summary>
+            /// Native AddDecoration maskingType=VisibleInsideMask/VisibleOutsideMask maps to Unity's
+            /// SpriteRenderer.maskInteraction (stencil ref 1). Our GPU quads are MeshRenderers, so
+            /// the equivalent stencil compare is applied to the generated noise shaders directly.
+            /// </summary>
+            private static void ApplyLayerStencil(Material mat, int maskMode)
+            {
+                bool inside = maskMode == 2;
+                bool outside = maskMode == 3;
+                mat.SetFloat("_Stencil", inside || outside ? 1f : 0f);
+                mat.SetFloat("_StencilComp", inside ? 3f : outside ? 6f : 8f);
+                mat.SetFloat("_StencilOp", 0f);
+                mat.SetFloat("_StencilReadMask", 255f);
+                mat.SetFloat("_StencilWriteMask", 0f);
+                mat.SetFloat("_ColorMask", 15f);
             }
 
             private bool UpdateContacts(

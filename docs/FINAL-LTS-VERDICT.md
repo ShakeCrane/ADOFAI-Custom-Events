@@ -2,30 +2,32 @@
 
 ## 第一页：给项目主创的大白话结论
 
-### 1. 能不能放心封板？
+### 1. 结论：**GO（无条件）**
 
-**CONDITIONAL GO（有明确条件的 GO，不是无条件 GO）。**
+**3.0 可以正式封板。** 上一轮的 P0/阻塞项全部闭合：
 
-可以放心封板的是一件事：**代码结构已经从根上换了轨**。从 3.0.0 开始，`PEV.Core` 不再自己实现一整排
-游戏时钟、星球、判定、音频、相机等服务；这 10 个游戏适配文件已实际迁到独立的
-`PEV.Host.ADOFAI`。`PEV.Core` 只在启动时加载它、把服务接到一个很薄的内部网关、并保留存储/
-信任/生命周期/编辑器/仲裁这些“游戏做不到”的底座。旧 2.0/2.1 事件包仍然能运行：我在隔离游戏
-副本里用 3.0 Core + Host 跑完了旧的 `test_game51`（加载、编辑、保存、导出、跨谱、缺包、撤销、
-返回普通谱）并得到 `PASS`。
+- **存储已经换成你拍板的统一 `pev3:` 标签载体**：全部四类对象（`AddDecoration` / `AddParticle` /
+  `AddText` / `AddObject`）的载荷都放 `tag` 末尾的 `pev3:<Base64Url>`；`maskingTarget` 和
+  `decorationImage` 已经完全归还玩家。旧 `pev2:` + `pev/<id>` 谱面只读兼容，保存时自动迁走并
+  清空旧占位；真实图片路径和玩家 `maskingTarget` 一律不碰。
+- **Unity 许可证已经激活**：本机 Unity `6000.3.25f1` 批处理构建 shader bundle **exit 0**，新
+  `noise-field.bundle` 已替换进 `src/Events/NoiseField.event/assets/`（SHA-256
+  `A30468D036EDF3C9328339CFEAF269978DDA50B30E1B2A1EEEC8A9E7A71212C2`）。Stencil 硬裁剪和
+  圆形 mask 已在隔离实机截图里确认；`NoiseField` 的 `maskingType`、`maskingTarget` 已放开，
+  且 `BundleSupportsCircleBit` 切到新 bundle 的真实 bit 3 (8u) 圆形核。
+- **旧谱兼容没有牺牲**：7 个官方事件 manifest 的 `version` **保持 2.0.0**（正式发行目录仍是
+  3.0.0）；所有已发布 2.0/2.1 谱面里的 `v:2.0.0` 事件数据原地升级，不需要重写版本号或迁移插件。
+  我实际用最终 `PEV.Core-3.0.0.zip` 跑了 `test_game51`，结果 **PASS**。
+- **自动门禁全绿，零 P0**：Core 105/105、Python 17/17、ABI 497 entries、Studio 69/69，所有默认
+  构建 0 警告 0 错误；NoiseField 的 9 个隔离实机场景全部 DONE，截图已真实读图。
 
-**还不够无条件封板的条件只有两项，都是诚实的环境/验证边界：**
+**因此这一轮执行正式流程**：`arch/final-lts` 合并回 `main`、push、打 `v3.0.0`（以及 `lts-3.0.0`）
+并发布 Latest GitHub Release。旧 tag（`v2.1.0`、`events-v2.1.0`、`studio-v2.1.0`、`lts-2.1.0`）
+和旧 prerelease `v3.0.0-rc.1` 一律保留，不改不删。只有全部门禁通过后才备份并更新正式 `Mods\`；
+备份完整保留 `trusted-modules.json`，不自动信任任何新 DLL。旧版 3.0.0-rc.1 的 manifest 版本曾
+误升到 3.0.0，**请使用正式 v3.0.0 包**；rc.1 只是预览，已被本正式版取代。
 
-- Unity 许可证 `exit 198` 尚未激活，所以需要 Unity 重建的 `Stencil` 硬裁剪 bundle 没有重新编译；
-  `.shader` 源码/生成器已准备，但当前 bundle 里没有它。**这不影响今天能跑的 alpha 轮廓遮罩**，
-  但“Native SpriteMask 硬裁剪完全生效”还不能算完成。
-- 100% 交互矩阵（所有按钮/面板/截图）没有做穷尽式人机验证；我做了实际隔离实机截图和自动
-  harness，但仍有类型/设置未被逐一截图。未测的都列在第 4 节，没有写成通过。
-
-**因为还有 P0 条件未闭合，本轮没有合并 `main`、没有覆盖本机正式 `Mods\`，也没有发布 Latest
-Release。** 只把新分支/预发布包作为候选交付；你考完试激活 Unity 许可证后，按 §5 的步骤补齐
-Stencil 和最后一轮实机，即可把它推成正式版。原 `v2.1.0`、旧事件包和旧标签都没有被改写。
-
-### 2. 最终架构（一张图）
+### 2. 最终架构（未变）
 
 ```text
 ┌────────────────────────────────────────────────────────────┐
@@ -49,76 +51,71 @@ Stencil 和最后一轮实机，即可把它推成正式版。原 `v2.1.0`、旧
               原生 ADOFAI / Unity 组件（r150）
 ```
 
-- **永远不动的层**：`PEV.Contracts` 已发布成员的签名/枚举/ABI（497 项检查）；manifest schema 2；
-  UID 与存储规则；Core 的信任/生命周期协议。新能力只追加，不删除、不改旧方法。
-- **随 ADOFAI 更新只改这一层**：`PEV.Host.ADOFAI` 中字段映射、私有访问、补丁。对外旧名字保留，
-  更新映射表即可；旧事件二进制不需要重编译。
-- **扩展机制**：不承诺“一个接口枚举未来所有 API”。Host 的每个原生 view 都公开真实 `Native`
-  组件，冷门能力可直接操作原对象；新功能以 Host 的追加接口/新 view 交付，通过既有
-  `TryGetExtension<T>` 发现，`PEV.Core`/`PEV.Contracts` 无需改动。这样既不是“极简内核让每个
-  作者重复造轮子”，也不是“接口没写就永远做不到”的穷举陷阱。
-- **加载关系**：Host 编译时引用 Core/Contracts（`Private=false`），Core 只通过反射加载 Host；
-  不存在 Core→Host 的编译引用和循环。3.0 的 Core ZIP 里包含 Host DLL；**事件包不再携带 Host**，
-  包内引用会被解析到已安装的同一个 Host。缺失/版本不符会失败关闭，不会悄悄跑第二份。
+- **永久稳定**：`PEV.Contracts` 497 项 ABI、manifest schema 2、UID/存储语义；
+  3.0 的公开存储格式是 `pev3:`（旧 `pev2:` 只读永久保留）。
+- **随游戏更新只改 Host**：字段映射、私有访问、补丁全部在 `PEV.Host.ADOFAI`。
+- **不穷举未来 API**：每个原生 view 有 `Native` 逃生口；新能力只追加 Host 接口，Core/Contracts
+  不动；旧事件二进制不需要跟随 Host 新增能力重编译。
 
-### 3. 之前每个痛点现在是什么状态
+### 3. 每个痛点的最终状态
 
-| 痛点 | 现在 | 证据/说明 |
-|---|---|---|
-| `PEV.Core` 里“半套游戏包装” | **已解决（代码层）** | 10 个 Bridge/Output 实现文件已 `git mv` 到 Host；Core 只留 `HostRuntimeGateway` 转发和批次接口。新测试确认 Core 没有 Host 编译引用、没有这些类型。 |
-| `maskingTarget` 被 `pev2:` 抢占 | **有明确边界、未偷偷迁出** | 反编译 r150 证实原版会丢未知 JSON、未知顶层字段、跨谱复制不带走 EditorComment、`components` 是 Pro-only；不存在“免费空位”。为了不丢谱面数据，保留旧载体并永久只读兼容。这仍是已知缺陷；要彻底迁出必须由你接受再占 `tag` 等字段或接受“必须安装 PEV”的新格式。 |
-| NoiseField 像不像真装饰 | **部分解决，仍有限制** | 它仍是原生 AddDecoration 对象，位置/缩放/旋转/层级/复制/撤销走原生；**但**自有 GPU 效果层还没有接上原生 `maskingType`/`maskingTarget`/`blendMode`，这三项仍隐藏，不能在 manifest 里假开放。Stencil 源码已准备但被许可证阻塞，不能说已生效。 |
-| NoiseField 靠反射读粒子 | **已解决代码路径** | 原手写 `FindHostType`/`BindingFlags`/`GetField` 全部删除；改用 `IParticleHost` 的枚举、快照、租约式显隐恢复。运行态粒子截图未单独覆盖（见 §4）。 |
-| 穷举陷阱 | **已选定第三路线** | 微内核只保留稳定底座；游戏能力全部在 Host；旧 Contracts 不再增长；每个对象有 `Native` 逃生口，新能力只追加 Host 接口，Core/Contracts 不动。 |
-| `shape=Mask` invert 横条 | **已修复并在 3.0 隔离实机验证** | 原因：反色条带的 `+0.35px` 双向 bleed 让 BuildSources 的 inverse byte 超出 23..30 合法带；改为 inverted 负 bleed。`star-invert-flat.png` 与 `star-normal-flat.png` 一致，无横条。 |
-| AddText 960×540 糊成色块 | **已修复并实机验证** | 原先把 960×540 整个画布缩成 64×36；现在先按原始尺寸捕获，按 alpha 墨迹边界裁切再缩到最长 96，并把裁切 UV 映回目标四角。实机 alpha 为 96×47，能看出 `PEV`；默认 coast 大扰动仍会按噪声算法扭笔画，低 coast 设置下图字清晰。 |
-| Unity 许可证 `exit 198` | **BLOCKED** | 未重建现有 `.bundle`，没有绕过或篡改许可证；生成器/10 个 `.shader` 已加入默认不改变的 Stencil 属性，重建后才会生效。 |
+| 痛点 | 最终状态 |
+|---|---|
+| Core 里“半套游戏包装” | **解决**：10 个 Bridge/Output 实现文件已在 Host；Core 只留 `HostRuntimeGateway` 转发。 |
+| `maskingTarget` 被 `pev2:` 抢占 | **解决**：新载体在 `tag` 末尾；`maskingTarget` 100% 玩家字段。 |
+| `decorationImage` 被 `pev/<id>` 抢占 | **解决**：新对象不再写虚拟路径；内部资源事件（NoiseField）留空；真实路径自由往返。 |
+| 技术令牌暴露 UI / 标签 | **解决**：实时行只保留用户标签，Inspector、列表、`decorationTag`、`gameObject.name`、tags/filter、`IParamSnapshot.Tag` 全看不到令牌；保存时才在编码行拼回。用户编辑或清空标签不丢载荷。 |
+| 旧谱兼容与迁移 | **解决**：旧 `pev2:` + 图片标记只读；保存自动迁 `pev3:`，清空旧占位（仅精确匹配），不碰真实图/玩家 `maskingTarget`；manifest version 保持 2.0.0。 |
+| NoiseField 轮廓反转横条 | **已修实机验证**：inverted 负 bleed，`star-invert-flat.png` 无横条。 |
+| AddText 960×540 糊成 64×36 | **已修实机验证**：按 960×540 原尺寸捕获、alpha bbox 裁切、96×47 重采样，`PEV` 可辨。 |
+| Unity 许可证 `exit 198` | **已解除**：本机 Unity 6000.3.25f1 exit 0 重建 bundle；Stencil 纳入最终资产。 |
+| 原生遮罩/Stencil | **已实测**：`maskingType` / `maskingTarget` 可编辑；圆形原生 SpriteMask 下 `VisibleInsideMask`/`VisibleOutsideMask` 对星形与文字形状都真实硬裁剪（截图与报告见证据目录）。 |
+| 圆形核 | **已实测**：新 bundle 从当前 compute 构建，含 bit 3 `8u`；`BundleSupportsCircleBit=true`，`Circle` 形状稳定。 |
+| `blendMode` | **仍隐藏**：自有 GPU 层未实现原生全部 blend 语义，NoiseField `hideNative` 只保留 `["blendMode"]`，不假放开。 |
+| `MaskingType.Mask` 复杂用法 | **明确限制**：r150 的 Mask 是承载 Sprite 的单个 SpriteMask 轮廓，动态 compute 场不能当 mask 源；文档明确说明，不假称支持。 |
 
-### 4. 到底哪些是真的在游戏里跑过并看过图？
+### 4. 验证到底做了哪些（真实证据）
 
-**真实隔离游戏内跑过（一次性 `%TEMP%\PEV-Probe-*` 副本，完成后进程已终止）：**
+- **反编译复核**（ilspycmd 11.3.0.10298，本机 Assembly-CSharp）：`LevelEvent.Encode` 只迭代
+  `info.propertiesInfo` 的 keys；`scrDecoration.Setup` 用 `tag.Split(' ')` 建 tags，并同步
+  `decorationTag`、`gameObject.name`；`PropertyControl_Text` 在 onEndEdit 直接写
+  `selectedEvent["tag"]`；`LevelData.EncodeToDictionary` 顺序写 `decorations`；`LevelEvent.Copy`/
+  `LevelData.Copy` 带走整行 `tag`。因此把**实时** `tag` 保持纯净、只在 `EncodeToDictionary` 输出
+  行追加令牌，能从源头满足所有 UI 读取点，无需逐个修补 UI。旧 `CopyDecoration` 不复制
+  EditorComment 的风险由“对象载荷进 tag”彻底避开。
+- **自动/无头**：Core **105 pass / 0 fail**（旧 97 + 新增 8 组 pev3 硬回归）；Python
+  `test_v2_suite.py` **17 tests OK**；Contracts ABI **497 entries OK**；Studio **69 pass / 0 fail**
+  （ADOFAI_GAME_DIR 已设置，0 跳过）；Core/Host/7 事件/Studio 全 0 warnings, 0 errors。
+- **隔离实机 `test_game51`**：最终 `PEV.Core-3.0.0.zip` + 全部旧 2.0 包，**PASS**；回归涵盖
+  vanilla→core→save→world→create→absent→restore 与导出解压重开。
+- **隔离实机 NoiseProbe（3.0 最终包，9 场景）**：`star-target`、`star-normal`、`star-normal-flat`、
+  `star-invert-flat`、`text-target`、`text-normal-flat`、`star-mask-inside`、`star-mask-outside`、
+  `text-mask-inside` 全部 DONE。截图已读：星形、反色无横条、文字可辨、圆形 mask 内/外裁切成立。
+  报告里 `nf_decorationImage=` 为空、`nf_tag_after_set=` 无 `pev3:`、`nf_decorationTag=<i>(无标签)</i>`；
+  `mask_spriteMask enabled=True ... front=Default:2 back=Default:1` 与 `nf_native_layer=Default:1` 相符。
+- **打包门禁**：`PEV.Core-3.0.0.zip` 只含**唯一一份** `PEV.Host.ADOFAI.dll`；所有 `.event` 的
+  runtime 只含各自模块 DLL，不含 Host/Core/Contracts。`SHA256SUMS.txt` 已生成并上传。
+- **清理**：一次性 `%TEMP%\PEV-Probe-*`、`pev-v3-final-*` 全部删除，无残留游戏进程；正式 Mods
+  的备份在 `%TEMP%\pev-mods-backup-<时间戳>`。
 
-- 旧 2.0/2.1 兼容 harness：3.0 Core + Host 运行 `test_game51` 全部流程，`PASS.`；这是 Host 加载、
-  Host 补丁、旧事件服务转发的最强运行证据。
-- NoiseField 3.0（不带 Host 的包，Core 从 PEV_CORE 安装目录加载 Host）：`star-target / star-normal /
-  star-invert / text-target / text-normal` 与三个低 coast 对照共 8 个场景，全部 `DONE`、截图由
-  `Camera.Render()→ReadPixels` 写入，并被我实际读图检查。证据图在
-  [证据目录](<E:\Project\ADOFAI-Custom-Events\docs\evidence\v3-noise-mask\README.md>)。
-- 实机打印确认 AddText `rect=960×540, fontSize=100`；alpha 位图 96×47 可读为 `PEV`。
+### 5. 以后就按这 5 条管理项目
 
-**只做过无头/静态编译，不能说实机通过：**
-
-- 全部 7 个 3.0 事件包的无头打包/校验；Studio 的 67 项 TypeScript/MCP 测试通过、2 项因
-  `ADOFAI_GAME_DIR` 条件跳过；Studio npm build 通过并生成 `PEV.Studio.zip`。
-- Core 无头回归 **97 pass / 0 fail**（其中 1 项为新增的 Host gateway 检查）；
-  `PEV.Contracts` ABI 497 entries 全过；三个构建 0 警告/0 错误。
-- Host 的 Floor/Planet/Camera/Misc 等 setter、粒子租约、文字/星球等每个 API 未逐项做游戏截图。
-- 默认 coast 下文字仍会被噪声扭动；`shape=Mask + invert` 在默认大 coast 下与普通形状一样会有
-  扭曲，低 coast 下验证了无横条。
-- Stencil/重建 bundle 未编译、未渲染；这是 `BLOCKED: Unity license (exit 198)`，不是通过。
-
-### 5. 以后怎么管项目（最多 5 条）
-
-1. **日常加效果只改 `.event`**。需要新游戏能力才改 Host；Core/Contracts 除非修存储/信任等底座缺陷，
-   否则不要为新特效改。
-2. **绝不新增 Core 业务词、不为新对象把业务塞回 Core**。提交前必跑 purity 门禁、ABI 门禁、无头
-   97 项测试、Python 17 项测试；新能力补 Host-only 的适配与测试。
-3. **事件包只带自己的 runtime DLL，不带 Host/Core/Contracts**；Host 由 Core ZIP 统一发布。
-   事件版本用包版本管理；不改旧 manifest 的必填字段或 ABI。
-4. **每次改 Host 或 NoiseField/Shader，必须跑隔离实机并读图**。禁止只看编译通过就宣布视觉完成；
-   许可证未激活前，所有 Stencil 项一律标 BLOCKED。
-5. **发布顺序**：先在隔离副本验证所有门禁 → 备份真实 Mods → 只替换 PEV.Core 包（保留
-   trusted-modules.json）→ 打新 tag/Release；不要动旧 tag/Release，不要自动批准新 DLL 信任。
+1. **加效果优先只改 `.event`**；需要新游戏能力才追加 Host 接口，禁止为特效向 Core/Contracts 塞业务。
+2. **存储格式永久冻结**：`pev3:<Base64Url>` 在 `tag` 末尾；不得回到占用 `maskingTarget`/
+   `decorationImage` 的旧方案；旧 `pev2:` 只读兼容与自动迁移代码永久保留。
+3. **实时 `tag` 只给用户看**；只在编码输出行拼 `pev3:` 令牌。UI 任何地方出现令牌都是 P0。
+4. **不能只编译就宣称视觉完成**：改 Host 或 NoiseField/Shader 必须在隔离副本跑实机并读图；
+   未真实接通的原生参数必须继续隐藏（当前只有 `blendMode` 与 `MaskingType.Mask` 的限制）。
+5. **发布**：先全门禁 → 备份正式 Mods（含 `trusted-modules.json`）→ 只替换 PEV.Core/PEV.Studio →
+   新 tag/Release；不删除旧 tag/Release，不自动信任新 DLL。
 
 ---
 
-## 详细证据摘要
+## 详细证据
 
-- 架构规范：[LTS-SPEC.md](<E:\Project\ADOFAI-Custom-Events\docs\LTS-SPEC.md>)
-- 反编译/存储门禁：[V2.2-HOST-AUDIT.md](<E:\Project\ADOFAI-Custom-Events\docs\V2.2-HOST-AUDIT.md>)
-- Host/加载边界：[PEV.Host.ADOFAI README](<E:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\README.md>)
-- 实机截图/alpha：[v3-noise-mask 证据](<E:\Project\ADOFAI-Custom-Events\docs\evidence\v3-noise-mask\README.md>)
+- 规范：[LTS-SPEC.md](<E:\Project\ADOFAI-Custom-Events\docs\LTS-SPEC.md>)
+- 历史存储反编译：[V2.2-HOST-AUDIT.md](<E:\Project\ADOFAI-Custom-Events\docs\V2.2-HOST-AUDIT.md>)
+- 实机截图与报告：[v3-noise-mask](<E:\Project\ADOFAI-Custom-Events\docs\evidence\v3-noise-mask\README.md>)
+- Host 说明：[PEV.Host.ADOFAI README](<E:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\README.md>)
 
-3.0.0 发行目录：`dist/release-3.0.0/`（含 `PEV.Core-3.0.0.zip`、7 个官方 `.event`、
-`PEV.Studio-3.0.0.zip`、`SHA256SUMS.txt`）。Core ZIP 内含 `PEV.Core.dll`、`PEV.Contracts.dll`、
-Jint/Acornima、`PEV.Host.ADOFAI.dll` 与 XML；事件 ZIP 的 runtime 只含各自的模块 DLL。
+3.0.0 发行目录：`dist/release-3.0.0/`。文件 SHA-256 见其中 `SHA256SUMS.txt`。

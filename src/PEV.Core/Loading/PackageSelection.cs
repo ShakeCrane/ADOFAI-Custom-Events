@@ -58,9 +58,7 @@ namespace PEV.Loading
                 }
                 var package = matches[0];
                 var ids = new HashSet<string>(StringComparer.Ordinal);
-                var markers = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                if (package.Events.Count == 0 || package.Events.Any(m => m.Id == PlaceholderEvent.Id || !ids.Add(m.Id) ||
-                    (m.DecorationBacked && !markers.Add(DecorationCarrier.MarkerFor(m)))))
+                if (package.Events.Count == 0 || package.Events.Any(m => m.Id == PlaceholderEvent.Id || !ids.Add(m.Id)))
                 {
                     problems.Add($"事件 ID 或装饰标识冲突：{group.Key}");
                     continue;
@@ -88,9 +86,6 @@ namespace PEV.Loading
             // must never allow a different package to silently take over another event.
             var events = candidates.SelectMany(p => p.Events.Select(m => (Package: p, Event: m))).ToList();
             foreach (var group in events.GroupBy(x => x.Event.Id, StringComparer.Ordinal))
-                ResolveConflict(group.Key, group);
-            foreach (var group in events.Where(x => x.Event.DecorationBacked)
-                .GroupBy(x => DecorationCarrier.MarkerFor(x.Event), StringComparer.OrdinalIgnoreCase))
                 ResolveConflict(group.Key, group);
             candidates.RemoveAll(rejected.Contains);
             return candidates;

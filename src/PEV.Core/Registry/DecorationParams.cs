@@ -138,7 +138,6 @@ namespace PEV.Registry
                     names.Add(lookup, key);
                     var dict = spec.ToPropertyDict();
                     dict["name"] = key;
-                    dict["showIf"] = new List<object> { "decorationImage", DecorationCarrier.MarkerFor(m) };
                     dict.Remove("hideIf");
                     dict["encode"] = false;
                     dict["canBeDisabled"] = false;

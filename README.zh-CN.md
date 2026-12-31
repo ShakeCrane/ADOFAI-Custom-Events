@@ -21,7 +21,7 @@
 
 - **内核彻底零具体功能**：`PEV.Core` 不认识什么是噪域、视频、FFmpeg、全屏调色、LUT、曲线或黑洞；所有具体功能 100% 封装在各自的 `.event` 包内部。
 - **原生优先寄生**：自定义可视化对象直接寄生为原版 `AddDecoration`（天然继承拖动、缩放、旋转、深度、`MoveDecorations`、多选、批量复制与 `Ctrl+Z` / `Ctrl+Y` 撤销重做）；自定义控制事件以原版安全格式寄生于轨道事件。
-- **面板洁净与空默认标签**：内部载体字段（`decorationImage`、`maskingTarget`）强制隐藏，绝不污染 `LevelEvent.data` 或用户标签；默认 `tag` 永远留空。
+- **面板洁净、原生字段归还玩家**：四类对象都把唯一 `pev3:<base64url>` 令牌放在原生 `tag` 末尾；PEV 从标签输入框、装饰列表、`decorationTag`、`gameObject.name`、标签筛选和 `IParamSnapshot.Tag` 中彻底剥离它。`decorationImage` 与 `maskingTarget` 完全归玩家所有（不用时留空）。旧 `pev2:` + `pev/<id>` 谱面只读兼容并在保存时自动迁移。
 - **按谱加载**：从当前谱面目录读取 `.event`。外部文件要显式声明，导出时逐谱收集。缺包时保留只读数据。
 - **双档 `.event` 架构**：
   - **轻量档（`JSON + JS`）**：零编译、仅几 KB，在受限 Jint 沙箱内静默运行，零信任弹窗。
@@ -33,7 +33,7 @@
 
 `PEV.Contracts.dll` 不依赖 Harmony、Jint 或 `Assembly-CSharp`。下列七组是事件接口，平级对象登记另见 [ObjectContracts.cs](./src/PEV.Contracts/Objects/ObjectContracts.cs)：
 
-1. **持久化与身份面**（`PEV.Contracts.Storage`）：原版安全 `EditorComment(@PEV2)` 与 `AddDecoration(pev2:)` 载体、全局唯一 UID 与不可变深拷贝快照。
+1. **持久化与身份面**（`PEV.Contracts.Storage`）：动作仍用 `EditorComment(@PEV2)`，四类对象统一使用 `pev3:` 标签载体、全局唯一 UID、旧 `pev2:` 自动迁移与不可变深拷贝快照。
 2. **包、资产与信任网关面**（`PEV.Contracts.Packages`）：谱面目录隔离扫描、包内虚拟文件系统、Mono 按 `(packageId, sha256)` 缓存程序集、SHA-256 信任确认与异常熔断。
 3. **编辑器、自定义控件插槽与 Undo/Redo 事务面**（`PEV.Contracts.Editor`）：原生面板裁剪与字段注入、`IInspectorWidget` 自定义控件插槽、原生 `Ctrl+Z` / `Ctrl+Y` 原子事务。
 4. **时间轴与确定性状态机面**（`PEV.Contracts.Lifecycle`）：编译期、开局、到格触发、帧更新/后更新、暂停恢复、确定性倒带与销毁回收。

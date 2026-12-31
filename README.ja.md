@@ -15,7 +15,7 @@
 
 - **コアは完全に機能非依存**：`PEV.Core` にはノイズフィールド、動画再生、FFmpeg、カラーグレーディング、LUT、カーブ、ブラックホールといった個別機能のコードが一切ありません。すべての機能は各 `.event` パッケージ内で 100% 完結します。
 - **ネイティブ優先の統合**：カスタム視覚オブジェクトは公式の `AddDecoration` 行にそのまま紐づくため、移動・拡大縮小・回転・深度・`MoveDecorations`・複数選択・一括複製・`Ctrl+Z` / `Ctrl+Y`（元に戻す／やり直し）をそのまま利用できます。制御イベントもバニラ互換の形式で保存されます。
-- **クリーンなパネルと空のデフォルトタグ**：内部キャリア項目（`decorationImage`、`maskingTarget`）は自動的に非表示となり、ユーザータグや `LevelEvent.data` を汚染しません。デフォルトの `tag` は常に空です。
+- **クリーンなパネルとプレイヤー所有のネイティブ項目**：4 種類のオブジェクトはいずれも末尾の `pev3:<base64url>` トークンをネイティブ `tag` に保存し、PEV が入力欄・一覧・`decorationTag`・`gameObject.name`・`IParamSnapshot.Tag` から完全に取り除きます。`decorationImage` と `maskingTarget` はプレイヤーのものです。旧 `pev2:` は読み取り互換で、保存時に自動移行します。
 - **譜面単位の読み込み**：`.event` は譜面のフォルダに置き、外部ファイルは書き出し用に明示します。
 - **2 階層 `.event` アーキテクチャ**：
   - **ライト層（`JSON + JS`）**：コンパイル不要・数 KB、制限付き Jint サンドボックス内で確認ダイアログなしに即座に実行されます。
@@ -27,7 +27,7 @@
 
 `PEV.Contracts.dll` はイベントの 7 つのインターフェースと、別途インストールする UMM モジュール用の [オブジェクト登録 API](./src/PEV.Contracts/Objects/ObjectContracts.cs) を提供します。
 
-1. **永続化と識別**（`PEV.Contracts.Storage`）：バニラ互換キャリア `EditorComment(@PEV2)` / `AddDecoration(pev2:)`、一意 UID、不変スナップショット複製。
+1. **永続化と識別**（`PEV.Contracts.Storage`）：アクションは `EditorComment(@PEV2)`、4 種のオブジェクトは `pev3:` タグキャリア、一意 UID、旧 `pev2:` の自動移行、不変スナップショット複製。
 2. **パッケージ・仮想アセット・信頼ゲート**（`PEV.Contracts.Packages`）：譜面単位の隔離ロード、ZIP 内仮想ファイルアクセス、`(packageId, sha256)` 単位の Mono アセンブリキャッシュ、SHA-256 承認と障害分離。
 3. **エディタ・カスタムウィジェット・Undo/Redo トランザクション**（`PEV.Contracts.Editor`）：パネル項目の非表示／注入、`IInspectorWidget` カスタム UI スロット、`Ctrl+Z` / `Ctrl+Y` の原子的同期。
 4. **タイムラインと決定的ライフサイクル**（`PEV.Contracts.Lifecycle`）：コンパイル、開始、タイルトリガー、フレーム更新、一時停止／再開、決定的リワインド、破棄。

@@ -483,6 +483,7 @@ namespace PEV.Core
                         $"Cannot save chart: unexpected encoded actions container type '{raw.GetType().FullName}'; aborting save to avoid writing unbaked virtual event IDs.");
                 }
             }
+            LevelStorage.MaterializeEncodedDecorationTags(__instance, __result);
             LevelStorage.ValidateDecorations(__instance, __result);
             var summary = LevelStorage.Bake(__instance, actions);
             ChartDependencies.Write(__instance, __result);

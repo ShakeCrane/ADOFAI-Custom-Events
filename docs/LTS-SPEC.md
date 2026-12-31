@@ -1,7 +1,8 @@
 # PEV LTS 3.0 规范（唯一权威接口/版本约定）
 
 日期：2026-12-31。适用：PEV.Core 3.0.0、PEV.Contracts 3.0.0（程序集版本仍 2.0.0，保持旧二进制绑定）、
-PEV.Host.ADOFAI 3.0.0、PEV.Studio 3.0.0、manifest schema 2、官方 7 个 `.event` 3.0.0。
+PEV.Host.ADOFAI 3.0.0、PEV.Studio 3.0.0、manifest schema 2；7 个官方 `.event` 以 3.0.0 发行，但
+manifest 的 `version` 保持 2.0.0，与已发布 2.1 事件数据同版，保证旧谱不需要重写版本号。
 
 ## 1. 最终分层
 
@@ -50,7 +51,8 @@ PEV.Host.ADOFAI 3.0.0、PEV.Studio 3.0.0、manifest schema 2、官方 7 个 `.ev
 
 ## 3. 事件包 manifest 与旧事件
 
-- schema 仍为 2；`version` 3.0.0 仅表示这支包在 3.0 运行时验收打包。7 个官方包保留原事件/参数名；
+- schema 仍为 2；`version` 保持 2.0.0（旧谱的 `v` 字段也是 2.0.0，核心按版本身份匹配；事件包在
+  3.0.0 发行目录中重新构建但不升这个数据版本）。7 个官方包保留原事件/参数名；
   NoiseField 只**新增** `shape=Mask`, `maskTag`, `maskThreshold`，旧 `shape=Rect/Circle` 默认不变。
 - 3.0 包不得在 `runtime/` 携带 `PEV.Host.ADOFAI.dll`（Host 由 PEV.Core 包的 `PEV.Core/PEV.Host.ADOFAI.dll`
   提供，`NativeModuleLoader` 将包内引用解析到唯一已安装 Host）。`runtime/` 只放模块自己的 DLL；
@@ -77,27 +79,40 @@ PEV.Host.ADOFAI 3.0.0、PEV.Studio 3.0.0、manifest schema 2、官方 7 个 `.ev
 - `HostBootstrap.InstallServices` 为无头测试安装七服务；`HostBootstrap.Install` 是 Core 的运行时
   服务安装；Core `Plugin.Load` 负责 `Assembly.LoadFrom` 与 `PatchAll(Core)`+`PatchAll(Host)`。
 
-## 5. 存储裁决（不可动的兼容边界）
+## 5. 存储裁决（主创最终拍板：唯一 `pev3:` 标签载体）
 
-反编译证据见 `docs/V2.2-HOST-AUDIT.md`：r150 的 `LevelEvent.Decode/Encode` 会丢弃全部未知
-JSON 字段，`LevelData.EncodeToDictionary` 丢弃未知顶层字段，`CopyDecoration` 只复制单行，
-额外 `EditorComment` 不随单装饰复制；`AddDecoration` 所有原生字段都有玩家用途（`components`
-为 Pro-only 默认丢弃）。因此 **“无 PEV 原版打开不丢参数”与“完全不占原生功能字段”不能兼得**。
-3.0 明确选择：**保留 2.1 的 `maskingTarget` 中 `pev2:` 载体，以及 `decorationImage` 的
-`pev/<eventId>` 虚拟图标记**；旧谱只读兼容不变。二者都不是免费字段：自定义装饰不能同时使用
-原生 `maskingTarget`，图片字段也被用于 PEV 识别与原版图加载。这并不完美，但不会静默丢谱面
-数据；任何迁出都需要用户明确接受把其他原生字段（如 tag）交给 PEV，或接受“必须安装 PEV”的
-新格式。
+r150 的 `LevelEvent.Decode/Encode` 会丢弃未知 JSON 字段与未知顶层字段、`CopyDecoration` 只复制
+单行、`EditorComment` 不随单装饰复制（`docs/V2.2-HOST-AUDIT.md`）。主创最终决定接受“未安装 PEV
+的原版打开时可能看到 `tag`/`EditorComment` 中的原始数据”，以换取安装 PEV 时完整保真与
+**原生字段零侵占**：
 
-> 注（重要）：现行 `decorationImage` 本身也承载 `pev/<eventId>` 标记，和 `maskingTarget` 一样
-> 不是免费字段。若未来用户选择二阶段存储革命，必须同时设计两个字段的替代，不能只迁一个。
-> 本次根据阶段门禁选择“不赌数据”，不为假装干净而偷偷破坏原版兼容。
+- **唯一统一载体**：`tag` 末尾空格分隔的 `pev3:<Base64Url>`；Base64Url 只含 `[A-Za-z0-9_-]`，
+  无填充 `=`、无空格/引号/尖括号/换行，解码为紧凑 UTF-8 JSON。适用于全部四个 object/decoration
+  家族：`AddDecoration`、`AddParticle`、`AddText`、`AddObject`（manifest 可选 `decoration.nativeType`
+  声明，缺省 `AddDecoration`）。动作类事件继续使用 `EditorComment` `@PEV2 ...`，不动。
+- **UI 与逻辑永远只看用户标签**：实时 `LevelEvent.data["tag"]` 只保留用户标签；写盘时在
+  `LevelData.EncodeToDictionary` 后置阶段才追加 `pev3` 令牌，并还原实时行。因此 Inspector
+  `PropertyControl_Text`、`scrDecoration.decorationTag`、装饰列表、`gameObject.name`、原生
+  tags/filter、`IParamSnapshot.Tag` 均看到纯用户标签（空=空）。用户编辑/清空标签时，核心在
+  下次写盘重新拼接令牌，不丢载荷。
+- **`maskingTarget` 与 `decorationImage` 完全归还玩家**：新对象不再写 `pev2:`/`pev/<id>`；只用
+  `.event` 内部资源的事件让 `decorationImage` 留空，原生图片路径只由用户填写。`tag` 令牌不含
+  原生字段，故 `maskingTarget`、真实 `decorationImage` 往返绝不覆盖/清空。
+- **旧格式只读迁移**：永久读取旧 `decorationImage: "pev/<id>"` + `maskingTarget: "pev2:<compact-json>"`；
+  保存时自动迁移为 `pev3:` 标签（保留已有用户标签并追加），只清空精确匹配的虚拟标记与 `pev2:`
+  载荷，绝不碰真实图片或用户 `maskingTarget`。旧 2.0/2.1 事件包通过 Host 兼容服务继续加载。
+- **边界**：没有 PEV 时原版看到原始标签属于主创已接受行为；旧 `pev2:` 只读支持永久保留；未发布
+  v2.2 草稿（包内带 Host）不兼容 3.0，需重新打包。`IParamSnapshot.Tag` 只给用户标签，不用作
+  载荷来源。
 
 ## 6. 发布/验收门禁
 
 1. 默认构建：Core、Host、Events、Studio 全 0 警告 0 错误；
 2. Core 无头测试与 Python v2 套件全过；Contracts ABI 497 entries 全过；
 3. 隔离副本实机：旧 2.0/2.1 事件包加载/编辑/保存/导出返回正常；3.0 Core 从自身目录加载 Host，
-   3.0 NoiseField（不携带 Host）实机 alpha 轮廓场景/文字场景有截图证据；
-4. 仍被 Unity 许可证 `exit 198` 阻塞的 Stencil bundle、以及未进行的完整 UI 交互矩阵必须标
-   `BLOCKED`/`UNVERIFIED`，不得以静态编译替代实机。
+   NoiseField（不携带 Host）实机 alpha 轮廓/文字/反转/原生 SpriteMask 硬裁剪有截图证据；
+4. 2026-12-31 已激活本机 Unity 6000.3.25f1 并 exit 0 重建 `noise-field.bundle`；Stencil 已写入
+   bundle，`VisibleInsideMask`/`VisibleOutsideMask` 用原生圆形 SpriteMask 实机截图确认。NoiseField
+   仍不放开 `blendMode`（自有 GPU 层未实现混合模式）。`MaskingType.Mask` 在 r150 是单个
+   SpriteMask 的承载 Sprite 轮廓，动态 compute 场不能充当 mask 源；保持该限制并在文档写明，
+   不用空实现假装支持。

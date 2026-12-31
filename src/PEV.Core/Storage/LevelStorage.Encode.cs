@@ -23,12 +23,106 @@ namespace PEV.Storage
             }
         }
 
-        private static void WriteCarrier(LevelEvent ev, EventInstanceData data)
+        internal static void WriteCarrier(LevelEvent ev, EventInstanceData data)
         {
-            string payload = DecorationCarrier.Pack(data);
-            if (ev.GetString("maskingTarget") != payload) ev["maskingTarget"] = payload;
-            if (ev.disabled != null) ev.disabled["maskingTarget"] = false;
-            if (data.DecorationImage == null) data.DecorationImage = ev.GetString("decorationImage");
+            if (ev == null || data == null) return;
+            // Live rows keep only the human tag and native fields. The token is materialized
+            // by TagEncodePatch only for LevelEvent.Encode, so Inspector/list/native tags stay clean.
+            string rawTag = ev.GetString("tag") ?? string.Empty;
+            string userTag = DecorationCarrier.StripTagPayload(rawTag);
+            if (!string.Equals(rawTag, userTag, StringComparison.Ordinal)) ev["tag"] = userTag;
+
+            string image = ev.GetString("decorationImage") ?? string.Empty;
+            string mask = ev.GetString("maskingTarget") ?? string.Empty;
+            if (ev.eventType == LevelEventType.AddDecoration)
+            {
+                // Only remove the exact legacy virtual marker. A real user image path is sacred.
+                if (image == DecorationCarrier.MarkerPrefix + (data.Id ?? string.Empty))
+                    ev["decorationImage"] = string.Empty;
+                var legacy = DecorationCarrier.ReadLegacy(image, mask, out _);
+                if (legacy != null && legacy.UnparsedPayload == null && image == DecorationCarrier.MarkerPrefix + (legacy.Id ?? string.Empty))
+                {
+                    ev["maskingTarget"] = string.Empty;
+                }
+            }
+            data.DecorationImage = null;
+        }
+
+        private sealed class EncodedTagState
+        {
+            internal string LiveTag;
+            internal bool LiveDisabled;
+            internal bool HadDisabled;
+            internal bool Changed;
+        }
+
+        /// <summary>
+        /// Puts the pev3 token into the encoded decoration rows only (never into live rows).
+        /// Called from the LevelData.EncodeToDictionary postfix, after the game encoded fields.
+        /// </summary>
+        internal static void MaterializeEncodedDecorationTags(LevelData level, Dictionary<string, object> result)
+        {
+            if (level?.decorations == null || result == null) return;
+            if (!result.TryGetValue("decorations", out var raw) || !(raw is System.Collections.IList rows)) return;
+            int rowIndex = 0;
+            for (int i = 0; i < level.decorations.Count && rowIndex < rows.Count; i++)
+            {
+                var ev = level.decorations[i];
+                if (ev == null) continue;
+                bool active = true;
+                try { if (ev.info != null) active = ev.info.isActive; } catch { active = true; }
+                if (!active) continue;
+                if (!(rows[rowIndex] is Dictionary<string, object> row)) { rowIndex++; continue; }
+                if (EncodedBy.TryGetValue(row, out var mapped) && !ReferenceEquals(mapped, ev))
+                {
+                    rowIndex++;
+                    continue;
+                }
+                if (ev.IsDecoration && TryGetData(ev, out var data) && DecorationCarrier.IsCarrierType(ev.eventType))
+                    row["tag"] = DecorationCarrier.SerializedTag(ev, data);
+                rowIndex++;
+            }
+        }
+
+        /// <summary>Materializes the pev3 token in the encoded tag only; live rows and Inspector stay clean.</summary>
+        [HarmonyPatch(typeof(LevelEvent), nameof(LevelEvent.Encode))]
+        private static class TagEncodePatch
+        {
+            private static void Prefix(LevelEvent __instance, out EncodedTagState __state)
+            {
+                __state = null;
+                if (__instance == null || !__instance.IsDecoration ||
+                    !TryGetData(__instance, out var data)) return;
+                __state = new EncodedTagState { LiveTag = __instance.GetString("tag") ?? string.Empty };
+                if (__instance.disabled != null && __instance.disabled.TryGetValue("tag", out bool liveDisabled))
+                { __state.HadDisabled = true; __state.LiveDisabled = liveDisabled; }
+                string serialized = DecorationCarrier.SerializedTag(__instance, data);
+                if (serialized == __state.LiveTag) return;
+                __instance["tag"] = serialized;
+                if (__instance.disabled != null) __instance.disabled["tag"] = false;
+                __state.Changed = true;
+            }
+
+            private static void Postfix(LevelEvent __instance, EncodedTagState __state)
+            {
+                if (__state == null || !__state.Changed || __instance == null) return;
+                __instance["tag"] = __state.LiveTag;
+                RestoreDisabled(__instance, __state);
+            }
+
+            private static void Finalizer(LevelEvent __instance, EncodedTagState __state)
+            {
+                if (__state == null || !__state.Changed || __instance == null) return;
+                try { __instance["tag"] = __state.LiveTag; } catch { }
+                try { RestoreDisabled(__instance, __state); } catch { }
+            }
+
+            private static void RestoreDisabled(LevelEvent ev, EncodedTagState state)
+            {
+                if (ev.disabled == null) return;
+                if (state.HadDisabled) ev.disabled["tag"] = state.LiveDisabled;
+                else ev.disabled.Remove("tag");
+            }
         }
 
         private static bool TryBoundDecoration(LevelEvent ev, out EventInstanceData data)
@@ -46,9 +140,8 @@ namespace PEV.Storage
             foreach (var ev in level.decorations)
             {
                 if (!TryBoundDecoration(ev, out var data)) continue;
-                if (ev.eventType != LevelEventType.AddDecoration ||
-                    (data.DecorationImage != null && ev.GetString("decorationImage") != data.DecorationImage))
-                    throw new InvalidOperationException($"Decoration marker changed for '{data.Uid}'");
+                if (!ev.IsDecoration || !DecorationCarrier.IsCarrierType(ev.eventType))
+                    throw new InvalidOperationException($"Decoration carrier type changed for '{data.Uid}'");
                 if (!data.IsPlaceholder)
                 {
                     if (!TryProvider(ev, data, out var manifest))
@@ -72,13 +165,16 @@ namespace PEV.Storage
 
         private static bool MatchesDecoration(LevelEvent ev, Dictionary<string, object> row, EventInstanceData data)
         {
-            if (ev.eventType != LevelEventType.AddDecoration || !MatchesRow(ev, row) ||
-                !row.TryGetValue("decorationImage", out var image) || !(image is string marker) ||
-                marker != data.DecorationImage || marker != ev.GetString("decorationImage") ||
-                !row.TryGetValue("maskingTarget", out var masking) || !(masking is string payload) ||
-                payload != DecorationCarrier.Pack(data) || payload != ev.GetString("maskingTarget")) return false;
-            string tag = ev.GetString("tag") ?? "";
-            return (row.TryGetValue("tag", out var encoded) ? encoded as string == tag : tag.Length == 0) &&
+            if (!ev.IsDecoration || !DecorationCarrier.IsCarrierType(ev.eventType) || !MatchesRow(ev, row)) return false;
+            string expectedTag = DecorationCarrier.SerializedTag(ev, data);
+            if (!row.TryGetValue("tag", out var encoded) || !(encoded is string actualTag) || actualTag != expectedTag) return false;
+            string liveMask = ev.GetString("maskingTarget") ?? "";
+            bool hasRowMask = row.TryGetValue("maskingTarget", out var encodedMask);
+            if (hasRowMask ? !(encodedMask is string rowMask) || rowMask != liveMask : liveMask.Length != 0) return false;
+            string liveImage = ev.GetString("decorationImage") ?? "";
+            bool hasRowImage = row.TryGetValue("decorationImage", out var encodedImage);
+            if (hasRowImage ? !(encodedImage is string rowImage) || rowImage != liveImage : liveImage.Length != 0) return false;
+            return
                 Flag(row, "active", ev.active, true) && Flag(row, "visible", ev.visible, true) && Flag(row, "locked", ev.locked, false);
         }
 

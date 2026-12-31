@@ -38,8 +38,7 @@ namespace PEV.Editor
             bool Marked(LevelEvent row) => row != null && (LevelStorage.TryGetData(row, out _) ||
                 LevelStorage.IsVirtualTypeRange((int)row.eventType) ||
                 row.eventType == LevelEventType.EditorComment && EventInstanceData.IsPevComment(row.GetString("comment")) ||
-                row.eventType == LevelEventType.AddDecoration &&
-                    DecorationCarrier.Read(row.GetString("decorationImage"), row.GetString("maskingTarget"), out _) != null);
+                DecorationCarrier.IsCarrierType(row.eventType) && DecorationCarrier.Read(row, out _) != null);
             return level?.levelEvents?.Any(Marked) == true || level?.decorations?.Any(Marked) == true;
         }
 
@@ -49,8 +48,8 @@ namespace PEV.Editor
             return root.ContainsKey(ChartDependencies.RootKey) ||
                 Rows(root["actions"]).Any(row => (string)row["eventType"] == "EditorComment" &&
                     EventInstanceData.IsPevComment((string)row["comment"])) ||
-                Rows(root["decorations"]).Any(row => (string)row["eventType"] == "AddDecoration" &&
-                    DecorationCarrier.Read((string)row["decorationImage"], (string)row["maskingTarget"], out _) != null);
+                Rows(root["decorations"]).Any(row => DecorationCarrier.ReadFields(
+                    (string)row["eventType"], (string)row["tag"], (string)row["decorationImage"], (string)row["maskingTarget"], out _) != null);
         }
 
         private static JObject ReadRoot(string text)
@@ -123,14 +122,11 @@ namespace PEV.Editor
             foreach (var row in Rows(root["decorations"]))
             {
                 string type = (string)row["eventType"];
-                if (type == "AddDecoration")
+                var data = DecorationCarrier.ReadFields(type, (string)row["tag"], (string)row["decorationImage"], (string)row["maskingTarget"], out var error);
+                if (data != null)
                 {
-                    var data = DecorationCarrier.Read((string)row["decorationImage"], (string)row["maskingTarget"], out var error);
-                    if (data != null)
-                    {
-                        AddEvent(row, EventKind.Decoration, data, error);
-                        continue;
-                    }
+                    AddEvent(row, EventKind.Decoration, data, error);
+                    continue;
                 }
                 if (type == "AddDecoration" || type == "AddParticle") Asset(row["decorationImage"]);
             }

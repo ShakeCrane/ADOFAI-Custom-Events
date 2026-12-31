@@ -307,7 +307,7 @@ namespace PEV.Storage
                 m.Version != data.Version || data.Source?.Matches(m) != true || m.DecorationBacked != ev.IsDecoration) return false;
             if (ev.IsDecoration)
             {
-                if (ev.eventType != LevelEventType.AddDecoration || ev.GetString("decorationImage") != m.DecorationMarker) return false;
+                if (ev.eventType != m.NativeDecorationType || !DecorationCarrier.IsCarrierType(ev.eventType)) return false;
             }
             else if (ev.eventType != LevelEventType.EditorComment &&
                 (!EventRegistry.TryGetByType(ev.eventType, out var actual) || !ReferenceEquals(m, actual))) return false;

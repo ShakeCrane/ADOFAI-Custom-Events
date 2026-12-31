@@ -120,6 +120,8 @@ namespace PEV.Model
         public bool IsPlaceholder;
 
         public bool DecorationBacked => Kind == EventKind.Decoration;
+        /// <summary>Native ADOFAI object family for a decoration-backed event. Default: AddDecoration.</summary>
+        public ADOFAI.LevelEventType NativeDecorationType = ADOFAI.LevelEventType.AddDecoration;
         public string DecorationDefaultColor;
         public readonly Dictionary<string, string> DecorationListNames = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         public readonly HashSet<string> HiddenDecorationProperties = new HashSet<string>(StringComparer.Ordinal);
@@ -315,6 +317,18 @@ namespace PEV.Model
                     }
                 }
                 m.DecorationDefaultColor = TrimOrNull(deco.Value<string>("defaultColor"));
+                string nativeType = TrimOrNull(deco.Value<string>("nativeType"));
+                if (!string.IsNullOrEmpty(nativeType))
+                {
+                    if (!Enum.TryParse<ADOFAI.LevelEventType>(nativeType, true, out var parsed) ||
+                        (parsed != ADOFAI.LevelEventType.AddDecoration && parsed != ADOFAI.LevelEventType.AddParticle &&
+                         parsed != ADOFAI.LevelEventType.AddText && parsed != ADOFAI.LevelEventType.AddObject))
+                    {
+                        error = $"{id}: decoration.nativeType must be AddDecoration, AddParticle, AddText or AddObject";
+                        return null;
+                    }
+                    m.NativeDecorationType = parsed;
+                }
                 ParseLocaleMap(deco["listName"], m.DecorationListNames);
                 if (deco["hideNative"] is JArray hideArr)
                 {

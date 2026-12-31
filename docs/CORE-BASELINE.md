@@ -1,5 +1,7 @@
 # PEV.Core 2.0 极简微内核基线与验收报告
 
+> **3.0 已取代其中 pev2 存储与旧层级边界**：最终见 [FINAL-LTS-VERDICT.md](./FINAL-LTS-VERDICT.md) 与 [LTS-SPEC.md](./LTS-SPEC.md)。
+
 > **历史记录（2.0）**。当前版本见 [2.1.0 技术决议](./LTS-DECISION.md) 与 [验收记录、兼容边界和复跑说明](./LTS-VERIFICATION.md)。以下数字仅适用于当时的构建。
 
 > **架构里程碑**：从 1.0「内置专用子系统」重构为 2.0「**零具体功能极简微内核 + 独立契约 `PEV.Contracts` + 严格单包自包含 `.event`**」。

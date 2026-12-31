@@ -41,6 +41,10 @@
       <HintPath>$(Managed)\UnityEngine.ImageConversionModule.dll</HintPath>
       <Private>false</Private>
     </Reference>
+    <Reference Include="UnityEngine.SpriteMaskModule">
+      <HintPath>$(Managed)\UnityEngine.SpriteMaskModule.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
       <HintPath>$(Managed)\UnityEngine.IMGUIModule.dll</HintPath>
       <Private>false</Private>

@@ -162,15 +162,15 @@ namespace PEV.Editor
         internal static LevelEvent Draft(scnEditor editor, EventManifest manifest, int? floor)
         {
             DecorationParams.Publish();
+            var family = manifest != null ? manifest.NativeDecorationType : LevelEventType.AddDecoration;
             var row = floor.HasValue
-                ? new LevelEvent(floor.Value, LevelEventType.AddDecoration)
-                : (LevelEvent)CreateDecoration.Invoke(editor, new object[] { LevelEventType.AddDecoration });
+                ? new LevelEvent(floor.Value, family)
+                : (LevelEvent)CreateDecoration.Invoke(editor, new object[] { family });
             if (floor.HasValue)
             {
                 row["relativeTo"] = DecPlacementType.Tile;
                 row["position"] = Vector2.zero;
             }
-            row["decorationImage"] = DecorationCarrier.MarkerFor(manifest);
             row["tag"] = DecorationCarrier.DefaultTag;
             ApplyDecorationDefaults(row, manifest);
             return row;
