@@ -174,6 +174,8 @@ namespace PEV.Loading
                     var name = token.Type == JTokenType.String ? (string)token : null;
                     if (string.IsNullOrWhiteSpace(name) || name.Length > 128 || name != name.Trim() ||
                         !seen.Add(name) || seen.Count > 128) throw new InvalidDataException("invalid or duplicate capability");
+                    if (string.Equals(name, "scope.export-only", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("capability 'scope.export-only' is runtime-only and cannot be declared in manifests");
                     if (field.Name == "required") required.Add(name);
                 }
             }

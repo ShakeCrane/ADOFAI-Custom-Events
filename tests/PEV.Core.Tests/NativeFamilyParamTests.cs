@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using System.Runtime.Serialization;
+using System.IO;
 using ADOFAI;
 using PEV.Contracts.Storage;
 using PEV.Model;
@@ -425,6 +427,32 @@ namespace PEV.Core.Tests
                     var bad = EventManifest.ParsePackage(badJson, "types.event", out string badError);
                     Assert(bad == null && !string.IsNullOrEmpty(badError) && badError.Contains("unsupported type"),
                         "runtime manifest parser accepted an unsupported native-only type");
+                    var badToken = EventManifest.ParsePackage(badJson.Replace("\"MinMaxGradient\"", "[\"Float\"]"),
+                        "types.event", out string tokenError);
+                    Assert(badToken == null && !string.IsNullOrEmpty(tokenError),
+                        "non-scalar param type did not fail as a manifest error");
+
+                    string enumJson = @"{ ""schema"": 2, ""packageId"": ""com.test.types"", ""version"": ""1.0.0"",
+                      ""runtime"": { ""tier"": ""script"", ""script"": ""main.js"" },
+                      ""events"": [{ ""id"": ""com.test.types.enum"", ""kind"": ""action"", ""name"": { ""en"": ""Enum"" },
+                        ""params"": [{ ""name"": ""dir"", ""type"": ""Enum:DecPlacementType"", ""default"": 0 }] }] }";
+                    var enumDefs = EventManifest.ParsePackage(enumJson, "types.event", out string enumJsonError);
+                    Assert(enumDefs != null && enumDefs.Count == 1 &&
+                           enumDefs[0].Params[0].Default is string &&
+                           (string)enumDefs[0].Params[0].Default == Enum.GetNames(typeof(DecPlacementType))[0],
+                        "numeric explicit Enum default was not normalized to its member name: " + enumJsonError);
+                    var badEnum = EventManifest.ParsePackage(enumJson.Replace("Enum:DecPlacementType", "Enum:No.Such.Type, NoSuchAssembly"),
+                        "types.event", out string badEnumError);
+                    Assert(badEnum == null && !string.IsNullOrEmpty(badEnumError),
+                        "unresolvable Enum type was accepted by the runtime parser");
+                    var nonEnum = EventManifest.ParsePackage(enumJson.Replace("Enum:DecPlacementType", "Enum:System.String, mscorlib"),
+                        "types.event", out string nonEnumError);
+                    Assert(nonEnum == null && !string.IsNullOrEmpty(nonEnumError),
+                        "non-enum CLR type was accepted after Enum:");
+                    var badDefault = EventManifest.ParsePackage(enumJson.Replace("\"default\": 0", "\"default\": 999999"),
+                        "types.event", out string badDefaultError);
+                    Assert(badDefault == null && !string.IsNullOrEmpty(badDefaultError),
+                        "undefined numeric Enum default was accepted");
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();
@@ -460,9 +488,30 @@ namespace PEV.Core.Tests
                            enumValue is DecPlacementType &&
                            (DecPlacementType)enumValue == (DecPlacementType)Enum.Parse(typeof(DecPlacementType), enumName),
                         "explicit native enum did not coerce through the host enumType: " + enumError);
+                    var qualifiedSpec = new ParamSpec { Name = "relativeTo", Type = "Enum:DecPlacementType, Assembly-CSharp", Default = enumName };
+                    bool qualifiedOk = ParamCoercion.TryParameter(qualifiedSpec, particle.propertiesInfo["relativeTo"], enumName, out _, out string qualifiedError);
+                    Assert(ParamCoercion.IsNativeTypeCompatible(qualifiedSpec, particle.propertiesInfo["relativeTo"]) && qualifiedOk,
+                        "partial assembly-qualified Enum was rejected: " + qualifiedError);
                     Assert(!ParamCoercion.IsNativeTypeCompatible(new ParamSpec { Name = "relativeTo", Type = "Enum:Ease" },
                                particle.propertiesInfo["relativeTo"]),
                         "a different enum type was accepted for native relativeTo");
+
+                    var parseCapabilities = typeof(PEV.Loading.EventLoader).GetMethod("ParseCapabilities",
+                        BindingFlags.Static | BindingFlags.NonPublic);
+                    Assert(parseCapabilities != null, "EventLoader.ParseCapabilities not found");
+                    foreach (string field in new[] { "required", "optional" })
+                    {
+                        Exception rejected = null;
+                        try
+                        {
+                            parseCapabilities.Invoke(null, new object[] {
+                                Newtonsoft.Json.Linq.JObject.Parse("{ \"" + field + "\": [\"scope.export-only\"] }")
+                            });
+                        }
+                        catch (TargetInvocationException wrapped) { rejected = wrapped.InnerException; }
+                        Assert(rejected is InvalidDataException && rejected.Message.Contains("scope.export-only"),
+                            "manifest capabilities." + field + " accepted runtime-only scope.export-only");
+                    }
                     return null;
                 }
                 finally { RestoreFamilyTables(snapshot); }

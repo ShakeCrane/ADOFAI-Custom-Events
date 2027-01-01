@@ -37,8 +37,7 @@ namespace PEV.Registry
                 // replacement without a hard-coded alias for any particular event.
                 if (string.IsNullOrEmpty(spec.Type) || !spec.Type.StartsWith("Enum:", StringComparison.Ordinal) ||
                     !spec.Type.Contains(",") || spec.OptionLabels == null || spec.OptionLabels.Count == 0) return;
-                try { if (Type.GetType(spec.Type.Substring(5).Trim(), false) != null) return; }
-                catch { return; }
+                if (EventManifest.ResolveEnumType(spec.Type.Substring(5).Trim()) != null) return;
                 spec.Options = spec.OptionLabels.Select(x => x.Key).ToList();
             }
             if (!ValidOptions(spec)) throw new ArgumentException($"{manifest.Id}.{spec.Name}: invalid Choice options/default");

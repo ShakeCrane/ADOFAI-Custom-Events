@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
+using System.Reflection;
 using Newtonsoft.Json.Linq;
 using PEV.Contracts.Storage;
 
@@ -438,8 +440,10 @@ namespace PEV.Model
         private static ParamSpec ParseParam(JObject obj, EventManifest owner, out string error)
         {
             error = null;
-            string name = TrimOrNull(obj.Value<string>("name"));
-            string type = TrimOrNull(obj.Value<string>("type"));
+            string name = obj["name"] != null && obj["name"].Type == JTokenType.String
+                ? TrimOrNull(obj["name"].Value<string>()) : null;
+            string type = obj["type"] != null && obj["type"].Type == JTokenType.String
+                ? TrimOrNull(obj["type"].Value<string>()) : null;
             if (string.IsNullOrEmpty(name)) { error = "param missing name"; return null; }
             if (string.IsNullOrEmpty(type)) { error = $"param '{name}' missing type"; return null; }
             if (type.StartsWith("Enum:", StringComparison.Ordinal))
@@ -498,6 +502,8 @@ namespace PEV.Model
 
             if (type == "Choice" && !Registry.ChoiceEnumFactory.ValidOptions(p))
             { error = $"{owner.Id}: '{name}' requires unique Choice options and a matching default"; return null; }
+            if (type.StartsWith("Enum:", StringComparison.Ordinal) && !NormalizeEnum(specName: name, ownerId: owner.Id, p: p, out error))
+                return null;
             if (string.Equals(type, "Note", StringComparison.OrdinalIgnoreCase))
             {
                 string key = $"pev.note.{owner.Id}.{name}";
@@ -513,6 +519,122 @@ namespace PEV.Model
             { error = $"{owner.Id}: '{name}' visibility conditions require name/value pairs"; return null; }
 
             return p;
+        }
+
+        /// <summary>
+        /// Resolves an explicit ADOFAI Enum: type name the same way the real PropertyInfo
+        /// constructor does (short Ease / ParticleArcMode aliases, simple names from loaded
+        /// assemblies, and qualified names with or without an assembly suffix).
+        /// </summary>
+        internal static Type ResolveEnumType(string declared)
+        {
+            if (string.IsNullOrWhiteSpace(declared)) return null;
+            string raw = declared.Trim();
+            int comma = raw.IndexOf(',');
+            string typeName = (comma >= 0 ? raw.Substring(0, comma) : raw).Trim();
+            string assemblyName = comma >= 0
+                ? raw.Substring(comma + 1).Split(',')[0].Trim() : null;
+            if (typeName.Length == 0) return null;
+            try
+            {
+                Type qualified = Type.GetType(raw, false);
+                if (qualified != null) return qualified.IsEnum ? qualified : qualified;
+            }
+            catch { }
+            var assemblies = AppDomain.CurrentDomain.GetAssemblies();
+            foreach (var assembly in assemblies)
+            {
+                if (assembly.IsDynamic) continue;
+                if (!string.IsNullOrEmpty(assemblyName) &&
+                    !string.Equals(assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    Type direct = assembly.GetType(typeName, false);
+                    if (direct != null) return direct;
+                }
+                catch { }
+            }
+            string aliasName = typeName == "Ease" ? "DG.Tweening.Ease"
+                : typeName == "ParticleArcMode" ? "UnityEngine.ParticleSystemShapeMultiModeValue" : null;
+            if (aliasName != null)
+            {
+                foreach (var assembly in assemblies)
+                {
+                    if (assembly.IsDynamic) continue;
+                    if (!string.IsNullOrEmpty(assemblyName) &&
+                        !string.Equals(assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase)) continue;
+                    try
+                    {
+                        Type alias = assembly.GetType(aliasName, false);
+                        if (alias != null) return alias;
+                    }
+                    catch { }
+                }
+            }
+            if (!typeName.Contains("."))
+            {
+                foreach (var assembly in assemblies)
+                {
+                    if (assembly.IsDynamic) continue;
+                    if (!string.IsNullOrEmpty(assemblyName) &&
+                        !string.Equals(assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase)) continue;
+                    Type[] types;
+                    try { types = assembly.GetTypes(); }
+                    catch (ReflectionTypeLoadException e) { types = e.Types.Where(t => t != null).ToArray(); }
+                    catch { continue; }
+                    foreach (var t in types)
+                        if (t != null && t.Name == typeName) return t;
+                }
+            }
+            return null;
+        }
+
+        private static bool NormalizeEnum(string specName, string ownerId, ParamSpec p, out string error)
+        {
+            error = null;
+            string enumName = p.Type.Substring(5).Trim();
+            Type enumType = ResolveEnumType(enumName);
+            if (enumType == null)
+            {
+                // Compatibility fallback: an old assembly-qualified enum may be regenerated
+                // from its own option labels when the original type no longer exists.
+                if (enumName.Contains(",") && p.OptionLabels != null && p.OptionLabels.Count > 0 &&
+                    (p.Default is string d && p.Options != null && p.Options.Contains(d)))
+                    return true;
+                error = $"{ownerId}: '{specName}' enum type '{enumName}' could not be resolved";
+                return false;
+            }
+            if (!enumType.IsEnum)
+            {
+                error = $"{ownerId}: '{specName}' type '{enumName}' is not an enum";
+                return false;
+            }
+            if (p.Default == null) return true;
+            if (p.Default is string text)
+            {
+                try { Enum.Parse(enumType, text, false); }
+                catch { error = $"{ownerId}: '{specName}' default '{text}' is not a member of {enumType.Name}"; return false; }
+                return true;
+            }
+            if (p.Default is bool || p.Default is char || p.Default is Enum || !(p.Default is IConvertible))
+            {
+                error = $"{ownerId}: '{specName}' enum default must be a member name or integer";
+                return false;
+            }
+            long numeric;
+            try { numeric = Convert.ToInt64(p.Default, CultureInfo.InvariantCulture); }
+            catch { error = $"{ownerId}: '{specName}' enum default is not a valid integer"; return false; }
+            foreach (string member in Enum.GetNames(enumType))
+            {
+                try
+                {
+                    long value = Convert.ToInt64(Enum.Parse(enumType, member), CultureInfo.InvariantCulture);
+                    if (value == numeric) { p.Default = member; return true; }
+                }
+                catch { }
+            }
+            error = $"{ownerId}: '{specName}' enum default {numeric} is not defined for {enumType.Name}";
+            return false;
         }
 
         private static List<GlobalSettingSpec> ParseSettings(JArray arr)

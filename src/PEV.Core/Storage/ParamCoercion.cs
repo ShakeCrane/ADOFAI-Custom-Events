@@ -115,15 +115,25 @@ namespace PEV.Storage
 
         private static bool TryMapDeclared(string type, out PropertyType declared)
         {
-            // LongString is the documented manifest name; the host enum calls the same
-            // concept LongString while its PropertyInfo dictionary key is "Text".
-            if (string.Equals(type, "LongString", StringComparison.OrdinalIgnoreCase) ||
-                string.Equals(type, "Text", StringComparison.OrdinalIgnoreCase))
+            // Exact documented manifest names only. Do not use Enum.TryParse here: it would
+            // accept "Enum", numeric strings or arbitrary case for direct ParamSpec callers.
+            switch (type)
             {
-                declared = PropertyType.LongString;
-                return true;
+                case "Float": declared = PropertyType.Float; return true;
+                case "Int": declared = PropertyType.Int; return true;
+                case "Rating": declared = PropertyType.Rating; return true;
+                case "Bool": declared = PropertyType.Bool; return true;
+                case "String": declared = PropertyType.String; return true;
+                case "LongString":
+                case "Text": declared = PropertyType.LongString; return true;
+                case "Color": declared = PropertyType.Color; return true;
+                case "File": declared = PropertyType.File; return true;
+                case "Tile": declared = PropertyType.Tile; return true;
+                case "Vector2": declared = PropertyType.Vector2; return true;
+                case "FloatPair": declared = PropertyType.FloatPair; return true;
+                case "Note": declared = PropertyType.Note; return true;
+                default: declared = PropertyType.NotAssigned; return false;
             }
-            return Enum.TryParse(type, true, out declared);
         }
 
         private static bool IsStrictlySupported(PropertyType type)
@@ -153,11 +163,17 @@ namespace PEV.Storage
         {
             if (enumType == null || !enumType.IsEnum || string.IsNullOrWhiteSpace(declared)) return false;
             string name = declared.Trim();
+            int comma = name.IndexOf(',');
+            string typePart = (comma >= 0 ? name.Substring(0, comma) : name).Trim();
+            string assemblyPart = comma >= 0 ? name.Substring(comma + 1).Split(',')[0].Trim() : null;
+            if (!string.IsNullOrEmpty(assemblyPart) &&
+                !string.Equals(assemblyPart, enumType.Assembly.GetName().Name, StringComparison.OrdinalIgnoreCase))
+                return false;
             // Same aliases as ADOFAI.PropertyInfo's Enum: parser.
-            if (name == "Ease") return enumType.Name == "Ease";
-            if (name == "ParticleArcMode") return enumType.Name == "ParticleSystemShapeMultiModeValue";
-            return string.Equals(name, enumType.Name, StringComparison.Ordinal) ||
-                   string.Equals(name, enumType.FullName, StringComparison.Ordinal) ||
+            if (typePart == "Ease") return enumType.Name == "Ease";
+            if (typePart == "ParticleArcMode") return enumType.Name == "ParticleSystemShapeMultiModeValue";
+            return string.Equals(typePart, enumType.Name, StringComparison.Ordinal) ||
+                   string.Equals(typePart, enumType.FullName, StringComparison.Ordinal) ||
                    string.Equals(name, enumType.AssemblyQualifiedName, StringComparison.Ordinal);
         }
 
