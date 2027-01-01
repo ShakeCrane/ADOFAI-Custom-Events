@@ -28,7 +28,11 @@ def baseline() -> set[str]:
     lines = BASELINE.read_text(encoding="utf-8").splitlines()
     if not lines or not lines[0].startswith("# PEV.Host.ADOFAI 3.0.0 public API baseline"):
         raise ValueError("missing Host ABI baseline: " + str(BASELINE))
-    return set(entries(lines))
+    body = entries(lines)
+    digest = hashlib.sha256(("\n".join(body) + "\n").encode("utf-8")).hexdigest().upper()
+    if ("# entries sha256 " + digest) not in lines:
+        raise ValueError("Host ABI baseline digest mismatch (baseline edited?)")
+    return set(body)
 
 
 def differences(previous: set[str], current: set[str]) -> list[str]:
