@@ -39,6 +39,18 @@
 
 这只证明“当前 7 包能同时被真实编辑器加载并注册”，**不等于**逐一完成了编辑/保存/导出/重开全链路。
 
+## 4. 当前 7 包/8 事件的保存→重开→导出（all-roundtrip）
+
+同一隔离编辑器中把 8 个官方事件全部通过 `editor.AddEventAtSelected` 插入一个新谱面，依次执行
+`SaveState` → `SaveLevel` → `OpenLevel` 重开 → 检查 `LevelStorage.TryGetData` → `GetExportLevelFiles`：
+
+- 报告 `noise-mask/all-roundtrip.txt`：8 个 `added ...`，`saved_len=7967`，`PASS chart saved`；
+- 8 个事件全部 `PASS roundtrip reloaded ...`；
+- `PASS roundtrip export produced files`，导出列表含 `main.adofai` 与全部 7 个 `.event`；
+- 保存谱面 `noise-mask/level.adofai`；导出谱面 `noise-mask/main.adofai`（因 `.gitignore` 的 `*.adofai` 规则被强制加入证据）。
+
+这覆盖了当前 7 包的**同时加载、插入、保存、重开、事件存活和导出文件集合**；仍未覆盖每一事件的运行时视觉差异、addParticle/AddText/AddObject 自定义面板，以及 text/multi-tag/cutoff 图形断言。
+
 ## 未覆盖 / 不能据此宣称
 
 - **没有**当前 7 个官方包逐一实机加载/编辑/保存/导出的全量产物。

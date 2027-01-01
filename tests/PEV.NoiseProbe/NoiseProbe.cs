@@ -131,11 +131,17 @@ namespace PEV.Tests
             while (!EventRegistry.TryGetById("pev.noise-field", out _) &&
                    Time.realtimeSinceStartup - wait < 8f) yield return null;
             Require(EventRegistry.TryGetById("pev.noise-field", out _), "NoiseField registered");
-            if (string.Equals(_mode, "all-loaded", StringComparison.Ordinal))
+            if (string.Equals(_mode, "all-loaded", StringComparison.Ordinal) ||
+                string.Equals(_mode, "all-roundtrip", StringComparison.Ordinal))
             {
                 foreach (var id in new[] { "pev.black-hole", "pev.camera-warp", "pev.color-grading",
                     "pev.noise-field", "pev.noise-field-state", "pev.pulse", "pev.screen-shake", "pev.video" })
                     Require(EventRegistry.TryGetById(id, out _), "registered " + id);
+            }
+            if (string.Equals(_mode, "all-roundtrip", StringComparison.Ordinal))
+            {
+                yield return AllRoundtrip();
+                yield break;
             }
 
             _editor.SelectFloor(_editor.floors[Math.Min(1, _editor.floors.Count - 1)], false);
@@ -294,6 +300,47 @@ namespace PEV.Tests
                 Destroy(frame);
             }
             yield return null;
+        }
+
+        private IEnumerator AllRoundtrip()
+        {
+            var ids = new[] { "pev.black-hole", "pev.camera-warp", "pev.color-grading",
+                "pev.noise-field", "pev.noise-field-state", "pev.pulse", "pev.screen-shake", "pev.video" };
+            string chart = Path.Combine(Loc("all-roundtrip"), "level.adofai");
+            Directory.CreateDirectory(Loc("all-roundtrip"));
+            var level = new LevelData();
+            File.WriteAllText(chart, level.Encode());
+            _editor.OpenLevel(chart);
+            yield return Ready();
+            foreach (var id in ids)
+            {
+                _editor.SelectFloor(_editor.floors[1], false);
+                _editor.AddEventAtSelected(EventRegistry.GetVirtualType(id));
+                yield return null;
+                Write("added " + id);
+            }
+            _editor.DeselectAllDecorations();
+            _editor.SaveState();
+            _editor.SaveLevel();
+            yield return new WaitForSecondsRealtime(0.5f);
+            string saved = File.ReadAllText(chart);
+            Write("saved_len=" + saved.Length);
+            Require(saved.Length > 100, "chart saved");
+            _editor.OpenLevel(chart);
+            yield return Ready();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            if (_editor.levelData.levelEvents != null)
+                foreach (var row in _editor.levelData.levelEvents)
+                    if (LevelStorage.TryGetData(row, out var data)) seen.Add(data.Id);
+            if (_editor.levelData.decorations != null)
+                foreach (var row in _editor.levelData.decorations)
+                    if (LevelStorage.TryGetData(row, out var data)) seen.Add(data.Id);
+            foreach (var id in ids) Require(seen.Contains(id), "roundtrip reloaded " + id);
+            var method = AccessTools.Method(typeof(scnEditor), "GetExportLevelFiles", new[] { typeof(string) });
+            var files = (List<string>)method.Invoke(_editor, new object[] { Loc("all-roundtrip-export") });
+            Require(files != null && files.Count > 0, "roundtrip export produced files");
+            Write("export_files=" + string.Join(",", files.Select(Path.GetFileName).OrderBy(x => x)));
+            Write("ALL_ROUNDTRIP_DONE");
         }
 
         private void DumpAlphaShape()
