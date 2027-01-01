@@ -6,7 +6,7 @@
 对象：`D:\Project\ADOFAI-Custom-Events`。产品源码 `c943f30`（Host 大迁移后）；`b3d0181` 仅同步模板。  
 候选：`PEV.Core-3.0.0.zip` SHA-256 **`06A44DE209F993385E8983120D1F0E0317D01C7EBFA37A89720DA18395355AA7`**。  
 该 ZIP 在两次全清 `src/**/bin,obj` 与事件 runtime DLL 后重建均为同一哈希；7 事件包与 `template-events` 一致。构建日志：[candidate-build.txt](./candidate-build.txt)。  
-旧的 `2027-01-02-current` 目录（A419B828）已由本目录取代。
+候选 `A419B828` 的历史证据位于 [../2027-01-02-a419/README.md](../2027-01-02-a419/README.md)。
 
 ## 结果
 

@@ -17,7 +17,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 - `.pev3-migration.bak` backup before first v2→v3 save.
 - LICENSE and third-party notices in Core, Studio and event distributions.
 - Deterministic build settings and deterministic ZIP metadata.
-- 5 native-family parameter tests, 8 NoiseField mask contract tests, V3-09 legacy lock test.
+- 6 native-family parameter tests (NF01–NF06), 8 NoiseField mask contract tests, V3-09 legacy lock test.
 - Complete local release entry `tools/build_release.py`: staged build of Core ZIP + Studio ZIP + 7 events + `SHA256SUMS.txt`, Studio root/templates/notices checks, refusal of non-empty output, restricted transactional `--replace` (dist/release-* only), template rollback on failed `--sync-templates`.
 - Default-deny MCP regression test for `simulate_script`; Core runtime parameter-type boundary test (NF06), 116 headless Core tests total.
 
@@ -33,7 +33,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 - Runtime manifest parameter types are restricted to the documented table plus `Enum:`; `LongString` maps to the real `"Text"` PropertyInfo key, `File` always supplies `fileType` (default Audio), and `MinMaxGradient` cannot be declared to bypass coercion.
 - Export-only scope skips bundle/GPU initialization in BlackHole, ColorGrading and NoiseField, removing the misleading shader/bundle warnings from `all-roundtrip` logs.
 - Studio ZIP is atomic on write, single-root, notices complete; Studio build removes its `dist/build-*` staging directory on success and failure.
-- Documentation dead links and outdated verification/GO labels.
+- Some documentation links/verification labels were corrected; known historical dead links remain listed in KNOWN-ISSUES.
 
 ### Security
 

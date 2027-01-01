@@ -19,7 +19,7 @@
 - JS `pev.*` 3.0.0 冻结基线（21 signatures / 9 callbacks，`tools/abi/PEV.Script-3.0.0.json`）纳入 Studio parity 测试，只允许追加；无既有签名/回调被删改。
 - `tools/check_script_api.py` 接入 `build_release.py`：发版构建现在同时检查 Contracts 497、Host 717、JS 21+9 基线。
 
-## 2027-01-02 — 候选 u/v 的契约澄清／追加（仍未发布）
+## 2027-01-02 — 候选 u/v 引入、w 继承的契约澄清／追加（仍未发布）
 
 - Manifest 规范补记两个可选旧锁字段：`legacyContentSha256V1`（旧内容指纹）与 `legacyAssemblySha256V1`（仅 v2.0.0 旧锁的 runtime DLL 集合指纹白名单）。二者只用于旧锁迁移选择，不放松新原生包的 TrustGate，也不覆盖脚本/素材；不改变事件数据版本。AI 规范 manifest 章节与两份 changelog 已同步。
 - 运行时参数类型边界澄清：manifest 仅接受文档列出的 14 类与 `Enum:<Name>`（旧 `Text` 作为 `LongString` 别名兼容）；运行时在解析时拒绝 `MinMaxGradient` 等内部 `PropertyType` 名。`LongString` 在宿主 `PropertyInfo` 字典映射为 `"Text"`；`File` 的 `fileKind` 仍为可选，缺省 `fileType=Audio`。不删除/改名既有公开类型。
