@@ -1,0 +1,33 @@
+START all-roundtrip
+PASS editor ready
+PASS NoiseField registered
+PASS registered pev.black-hole
+PASS registered pev.camera-warp
+PASS registered pev.color-grading
+PASS registered pev.noise-field
+PASS registered pev.noise-field-state
+PASS registered pev.pulse
+PASS registered pev.screen-shake
+PASS registered pev.video
+added pev.black-hole
+added pev.camera-warp
+added pev.color-grading
+added pev.noise-field
+added pev.noise-field-state
+added pev.pulse
+added pev.screen-shake
+added pev.video
+saved_len=7967
+PASS chart saved
+PASS roundtrip reloaded pev.black-hole
+PASS roundtrip reloaded pev.camera-warp
+PASS roundtrip reloaded pev.color-grading
+PASS roundtrip reloaded pev.noise-field
+PASS roundtrip reloaded pev.noise-field-state
+PASS roundtrip reloaded pev.pulse
+PASS roundtrip reloaded pev.screen-shake
+PASS roundtrip reloaded pev.video
+PASS roundtrip export produced files
+export_files=BlackHole.event,CameraWarp.event,ColorGrading.event,main.adofai,NoiseField.event,Pulse.event,ScreenShake.event,Video.event
+ALL_ROUNDTRIP_DONE
+DONE

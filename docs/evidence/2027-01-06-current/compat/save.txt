@@ -1,0 +1,6 @@
+START save
+PASS editor initialized
+PASS unsaved edit marked dirty
+PASS write failure kept document, pending edit and old file
+PASS verified write permitted reload
+DONE

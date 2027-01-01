@@ -1,0 +1,24 @@
+START star-mask-inside
+PASS editor ready
+PASS NoiseField registered
+PASS native target created
+target_type=scrVisualDecoration tag=shape_star
+sprite= bounds=(2.56, 2.56, 0.20)
+PASS NoiseField row added
+PASS NoiseField mutation available
+nf_tag_after_set=
+nf_decorationImage=
+PASS NoiseField decorationImage is empty
+PASS NoiseField live tag has no token
+PASS NoiseField params updated
+PASS NoiseField native decoration found for mask
+mask_spriteMask enabled=True sprite= front=Default:2 back=Default:1
+nf_native_layer=Default:1
+nf_maskingType=VisibleInsideMask nf_maskingTarget=mask_circle
+nf_decorationTag=<i>(无标签)</i> nf_gameObject=
+PASS decorationTag has no token
+decoration_rows=2
+alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
+PASS camera available
+screenshot=D:\Project\pev-noise-evidence-20270106\star-mask-inside.png
+DONE
