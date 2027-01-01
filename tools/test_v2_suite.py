@@ -306,3 +306,7 @@ class V2PurityAndPackagingTests(unittest.TestCase):
         self.assertEqual(params["maskTag"]["default"], "")
         self.assertEqual(params["maskThreshold"]["default"], 0.5)
         self.assertEqual(set(event["decoration"]["hideNative"]), {"blendMode"})
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)
