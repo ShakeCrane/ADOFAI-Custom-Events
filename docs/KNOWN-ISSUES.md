@@ -17,7 +17,7 @@
 
 ## 仍未闭合的发布阻断项
 
-- **当前候选实机证据**：`docs/evidence/2027-01-01-current/`。`test_game.ps1` 全模式 PASS（旧 2.0 包/旧谱兼容、save、world、absent、restore）；`PEV.NoiseProbe` 跑通 `star-mask-inside` / `star-mask-outside` 并产出截图/报告（DONE）；`all-loaded` 在同一隔离编辑器把当前 7 包（8 个官方事件）全部注册；`all-roundtrip` 把 8 个事件全部插入同一谱面，保存→重开→逐个存活→导出 7 包 + main.adofai，全部 PASS；`native-families` 用真实测试包确认 AddText / AddParticle / AddObject 的自定义参数 key 已注入真实 `GCS.levelEventsInfo`。**仍缺**：三个新家族的真实 Inspector 点击/截图，text/multi-tag/cutoff/glow 外漏的图形断言，每个事件运行时视觉差异的单独实机核对。
+- **当前干净重建候选实机证据**：`docs/evidence/2027-01-02-current/`，候选 `A419B828…`（两次全清重建一致，模板 7/7 相同）。`test_game.ps1` 9 模式全 PASS；`all-loaded` 当前 7 包/8 事件全注册；`all-roundtrip` 8 事件插入→保存→重开→存活→导出；`native-families` AddText/Particle/Object 的 key 注入真实 `GCS.levelEventsInfo`；两个 mask 场景 DONE。**仍缺**：真实 Inspector 点击/截图，text/multi-tag/cutoff/glow 像素断言，每个事件运行时视觉差异的单独实机核对。旧 `2027-01-01-current` 目录（824E）已标历史。
 - `test_game.ps1 -Diagnostics` 在当前源码失败：`IncludeDiagnostics=true` 的旧 `Diagnostics/BridgeProbes.cs` 与 `V2Harness.cs` 仍引用已迁走的 `PEV.Bridge`/`PEV.Output` 命名空间（CS0234 ×3）。而且 [V2Harness.cs](../src/PEV.Core/Diagnostics/V2Harness.cs) 的 `V2-BOOT-PURE` 断言还把 `CoreVersion == "2.1.0"` 写死，说明它是 2.1 时代考试台，不只是编译坏了。**当前 7 包实机 suite 需要新写一个小型 3.0 探针，不要修旧套件。**
 - `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
