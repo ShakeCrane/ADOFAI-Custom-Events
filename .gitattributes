@@ -1,4 +1,7 @@
-# Generated specification text is compared byte-for-byte by Studio parity tests.
-# Pin LF on Windows checkouts even when core.autocrlf=true.
-docs/AI-EVENT-SPEC.md text eol=lf
-llms.txt text eol=lf
+# Keep ZIP inputs byte-stable across Windows checkouts. Do not let core.autocrlf
+# rewrite manifests/scripts/notices that are packed verbatim into release archives.
+* text=auto eol=lf
+*.event binary
+*.bundle binary
+*.dll binary
+*.png binary

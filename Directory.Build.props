@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Documentation/evidence commits must not change compiled binary identity. -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+</Project>
