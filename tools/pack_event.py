@@ -158,7 +158,7 @@ def _capabilities(value):
             if (not _text(name) or name != name.strip() or _utf16_len(name) > 128 or
                 _ordinal_key(name) in seen or len(seen) == 128):
                 raise ValueError(f"invalid or duplicate capability: {name!r}")
-            if _ordinal_key(name) == "scope.export-only":
+            if _ordinal_key(name) == _ordinal_key("scope.export-only"):
                 raise ValueError("capability 'scope.export-only' is runtime-only and cannot be declared in manifests")
             seen.add(_ordinal_key(name))
 

@@ -113,7 +113,9 @@ def _replace_allowed(out_dir: Path, version: str) -> bool:
         entries = list(out_dir.iterdir())
     except OSError:
         return False
-    return all(entry.is_file() and not entry.is_symlink() and entry.name in expected for entry in entries)
+    names = {entry.name for entry in entries}
+    return (names == expected and
+            all(entry.is_file() and not entry.is_symlink() for entry in entries))
 
 
 def _restore_templates(backup: dict[Path, bytes | None]) -> None:
@@ -172,9 +174,11 @@ def _dirty_worktree() -> str | None:
     try:
         res = subprocess.run(["git", "status", "--porcelain"], cwd=str(REPO),
                              capture_output=True, text=True)
-        return res.stdout.strip() if res.returncode == 0 else None
-    except Exception:
+    except FileNotFoundError:
         return None
+    if res.returncode != 0:
+        raise RuntimeError("git status failed; cannot verify that the worktree is clean")
+    return res.stdout.strip()
 
 
 def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = False,
@@ -182,6 +186,8 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
     if version != CORE_VERSION:
         raise ValueError(f"release version {version} does not match PEV.Core {CORE_VERSION}")
     dirty = _dirty_worktree()
+    if dirty is None and not allow_dirty:
+        raise RuntimeError("git is unavailable; cannot verify a clean worktree (pass --allow-dirty for a non-release candidate build)")
     if dirty and not allow_dirty:
         raise RuntimeError("tracked or untracked source changes are present; commit them first "
                            "(or pass --allow-dirty for a non-release candidate build)")

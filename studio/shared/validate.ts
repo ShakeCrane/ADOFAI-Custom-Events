@@ -188,7 +188,7 @@ function options(param: Fields, path: string, choice: boolean, report: Report) {
 }
 
 const color = (v: unknown) => typeof v === 'string' && /^#?[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(v)
-const strings = new Set(['File', 'String', 'LongString'])
+const strings = new Set(['File', 'String', 'LongString', 'Text'])
 
 function defaults(p: Fields, type: string, path: string, report: Report) {
   const { min, max, default: value } = p
@@ -287,7 +287,7 @@ function parameters(value: unknown, path: string, decoration: boolean, report: R
     else if (!type || (type.startsWith('Enum:') && !type.slice(5).trim())) {
       report('param.type', at + '/type', '请填写参数类型，例如 Float、Choice 或 Enum:Ease。')
     } else if (!knownTypes.has(type) && !type.startsWith('Enum:')) {
-      report('param.unknown', at + '/type', `请核对「${type}」的拼写及大小写，Studio 无法验证此宿主类型。`, 'warning')
+      report('param.unknown', at + '/type', `「${type}」不是可用的参数类型；仅支持文档列出的类型与 Enum:<Name>（Text 为 LongString 的旧别名）。`)
     }
     if (p.order != null && !int32(p.order)) report('param.order', at + '/order', '排序值须为 32 位整数。')
     if (p.hidden !== undefined && typeof p.hidden !== 'boolean') report('boolean', at + '/hidden', 'hidden 须为 true 或 false。')
