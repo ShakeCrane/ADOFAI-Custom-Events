@@ -15,10 +15,13 @@ PASS NoiseField native decoration found for mask
 mask_spriteMask enabled=True sprite= front=Default:2 back=Default:1
 nf_native_layer=Default:1
 nf_maskingType=VisibleInsideMask nf_maskingTarget=mask_circle
+native_maskingTarget_shown=False
+native_maskingTarget_shown_when_Mask=True
+native_decorationImage_shown=True
 nf_decorationTag=<i>(无标签)</i> nf_gameObject=
 PASS decorationTag has no token
 decoration_rows=2
 alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
 PASS camera available
-screenshot=D:\Project\pev-noise-evidence-20270106y\star-mask-inside.png
+screenshot=D:\Project\pev-noise-evidence-20270106z\star-mask-inside.png
 DONE

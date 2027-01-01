@@ -18,9 +18,11 @@ nf_tag_after_set=
 nf_decorationImage=
 PASS NoiseField decorationImage is empty
 PASS NoiseField live tag has no token
+native_maskingTarget_shown=False
+native_decorationImage_shown=True
 PASS NoiseField params updated
 decoration_rows=1
 alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
 PASS camera available
-screenshot=D:\Project\pev-noise-evidence-20270106y\all-loaded.png
+screenshot=D:\Project\pev-noise-evidence-20270106z\all-loaded.png
 DONE
