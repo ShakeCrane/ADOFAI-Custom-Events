@@ -119,3 +119,17 @@ test('spec example index matches template-events/*.event and exported AI docs ar
   const exportedLlms = await readRepo('llms.txt')
   assert.equal(exportedLlms, renderLlmsTxt(), 'llms.txt is out of date; run npm run docs in studio/')
 })
+
+test('published JS pev.* API baseline is additive-only', async () => {
+  const baseline = JSON.parse(await readRepo('tools/abi/PEV.Script-3.0.0.json')) as {
+    callbacks: { name: string; signature: string }[]
+    signatures: string[]
+  }
+  for (const saved of baseline.callbacks) {
+    const current = SCRIPT_CALLBACKS.find(callback => callback.name === saved.name)
+    assert.ok(current, `published callback was removed: ${saved.name}`)
+    assert.equal(current.signature, saved.signature, `published callback signature changed: ${saved.name}`)
+  }
+  for (const signature of baseline.signatures)
+    assert.ok(SCRIPT_SIGNATURES.includes(signature), `published pev.* signature was removed/changed: ${signature}`)
+})

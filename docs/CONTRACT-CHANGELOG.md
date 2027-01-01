@@ -16,3 +16,4 @@
 - 澄清数据版本规则：改变参数/存储语义必须升 `version` 并提供迁移；纯实现/打包修复可以保持数据版本，但必须用 legacy 指纹声明旧锁兼容。
 - 修复候选（未发布）：Studio 默认禁用不安全 `node:vm` 模拟、Windows LF 门禁、许可 notices、NoiseField 最终遮罩裁剪/per-mask cutoff/per-target-tag、四类原生参数面板泛化、v2→v3 首次保存迁移前 `.pev3-migration.bak` 备份。`3.0.0` 仍未发布。
 - Host 公开 API 3.0.0 基线生成并接入发布门禁（717 entries）；Core/Host/全部事件显式确定性编译，强制全量重建两次后 Core ZIP 与 7 包逐字节一致。
+- JS `pev.*` 3.0.0 冻结基线（21 signatures / 9 callbacks，`tools/abi/PEV.Script-3.0.0.json`）纳入 Studio parity 测试，只允许追加；无既有签名/回调被删改。

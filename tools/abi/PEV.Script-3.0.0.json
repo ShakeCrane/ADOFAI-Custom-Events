@@ -1,0 +1,64 @@
+{
+  "contract": 1,
+  "callbacks": [
+    {
+      "name": "onCompile",
+      "signature": "onCompile(instances)"
+    },
+    {
+      "name": "onStart",
+      "signature": "onStart(instances)"
+    },
+    {
+      "name": "onTrigger",
+      "signature": "onTrigger(instance, ctx)"
+    },
+    {
+      "name": "onUpdate",
+      "signature": "onUpdate(ctx)"
+    },
+    {
+      "name": "onLateUpdate",
+      "signature": "onLateUpdate(ctx)"
+    },
+    {
+      "name": "onPause",
+      "signature": "onPause(paused)"
+    },
+    {
+      "name": "onRewind",
+      "signature": "onRewind(ctx)"
+    },
+    {
+      "name": "onEditorPreview",
+      "signature": "onEditorPreview(instances, dt)"
+    },
+    {
+      "name": "onDispose",
+      "signature": "onDispose()"
+    }
+  ],
+  "signatures": [
+    "pev.log(message)",
+    "pev.clock()",
+    "pev.chart.info()",
+    "pev.chart.getTile(floor)",
+    "pev.chart.floorToSeconds(floor)",
+    "pev.chart.beatsToSeconds(beats, floor)",
+    "pev.chart.secondsToBeats(seconds, floor)",
+    "pev.chart.resolveTargetFloor(source, relativeTo, offset)",
+    "pev.audio.spectrum(bins)",
+    "pev.camera.setDelta(dx, dy, rotation, zoom)",
+    "pev.camera.clearDelta()",
+    "pev.native.trigger(type, floor, props)",
+    "pev.native.emitCompile(floor, type, props)",
+    "pev.overlay.setBox(key, opts)",
+    "pev.overlay.clearBox(key)",
+    "pev.decoration.projectViewport(uid)",
+    "pev.decoration.setShader(uid, bundlePath, shaderName, uniforms)",
+    "pev.decoration.clearShader(uid)",
+    "pev.controls.set(key, value, priority)",
+    "pev.controls.get(key)",
+    "pev.controls.clear()"
+  ]
+}
