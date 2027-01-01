@@ -1044,6 +1044,7 @@ using System.Runtime.CompilerServices;
 using PEV.Contracts.Lifecycle;
 
 [assembly: InternalsVisibleTo("PEV.Core")]
+[assembly: InternalsVisibleTo("PEV.Host.ADOFAI")]
 
 namespace PEV.Contracts.Objects
 {
