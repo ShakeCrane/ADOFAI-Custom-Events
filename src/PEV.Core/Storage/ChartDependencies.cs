@@ -50,18 +50,20 @@ namespace PEV.Storage
 
             internal bool Matches(EventManifest manifest)
             {
-                if (manifest == null || manifest.PackageId != PackageId ||
-                    !(string.IsNullOrEmpty(Sha256) ||
+                if (manifest == null || manifest.PackageId != PackageId) return false;
+                // A package that has been updated may explicitly carry old content fingerprints.
+                // Such locks still select that provider, then the normal row migrator upgrades
+                // the data version atomically (never silently reusing the new payload).
+                // Native packs also change AssemblySha256 between releases, so the legacy
+                // content fingerprint is checked before the old assembly hash.
+                if (ContentHash != null && manifest.LegacyContentSha256V1.Any(hash =>
+                    string.Equals(hash, ContentHash, StringComparison.OrdinalIgnoreCase))) return true;
+                if (!(string.IsNullOrEmpty(Sha256) ||
                       string.Equals(Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase))) return false;
                 bool currentContent = ContentHash == null ||
                     string.Equals(ContentHash, Loading.EventLoader.SnapshotOf(manifest)?.ContentSha256V1,
                         StringComparison.OrdinalIgnoreCase);
-                if (currentContent) return Version == manifest.Version;
-                // A package that has been updated may explicitly carry old content fingerprints.
-                // Such locks still select that provider, then the normal row migrator upgrades
-                // the data version atomically (never silently reusing the new payload).
-                return ContentHash != null && manifest.LegacyContentSha256V1.Any(hash =>
-                    string.Equals(hash, ContentHash, StringComparison.OrdinalIgnoreCase));
+                return currentContent && Version == manifest.Version;
             }
 
             // The same package can be used by a pinned placeholder and an editable row.

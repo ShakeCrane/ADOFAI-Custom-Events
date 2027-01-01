@@ -55,21 +55,27 @@ namespace PEV.Loading
                 // v3 save. Keep the untouched pre-migration chart next to it so a user can
                 // always reopen the old binding; never overwrite an existing backup.
                 string before = RDFile.ReadAllText(path, encoding);
-                if (before.IndexOf("pev2:", StringComparison.Ordinal) >= 0 &&
-                    text.IndexOf("pev2:", StringComparison.Ordinal) < 0)
+                if (before.IndexOf("pev2:", StringComparison.Ordinal) >= 0)
                 {
                     string backup = path + ".pev3-migration.bak";
                     if (!File.Exists(backup))
                     {
+                        string temp = backup + "." + Guid.NewGuid().ToString("N") + ".tmp";
                         try
                         {
-                            File.Copy(path, backup, false);
+                            File.Copy(path, temp, false);
+                            if (new FileInfo(temp).Length != new FileInfo(path).Length)
+                                throw new IOException("backup size mismatch");
+                            File.Move(temp, backup);
                             Plugin.Log("Saved pre-migration chart backup: " + backup);
                         }
-                        catch (IOException) when (File.Exists(backup)) { }
                         catch (Exception e)
                         {
                             throw new IOException("PEV migration backup failed; chart was not written: " + e.Message, e);
+                        }
+                        finally
+                        {
+                            try { if (File.Exists(temp)) File.Delete(temp); } catch (Exception) { }
                         }
                     }
                 }

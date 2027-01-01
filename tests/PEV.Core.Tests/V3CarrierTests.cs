@@ -191,7 +191,10 @@ namespace PEV.Core.Tests
             Check("V3-09 declared legacy contentSha256 accepts old frozen package locks", () => {
                 var m = V3Manifest(LevelEventType.AddDecoration);
                 string oldHash = new string('A', 64);
-                var entry = new ChartDependencies.Entry { PackageId = m.PackageId, Version = "1.9.0", Sha256 = "" };
+                // A real native lock has the old (now different) assembly SHA; the legacy
+                // content hash must bridge both the content and that SHA change.
+                var entry = new ChartDependencies.Entry { PackageId = m.PackageId, Version = "1.9.0",
+                    Sha256 = new string('B', 64) };
                 entry.ExtraFields[ChartDependencies.Entry.ContentKey] = oldHash;
                 if (entry.Matches(m)) return "unlisted legacy hash was accepted";
                 m.LegacyContentSha256V1.Add(oldHash);
