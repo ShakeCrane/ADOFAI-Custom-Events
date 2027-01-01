@@ -9,3 +9,9 @@
 - 保留 `v3.0.0-rc.1` 作为历史预发布。
 - 撤回 [FINAL-LTS-VERDICT.md](./FINAL-LTS-VERDICT.md) 的“无条件 GO”；将 [THIRD-PARTY-AUDIT-2027-01-01.md](./THIRD-PARTY-AUDIT-2027-01-01.md) 收入仓库。旧 `LTS-SPEC.md` 降为实现快照，不再作为对外承诺的最高文本。
 - 尚未做任何开发者语言增补；本次只是初始 Contract 1 基线和状态纠正。
+
+## 2027-01-01 — 修复候选中的契约澄清／追加
+
+- Manifest 追加可选字段 `legacyContentSha256V1`（64-hex 数组）：允许旧 2.0/2.1/撤回 3.0 的内容指纹锁继续选中当前官方包；未删改任何既有字段或语义。
+- 澄清数据版本规则：改变参数/存储语义必须升 `version` 并提供迁移；纯实现/打包修复可以保持数据版本，但必须用 legacy 指纹声明旧锁兼容。
+- 修复候选（未发布）：Studio 默认禁用不安全 `node:vm` 模拟、Windows LF 门禁、许可 notices、NoiseField 最终遮罩裁剪/per-mask cutoff/per-target-tag、四类原生参数面板泛化。`3.0.0` 仍未发布。

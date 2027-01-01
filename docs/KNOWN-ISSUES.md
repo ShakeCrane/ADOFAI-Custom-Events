@@ -2,15 +2,22 @@
 
 本页是 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md) 的辅助状态说明，不是新契约，也不增加任何接口。完整证据/复现见 [独立第三方审计](./THIRD-PARTY-AUDIT-2027-01-01.md)。
 
-## 发布阻断项（3.0.0 之前必须关闭）
+## 2027-01-01 修复候选已落地（尚未发布）
 
-- Studio `simulate_script`/`simulate_graph` 的 Node `vm` 逃逸；不要对不可信 `.event` 脚本运行。
-- 旧 3.0.0 已撤回；在 §6 门禁通过前只能发 `3.0.0-rc.N`，不得发 `3.0.0`。
-- NoiseField 数据版本与 content-hash 兼容、`ApplyNativeMask` 的 mask 外回漏、alpha-mask 多实例 tag/cutoff 问题。
-- 四类对象（AddParticle/AddText/AddObject）参数面板/Studio 校验未泛化；在补齐前不要把“四类完整支持”作为已发布承诺。
-- 旧 `pev2:` 自动迁移没有自动备份/回滚；需要补。
-- Windows 干净检出的 Studio 文档 parity 因 CRLF 失败（68/69）；发布构建不可按字节复现；发行 ZIP 缺许可 notices。
-- 旧文档/旧 commit hash/坏链接、旧 NO-GO 报告横幅、旧 bundle hash 需清理或标历史。
+- Studio `simulate_script` 现在默认拒绝执行；MCP 不再把它标为 readOnly；需要人类显式设 `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1` 才用于自写/已审计脚本。**残余**：启用后仍是进程内 Node vm，不是真正沙箱，后续必须换独立受限进程。
+- `.gitattributes` 固定生成文档 LF；干净检出测试 69/69。
+- 为全部官方事件/Core/Studio 分发补 LICENSE 与第三方 notices（已本地构建验证）。
+- 7 个 manifest 增加 `legacyContentSha256V1`（2.0/2.1/撤回 3.0 旧内容指纹）；ChartDependencies 的锁选择接受白名单旧指纹。V3-09 测试通过。
+- NoiseField 增加最终 keep-mask、per-mask alphaCutoff 阈值化、per-target-tag alpha mask；bundle 已由 Unity 重建并核对 10 个 kernel。新增 8 个静态/CPU 合约测试通过。
+- 四类原生参数面板按 manifest.NativeDecorationType 泛化；新增 NF01–NF05 五个无头测试（111/111 通过）。
+
+## 仍未闭合的发布阻断项
+
+- 当前 HEAD 的隔离实机/截图证据（尤其 NoiseField 新遮罩与四类面板真实编辑器行为）。
+- Host 公开 API/JS `pev.*` ABI 基线与版本身份冻结；`Native` 逃生口的公开承诺边界。
+- 旧 `pev2:` 自动迁移有备份/回滚；信任模型（只按 DLL 集合哈希）；全局资源压力。
+- 文档中没有同步的新旧结论/哈希/坏链接、旧报告横幅、发布构建重演与 CI。
+- 真实的新 `3.0.0` Release/标签尚未重建；在以上闭合前只保留 `v3.0.0-rc.1`。
 
 ## 已撤销
 
