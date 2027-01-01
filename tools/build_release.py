@@ -84,16 +84,36 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
     print(f"Studio ZIP cross-check OK: {len(names)} entries, {len(expected_templates)} templates match fresh packages")
 
 
-def _inventory(directory: Path) -> dict[str, int]:
-    return {p.relative_to(directory).as_posix(): p.stat().st_size
-            for p in sorted(directory.rglob("*")) if p.is_file()}
+def _inventory(directory: Path) -> dict[str, tuple]:
+    result = {}
+    for p in sorted(directory.rglob("*")):
+        rel = p.relative_to(directory).as_posix()
+        if p.is_symlink():
+            result[rel] = ("link", os.readlink(p))
+        elif p.is_dir():
+            result[rel] = ("dir",)
+        elif p.is_file():
+            result[rel] = ("file", p.stat().st_size, sha256_file(p))
+    return result
 
 
-def _replace_allowed(out_dir: Path) -> bool:
-    # Only the project's own generated release directories may be replaced. An arbitrary
-    # --out path (user documents, another project, the repository itself) is never deleted.
+def _expected_release_names(version: str) -> set[str]:
+    return {f"PEV.Core-{version}.zip", f"PEV.Studio-{version}.zip", "SHA256SUMS.txt"} | {
+        p.name for p in (REPO / "src" / "Events").glob("*.event")}
+
+
+def _replace_allowed(out_dir: Path, version: str) -> bool:
+    # Exact project-owned directory name only. A user directory such as dist/release-notes,
+    # or a dist/release-3.0.0 containing files we did not generate, is never replaced.
     dist = (REPO / "dist").resolve()
-    return out_dir.parent == dist and out_dir.name.startswith("release-")
+    if out_dir.parent != dist or out_dir.name != f"release-{version}":
+        return False
+    expected = _expected_release_names(version)
+    try:
+        entries = list(out_dir.iterdir())
+    except OSError:
+        return False
+    return all(entry.is_file() and not entry.is_symlink() and entry.name in expected for entry in entries)
 
 
 def _restore_templates(backup: dict[Path, bytes | None]) -> None:
@@ -108,7 +128,7 @@ def _restore_templates(backup: dict[Path, bytes | None]) -> None:
 
 
 def _publish(staging: Path, out_dir: Path, out_existed: bool, out_was_empty: bool,
-             initial_inventory: dict[str, int] | None) -> None:
+             initial_inventory: dict[str, tuple] | None) -> None:
     backup = None
     created_empty = False
     if out_existed and not out_was_empty:
@@ -148,10 +168,23 @@ def _publish(staging: Path, out_dir: Path, out_existed: bool, out_was_empty: boo
             print(f"WARNING: new release is in place, but old backup could not be deleted: {backup} ({e})", file=sys.stderr)
 
 
+def _dirty_worktree() -> str | None:
+    try:
+        res = subprocess.run(["git", "status", "--porcelain"], cwd=str(REPO),
+                             capture_output=True, text=True)
+        return res.stdout.strip() if res.returncode == 0 else None
+    except Exception:
+        return None
+
+
 def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = False,
-                  sync_templates: bool = False) -> None:
+                  sync_templates: bool = False, allow_dirty: bool = False) -> None:
     if version != CORE_VERSION:
         raise ValueError(f"release version {version} does not match PEV.Core {CORE_VERSION}")
+    dirty = _dirty_worktree()
+    if dirty and not allow_dirty:
+        raise RuntimeError("tracked or untracked source changes are present; commit them first "
+                           "(or pass --allow-dirty for a non-release candidate build)")
     game_dir = str(Path(game_dir).resolve())
     out_dir = Path(out_dir).resolve()
     if out_dir == REPO or out_dir in REPO.parents:
@@ -163,14 +196,16 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
     if out_dir.exists():
         if not out_dir.is_dir():
             raise ValueError(f"--out is not a directory: {out_dir}")
-        initial_inventory = _inventory(out_dir)
-        out_was_empty = not initial_inventory
+        entries = list(out_dir.iterdir())
+        out_was_empty = not entries
         if not out_was_empty and not replace:
             raise RuntimeError(f"output directory is not empty: {out_dir}; refusing to mix artifacts. "
                                "Use a fresh directory or pass --replace to rebuild it from scratch.")
-        if not out_was_empty and replace and not _replace_allowed(out_dir):
-            raise ValueError("--replace is only allowed for the project's dist/release-* directories; "
-                             "use a fresh --out path for any other directory")
+        if not out_was_empty and replace and not _replace_allowed(out_dir, version):
+            raise ValueError(f"--replace is only allowed for a project-owned dist/release-{version} "
+                             "directory containing exactly our release artifacts; move extra files out "
+                             "or use a fresh --out path")
+        initial_inventory = _inventory(out_dir) if not out_was_empty else {}
     if not ((REPO / "packages" / "jint-lib" / "Jint.dll").is_file() and
             (REPO / "packages" / "jint-lib" / "Acornima.dll").is_file()):
         raise RuntimeError("Jint/Acornima dependencies are missing; run `python tools/restore_dependencies.py` first")
@@ -192,8 +227,11 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
         if staging is not None and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
     if template_backup:
-        print("TEMPLATE SYNC: template-events was updated; commit it and rebuild from a clean checkout before releasing")
-    print(f"RELEASE DIR READY: {out_dir}")
+        print("SOURCE SYNC: templates/generated docs were updated; commit them and rebuild from a clean checkout before releasing")
+    if template_backup or dirty or allow_dirty:
+        print(f"DIRTY/CANDIDATE OUTPUT WRITTEN (not a release-ready build): {out_dir}")
+    else:
+        print(f"RELEASE DIR READY: {out_dir}")
 
 
 def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool, npm: str,
@@ -277,16 +315,26 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
         template = REPO / "template-events" / event_dir.name
         if sync_templates:
             template.parent.mkdir(parents=True, exist_ok=True)
-            if template not in template_backup:
-                template_backup[template] = template.read_bytes() if template.is_file() else None
-            template.write_bytes(fresh.read_bytes())
+            old = template.read_bytes() if template.is_file() else None
+            if old != fresh.read_bytes():
+                if template not in template_backup:
+                    template_backup[template] = old
+                template.write_bytes(fresh.read_bytes())
         elif not template.is_file() or template.read_bytes() != fresh.read_bytes():
             raise RuntimeError(f"template-events/{event_dir.name} is stale; run with --sync-templates "
                                "and commit the updated templates, then rebuild")
 
     env = dict(os.environ)
     env["ADOFAI_GAME_DIR"] = game_dir
+    for generated in (REPO / "docs" / "AI-EVENT-SPEC.md", REPO / "llms.txt"):
+        if generated not in template_backup:
+            template_backup[generated] = generated.read_bytes() if generated.is_file() else None
     run([npm, "run", "build"], cwd=REPO / "studio", env=env)
+    for generated in (REPO / "docs" / "AI-EVENT-SPEC.md", REPO / "llms.txt"):
+        if generated in template_backup:
+            current = generated.read_bytes() if generated.is_file() else None
+            if current == template_backup[generated]:
+                del template_backup[generated]
     studio_zip = REPO / "studio" / "dist" / "PEV.Studio.zip"
     if not studio_zip.is_file():
         raise FileNotFoundError(f"Studio build did not produce {studio_zip}")
@@ -314,11 +362,13 @@ def main() -> int:
                         help="replace an existing --out directory only after a successful staged build")
     parser.add_argument("--sync-templates", action="store_true",
                         help="overwrite template-events with freshly built packages before packing Studio")
+    parser.add_argument("--allow-dirty", action="store_true",
+                        help="allow a non-release candidate build from a dirty worktree")
     args = parser.parse_args()
     if not args.game_dir:
         parser.error("specify --game-dir or set ADOFAI_GAME_DIR")
     build_release(args.version, args.game_dir, args.out or REPO / "dist" / f"release-{args.version}",
-                  replace=args.replace, sync_templates=args.sync_templates)
+                  replace=args.replace, sync_templates=args.sync_templates, allow_dirty=args.allow_dirty)
     return 0
 
 

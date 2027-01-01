@@ -14,9 +14,11 @@ def main() -> int:
     prefix = sys.argv[3].strip("/")
     files = sorted((p for p in root.rglob("*") if p.is_file()),
                    key=lambda p: p.relative_to(root).as_posix())
+    if not files:
+        raise SystemExit(f"refusing to create an empty ZIP: {root} has no files")
     # Write beside the destination and atomically replace it only after a complete ZIP.
     # A failed build leaves the previous archive intact instead of a truncated/old file.
-    tmp = out.with_name(out.name + ".tmp")
+    tmp = out.with_name(out.name + f".{os.getpid()}.tmp")
     try:
         with zipfile.ZipFile(tmp, "w", compression=zipfile.ZIP_DEFLATED) as zf:
             for p in files:
