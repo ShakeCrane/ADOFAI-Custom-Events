@@ -1,4 +1,7 @@
-# 2027-01-02 干净重建候选 A419B828 的隔离实机证据
+# 2027-01-02 干净重建候选 A419B828 的隔离实机证据（已被 2027-01-05-current 取代）
+
+> **已被取代：** 本目录是 Host 大迁移前候选 `A419B828` 的证据；当前候选见
+> [../2027-01-05-current/README.md](../2027-01-05-current/README.md)。
 
 对象：`D:\Project\ADOFAI-Custom-Events`，产品源码 `ed05dfb`（之后 `28a9884` 只同步模板，`src` 未变）。  
 候选：`PEV.Core-3.0.0.zip` SHA-256 **`A419B8282A7381E32CDD4CE4656DFCE75819E3B88D931AFBB373362A6AF4FC7B`**。  

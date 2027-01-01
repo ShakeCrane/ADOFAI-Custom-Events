@@ -1,0 +1,26 @@
+START all-loaded
+PASS editor ready
+PASS NoiseField registered
+PASS registered pev.black-hole
+PASS registered pev.camera-warp
+PASS registered pev.color-grading
+PASS registered pev.noise-field
+PASS registered pev.noise-field-state
+PASS registered pev.pulse
+PASS registered pev.screen-shake
+PASS registered pev.video
+PASS native target created
+target_type=scrVisualDecoration tag=shape_star
+sprite= bounds=(2.56, 2.56, 0.20)
+PASS NoiseField row added
+PASS NoiseField mutation available
+nf_tag_after_set=
+nf_decorationImage=
+PASS NoiseField decorationImage is empty
+PASS NoiseField live tag has no token
+PASS NoiseField params updated
+decoration_rows=1
+alpha_dump_error=Could not load type 'PEV.Editor.EditorPreviewHost' from assembly 'PEV.Core, Version=0.0.0.0, Culture=neutral, PublicKeyToken=null'.
+PASS camera available
+screenshot=D:\Project\pev-noise-evidence-20270105\all-loaded.png
+DONE

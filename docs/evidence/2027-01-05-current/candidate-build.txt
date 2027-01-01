@@ -1,0 +1,85 @@
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\PEV.Contracts.csproj (用时 2 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Core\PEV.Core.csproj (用时 3 毫秒)。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.23
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj (用时 2 毫秒)。
+  2 个项目(共 3 个)是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
+  PEV.Host.ADOFAI -> D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.31
+PEV.Contracts v2 ABI OK (497 entries); v3 public ABI OK (621 entries, D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Contracts.dll)
+PEV.Host.ADOFAI public ABI OK (717 entries, D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll)
+JS pev.* ABI OK (21 signatures, 9 callbacks)
+PEV.Core boundary debt: files=33, adofai_files=12, unity_files=7, harmony_files=5, umm_files=1, harmony_patch_markers=19
+Boundary debt did not increase (zero is the eventual target).
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\BlackHole.event\BlackHole.Module.csproj (用时 2 毫秒)。
+  1 个项目(共 2 个)是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  BlackHole.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\BlackHole.event\runtime\BlackHole.Module.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.12
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\ColorGrading.event\ColorGrading.Module.csproj (用时 2 毫秒)。
+  1 个项目(共 2 个)是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  ColorGrading.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\ColorGrading.event\runtime\ColorGrading.Module.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.14
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\NoiseField.event\NoiseField.Module.csproj (用时 2 毫秒)。
+  3 个项目(共 4 个)是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
+  PEV.Host.ADOFAI -> D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll
+  NoiseField.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\NoiseField.event\runtime\NoiseField.Module.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.28
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\Video.event\Video.Module.csproj (用时 2 毫秒)。
+  1 个项目(共 2 个)是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  Video.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\Video.event\runtime\Video.Module.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.12
+RELEASE ZIP: D:\Project\pev-ingame-candidate-20270105\PEV.Core-3.0.0.zip (1350694 bytes)
+  PEV.Core.dll      SHA-256: B197FC6673CA485417D8C4F941ECB103617583D4269C170D4412DD841C85DB4D
+  PEV.Contracts.dll SHA-256: F18B96EB6F302CECECA0E799A6954E6B9E7ACBB46B324FE7D598C4B27931D022
+  PEV.Host.ADOFAI.dll SHA-256: 5B8DA592013A6738555E1FCD2236022ADCBC13616163E5CAAC0A20651EE4A2BE
+OK pev.black-hole (native) -> D:\Project\pev-ingame-candidate-20270105\BlackHole.event (49031 bytes sha256=399AA7ADDA9120FD73730807915026A48C00D811433A1B3DB99A17139B5DCAD7 contentSha256V1=C38FF7EA0D6002297C3D53E37544500DAE220056C7B5FD3944820976C61DEF1C)
+OK pev.camera-warp (script) -> D:\Project\pev-ingame-candidate-20270105\CameraWarp.event (14136 bytes contentSha256V1=04C5ED674367001A766C3C20E3B69FC22B57D08876935E2FABEC38B75430C733)
+OK pev.color-grading (native) -> D:\Project\pev-ingame-candidate-20270105\ColorGrading.event (201552 bytes sha256=D775EA7E277C392B810ED21BF5A03510C04679ECD499A5E9CD138D0AD1139B2F contentSha256V1=654D406756FAC0576A9704DFCB3B4E9741EEFC6385C1D8805FCD36D8D120F98F)
+OK pev.noise-field (native) -> D:\Project\pev-ingame-candidate-20270105\NoiseField.event (253117 bytes sha256=EEF33B3C116D02BCAADD7C3034E3A271F88EA4F20BD373EC54F5BEEF3DE03788 contentSha256V1=53CAE65034434F5D0E64D614AAC0D771F438BE9361BE92542F84D3D68BDF0359)
+OK pev.pulse (script) -> D:\Project\pev-ingame-candidate-20270105\Pulse.event (14189 bytes contentSha256V1=51950A1E7D5A9B9A16E649244B66E1F0FD975FFD653ACA85D2E7E9340DC36F7A)
+OK pev.screen-shake (script) -> D:\Project\pev-ingame-candidate-20270105\ScreenShake.event (13940 bytes contentSha256V1=0F10EC93A68AC68390C2B4EE04511CA3BA86BEDAA0F99C1B7EBD57531D113F53)
+OK pev.video (native) -> D:\Project\pev-ingame-candidate-20270105\Video.event (27881 bytes sha256=B02E41BD170DD16103F232987CCACB256EA94782A8C9A5834A54B16E1F70E0DA contentSha256V1=6A1724143FF8827FAD3481A86ABFF0A00C841BA89762706A88CC418E79B436E8)

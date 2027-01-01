@@ -1,0 +1,12 @@
+START restore
+PASS editor initialized
+PASS no event carriers
+PASS object restored
+PASS object restored
+PASS object playing
+PASS object restored
+PASS object suspended
+PASS preserved records with mismatched destination asset
+PASS object relocated
+PASS object saved under new path
+DONE

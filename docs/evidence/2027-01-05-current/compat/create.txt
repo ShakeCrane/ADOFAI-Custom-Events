@@ -1,0 +1,25 @@
+START create
+PASS editor initialized
+PASS no event carriers
+PASS object empty
+PASS object legacy
+PASS object create
+PASS object edit
+PASS object undone
+PASS object redone
+PASS atomic replace failure preserved destination
+PASS object redone
+PASS object persisted
+PASS object empty
+PASS object restored
+PASS object conflict
+PASS temporary chart decode
+PASS object same
+PASS failed load kept document, path and loading state
+PASS object same
+PASS object same
+PASS new file write failure preserved previous document and target
+PASS object same
+PASS object empty
+PASS new file contains no old objects
+DONE
