@@ -17,7 +17,7 @@
 ## 仍未闭合的发布阻断项
 
 - 当前 HEAD 的隔离实机/截图证据（尤其 NoiseField 新遮罩与四类面板真实编辑器行为）。
-- `Native` 逃生口的公开承诺边界；`pev.*` 基线仍未接入 MCP 发布读取/独立生成器（目前只在 Studio test 校验）。
+- `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
 - 文档中仍有旧 report 横幅/旧结论；发布可复现/CI 尚无固定 GameDir 哈希与托管 CI。
 - 真实的新 `3.0.0` Release/标签尚未重建；在以上闭合前只保留 `v3.0.0-rc.1`。
