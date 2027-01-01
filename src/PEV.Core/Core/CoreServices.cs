@@ -6,7 +6,6 @@ using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
 using PEV.Contracts.Output;
 using PEV.Editor;
-using UnityEngine;
 
 namespace PEV.Core
 {
@@ -46,7 +45,7 @@ namespace PEV.Core
         {
             get
             {
-                try { return Application.version ?? "unknown"; }
+                try { return HostRuntimeGateway.Current?.HostGameVersion ?? "unknown"; }
                 catch { return "unknown"; }
             }
         }

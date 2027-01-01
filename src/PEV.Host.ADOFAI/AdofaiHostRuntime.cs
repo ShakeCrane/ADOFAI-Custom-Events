@@ -24,6 +24,14 @@ namespace PEV.Host.ADOFAI
         private readonly IControlArbitrator _controls = GameControlArbitratorHost.Instance;
 
         public IGameBridge Game => _game;
+        public string HostGameVersion
+        {
+            get
+            {
+                try { return UnityEngine.Application.version ?? "unknown"; }
+                catch { return "unknown"; }
+            }
+        }
         public IDecorationVisualHost DecorationVisuals => _decorationVisuals;
         public ICameraPassHost CameraPasses => _cameraPasses;
         public ICameraArbitrator CameraArbitrator => _cameraArbitrator;

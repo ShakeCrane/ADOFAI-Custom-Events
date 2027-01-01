@@ -14,6 +14,7 @@ namespace PEV.Core
     /// </summary>
     internal interface IHostRuntime
     {
+        string HostGameVersion { get; }
         IGameBridge Game { get; }
         IDecorationVisualHost DecorationVisuals { get; }
         ICameraPassHost CameraPasses { get; }
