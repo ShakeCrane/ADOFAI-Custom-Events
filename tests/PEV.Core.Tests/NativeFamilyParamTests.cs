@@ -412,6 +412,61 @@ namespace PEV.Core.Tests
                 }
                 finally { RestoreFamilyTables(snapshot); }
             });
+
+            Check("NF06 runtime parameter boundaries map LongString/File and reject native-only coercions", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    string badJson = @"{ ""schema"": 2, ""packageId"": ""com.test.types"", ""version"": ""1.0.0"",
+                      ""runtime"": { ""tier"": ""script"", ""script"": ""main.js"" },
+                      ""events"": [{ ""id"": ""com.test.types.ev"", ""kind"": ""decoration"", ""name"": { ""en"": ""Types"" },
+                        ""params"": [{ ""name"": ""color"", ""type"": ""MinMaxGradient"", ""default"": ""ff0000"" }] }] }";
+                    var bad = EventManifest.ParsePackage(badJson, "types.event", out string badError);
+                    Assert(bad == null && !string.IsNullOrEmpty(badError) && badError.Contains("unsupported type"),
+                        "runtime manifest parser accepted an unsupported native-only type");
+
+                    var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
+                    var textDict = textSpec.ToPropertyDict();
+                    Assert(string.Equals(textDict["type"] as string, "Text", StringComparison.Ordinal),
+                        "LongString was not translated to the real PropertyInfo key Text");
+                    var textProperty = MakeProp("notes", PropertyType.LongString, "");
+                    Assert(ParamCoercion.TryParameter(textSpec, textProperty, "line1\nline2", out object textValue, out string textError) &&
+                           textValue is string, "LongString parameter rejected after host mapping: " + textError);
+
+                    var fileSpec = new ParamSpec { Name = "asset", Type = "File", Default = "" };
+                    var fileDict = fileSpec.ToPropertyDict();
+                    Assert(fileDict.TryGetValue("fileType", out object fileType) && string.Equals(fileType as string, "Audio", StringComparison.Ordinal),
+                        "File parameter without fileKind did not supply the required host fileType key");
+
+                    var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "color", "relativeTo");
+                    particle.propertiesInfo["color"] = MakeProp("color", PropertyType.MinMaxGradient, "");
+                    particle.propertiesInfo["relativeTo"] = MakeProp("relativeTo", PropertyType.Enum, 0);
+                    particle.propertiesInfo["relativeTo"].enumType = typeof(DecPlacementType);
+                    var gradientSpec = new ParamSpec { Name = "color", Type = "MinMaxGradient", Default = "ff0000" };
+                    Assert(!ParamCoercion.IsNativeTypeCompatible(gradientSpec, particle.propertiesInfo["color"]),
+                        "declaring MinMaxGradient still reused the native field");
+                    Assert(!ParamCoercion.TryParameter(gradientSpec, particle.propertiesInfo["color"], "ff0000", out _, out _),
+                        "string was accepted for an explicitly declared MinMaxGradient field");
+
+                    string enumName = Enum.GetNames(typeof(DecPlacementType))[0];
+                    var enumSpec = new ParamSpec { Name = "relativeTo", Type = "Enum:DecPlacementType", Default = enumName };
+                    var enumManifest = FamilyManifest(LevelEventType.AddParticle, "nf06.enum", enumSpec);
+                    RegisterEventOffline(enumManifest);
+                    Assert(DecorationParams.PanelKey(enumManifest, "relativeTo") == "relativeTo",
+                        "explicit Enum:DecPlacementType lost native passthrough");
+                    Assert(ParamCoercion.TryParameter(enumSpec, particle.propertiesInfo["relativeTo"], enumName,
+                               out object enumValue, out string enumError) &&
+                           enumValue is DecPlacementType &&
+                           (DecPlacementType)enumValue == (DecPlacementType)Enum.Parse(typeof(DecPlacementType), enumName),
+                        "explicit native enum did not coerce through the host enumType: " + enumError);
+                    Assert(!ParamCoercion.IsNativeTypeCompatible(new ParamSpec { Name = "relativeTo", Type = "Enum:Ease" },
+                               particle.propertiesInfo["relativeTo"]),
+                        "a different enum type was accepted for native relativeTo");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
         }
 
         private static LevelEventInfo ParticleInfo()
@@ -436,9 +491,13 @@ namespace PEV.Core.Tests
             property.dict = dict;
             property.levelEventInfo = info;
             property.name = dict.TryGetValue("name", out var name) ? name as string : null;
-            if (dict.TryGetValue("type", out var typeRaw) && typeRaw is string typeName &&
-                Enum.TryParse<PropertyType>(typeName, true, out var type))
-                property.type = type;
+            if (dict.TryGetValue("type", out var typeRaw) && typeRaw is string typeName)
+            {
+                if (string.Equals(typeName, "Text", StringComparison.OrdinalIgnoreCase))
+                    property.type = PropertyType.LongString;
+                else if (Enum.TryParse<PropertyType>(typeName, true, out var type))
+                    property.type = type;
+            }
             if (dict.TryGetValue("default", out var defaultValue)) property.value_default = defaultValue;
             if (dict.TryGetValue("invisible", out var invisible) && invisible is bool hidden) property.invisible = hidden;
             property.showIfVals = ConditionPairs(dict, "showIf");

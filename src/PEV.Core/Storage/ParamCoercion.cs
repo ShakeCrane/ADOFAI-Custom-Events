@@ -52,21 +52,27 @@ namespace PEV.Storage
                     return false;
                 }
             }
-            else if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal))
+            else if (spec.Type != null && spec.Type.StartsWith("Enum:", StringComparison.Ordinal))
             {
-                if (info.type != PropertyType.Enum) { error = "declared Enum cannot be written to host type " + info.type; return false; }
-            }
-            else if (Enum.TryParse(spec.Type, true, out PropertyType declared))
-            {
-                if (!TypesCompatible(declared, info.type))
+                if (info.type != PropertyType.Enum || info.enumType == null || !info.enumType.IsEnum)
+                { error = "declared Enum cannot be written to host type " + info.type; return false; }
+                string declaredName = spec.Type.Substring(5).Trim();
+                if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal))
+                    declaredName = spec.ResolvedType.Substring(5).Trim();
+                if (!EnumNameMatches(info.enumType, declaredName))
                 {
-                    error = $"declared type {spec.Type} is incompatible with host type {info.type}";
+                    error = $"declared enum {declaredName} is incompatible with host enum {info.enumType.FullName}";
                     return false;
                 }
-                // The host PropertyInfo is authoritative. For native passthrough fields this
-                // is the game's real field type; for injected fields it equals the declaration.
-                type = info.type;
             }
+            else if (!TryMapDeclared(spec.Type, out PropertyType declared) || !TypesCompatible(declared, info.type))
+            {
+                error = $"declared type {spec.Type} is incompatible with host type {info.type}";
+                return false;
+            }
+            // The host PropertyInfo is authoritative. For native passthrough fields this is
+            // the game's real field type; for injected fields it equals the declaration.
+            type = info.type;
             if (!TryCoerce(type, info.enumType, value, out coerced, out error)) return false;
             if (coerced is float f && type == PropertyType.Float && info.encode)
             {
@@ -86,18 +92,73 @@ namespace PEV.Storage
         {
             if (spec == null || native == null) return false;
             if (string.Equals(spec.Type, "Choice", StringComparison.OrdinalIgnoreCase)) return false;
-            if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal))
-                return native.type == PropertyType.Enum;
-            if (!Enum.TryParse(spec.Type, true, out PropertyType declared)) return false;
+            if (spec.Type != null && spec.Type.StartsWith("Enum:", StringComparison.Ordinal))
+            {
+                // A dynamically generated fallback enum (ResolvedType set from OptionLabels)
+                // never aliases the game's native enum even if an old field shared its name.
+                if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal)) return false;
+                return native.type == PropertyType.Enum &&
+                       EnumNameMatches(native.enumType, spec.Type.Substring(5).Trim());
+            }
+            if (!TryMapDeclared(spec.Type, out PropertyType declared)) return false;
             return TypesCompatible(declared, native.type);
         }
 
         internal static bool TypesCompatible(PropertyType declared, PropertyType native)
         {
+            if (!IsStrictlySupported(declared)) return false;
             if (declared == native) return true;
             // Hex strings are the manifest representation of Color fields (legacy too).
             return native == PropertyType.Color &&
                    (declared == PropertyType.String || declared == PropertyType.LongString);
+        }
+
+        private static bool TryMapDeclared(string type, out PropertyType declared)
+        {
+            // LongString is the documented manifest name; the host enum calls the same
+            // concept LongString while its PropertyInfo dictionary key is "Text".
+            if (string.Equals(type, "LongString", StringComparison.OrdinalIgnoreCase) ||
+                string.Equals(type, "Text", StringComparison.OrdinalIgnoreCase))
+            {
+                declared = PropertyType.LongString;
+                return true;
+            }
+            return Enum.TryParse(type, true, out declared);
+        }
+
+        private static bool IsStrictlySupported(PropertyType type)
+        {
+            switch (type)
+            {
+                case PropertyType.Float:
+                case PropertyType.Int:
+                case PropertyType.Rating:
+                case PropertyType.Bool:
+                case PropertyType.String:
+                case PropertyType.LongString:
+                case PropertyType.Color:
+                case PropertyType.File:
+                case PropertyType.Enum:
+                case PropertyType.Tile:
+                case PropertyType.Vector2:
+                case PropertyType.FloatPair:
+                case PropertyType.Note:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private static bool EnumNameMatches(Type enumType, string declared)
+        {
+            if (enumType == null || !enumType.IsEnum || string.IsNullOrWhiteSpace(declared)) return false;
+            string name = declared.Trim();
+            // Same aliases as ADOFAI.PropertyInfo's Enum: parser.
+            if (name == "Ease") return enumType.Name == "Ease";
+            if (name == "ParticleArcMode") return enumType.Name == "ParticleSystemShapeMultiModeValue";
+            return string.Equals(name, enumType.Name, StringComparison.Ordinal) ||
+                   string.Equals(name, enumType.FullName, StringComparison.Ordinal) ||
+                   string.Equals(name, enumType.AssemblyQualifiedName, StringComparison.Ordinal);
         }
 
         private static bool TryCoerce(PropertyType type, Type enumType, object value, out object coerced, out string error)

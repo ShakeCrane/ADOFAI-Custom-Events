@@ -69,17 +69,27 @@ namespace PEV.Model
 
         public Dictionary<string, object> ToPropertyDict()
         {
+            // ADOFAI's PropertyInfo constructor spells the multi-line type "Text" and maps
+            // it to PropertyType.LongString; passing the enum name "LongString" leaves it
+            // NotAssigned. Keep the public manifest name, translate at the host boundary.
+            string hostType = string.Equals(EffectiveType, "LongString", StringComparison.OrdinalIgnoreCase)
+                ? "Text" : EffectiveType;
             var d = new Dictionary<string, object>
             {
                 { "name", Name },
-                { "type", EffectiveType }
+                { "type", hostType }
             };
             if (Default != null) d["default"] = Default;
             if (Min.HasValue) d["min"] = (float)Min.Value;
             if (Max.HasValue) d["max"] = (float)Max.Value;
             if (!string.IsNullOrEmpty(Unit)) d["unit"] = Unit;
             if (!string.IsNullOrEmpty(NoteKey)) d["noteKey"] = NoteKey;
-            if (!string.IsNullOrEmpty(FileKind)) d["fileType"] = FileKind;
+            // The real PropertyInfo constructor indexes dict["fileType"] unconditionally for
+            // File (Audio is its own fallback for unknown values), even though fileKind is
+            // documented as optional. Always supply the key.
+            if (string.Equals(EffectiveType, "File", StringComparison.OrdinalIgnoreCase))
+                d["fileType"] = string.IsNullOrEmpty(FileKind) ? "Audio" : FileKind;
+            else if (!string.IsNullOrEmpty(FileKind)) d["fileType"] = FileKind;
             string label = ResolveLabel();
             if (!string.IsNullOrEmpty(label)) d["customLabel"] = label;
             if (!string.IsNullOrEmpty(Group)) d["group"] = Group;
@@ -98,6 +108,16 @@ namespace PEV.Model
     public sealed class EventManifest
     {
         public const int SupportedSchema = 2;
+
+        // Runtime truth for manifest parameter types. Studio warns on unknown names, but the
+        // game runtime must not hand arbitrary ADOFAI.PropertyType names (for example
+        // MinMaxGradient or Vector2Range) to PropertyInfo or native passthrough. "Text" is
+        // accepted as the legacy alias of the documented LongString type.
+        private static readonly HashSet<string> SupportedParamTypes = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "Float", "Int", "Rating", "Bool", "String", "LongString", "Text", "Color",
+            "Choice", "Tile", "Vector2", "FloatPair", "File", "Note"
+        };
 
         public int Schema = SupportedSchema;
         public string PackageId;
@@ -422,6 +442,17 @@ namespace PEV.Model
             string type = TrimOrNull(obj.Value<string>("type"));
             if (string.IsNullOrEmpty(name)) { error = "param missing name"; return null; }
             if (string.IsNullOrEmpty(type)) { error = $"param '{name}' missing type"; return null; }
+            if (type.StartsWith("Enum:", StringComparison.Ordinal))
+            {
+                if (string.IsNullOrWhiteSpace(type.Substring(5)))
+                { error = $"{owner.Id}: param '{name}' has an empty Enum type"; return null; }
+            }
+            else if (!SupportedParamTypes.Contains(type))
+            {
+                error = $"{owner.Id}: param '{name}' uses unsupported type '{type}'";
+                return null;
+            }
+            if (string.Equals(type, "Text", StringComparison.Ordinal)) type = "LongString";
 
             var p = new ParamSpec
             {
