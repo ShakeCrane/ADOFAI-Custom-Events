@@ -8,6 +8,7 @@ There is currently **no released LTS version**. The 2026-12-31 `v3.0.0` release 
 
 ## Reporting a vulnerability
 
+- **GitHub private vulnerability reporting is enabled for this repository.**
 - Prefer **GitHub private vulnerability reporting** on the repository (`Security` → `Report a vulnerability`).
 - If that is unavailable, open a minimal public issue asking the maintainer to provide a private channel — do not include exploit details, private files or keys in the issue.
 - Include affected commit/tag, reproduction steps and impact where possible. Do not test against another person's game installs or charts.
