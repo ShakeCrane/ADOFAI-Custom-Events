@@ -287,7 +287,7 @@ namespace PEV.Loading
         private static void Switch(ChartState next, ChartDependencies.State state)
         {
             // Past this boundary the old document must never be reactivated with the new tables.
-            Safe(PEV.Objects.ObjectHost.Close);
+            Safe(HostRuntimeGateway.Runtime.ObjectHostClose);
             ResetSession();
             _current = next;
             try
@@ -531,7 +531,7 @@ namespace PEV.Loading
                 next.Problems.Add(state.WriteBlockReason);
                 Safe(() => Plugin.Log(state.WriteBlockReason + " " + e.GetType().Name));
             }
-            finally { Safe(() => PEV.Objects.ObjectHost.Open(next.Level, next.Directory, ADOBase.editor)); }
+            finally { Safe(() => HostRuntimeGateway.Runtime.ObjectHostOpen(next.Level, next.Directory, ADOBase.editor)); }
             if (next.Problems.Count > 0)
             {
                 Safe(() => AddProblems(next.Level));

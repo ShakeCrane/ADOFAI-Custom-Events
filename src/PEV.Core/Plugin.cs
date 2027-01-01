@@ -74,7 +74,7 @@ namespace PEV.Core
                 InstallHost(hostAssembly, entry.Path);
                 harmony.PatchAll(Assembly.GetExecutingAssembly());
                 harmony.PatchAll(hostAssembly);
-                ObjectHost.Install();
+                HostRuntimeGateway.Runtime.ObjectHostInstall();
             }
             catch (Exception e)
             {
@@ -256,7 +256,7 @@ namespace PEV.Core
             HostRuntimeGateway.Runtime.ReportAddFrom(summary);
             ChartPackages.AddProblems(level);
             HostRuntimeGateway.Runtime.ReportSchedule();
-            ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, ADOBase.editor);
+            HostRuntimeGateway.Runtime.ObjectHostOpen(level, ChartPackages.CurrentChartDirectory, ADOBase.editor);
             if (EventRegistry.All.Count == 0) return;
             RuntimeHost.RebuildForLevel(level);
                 HostRuntimeGateway.Runtime.PreviewMarkDirty(null);
@@ -322,7 +322,7 @@ namespace PEV.Core
         private static void Prefix(scnGame __instance)
         {
             if (!ReferenceEquals(scnGame.instance, __instance)) return;
-            try { ObjectHost.Close(); ChartPackages.Unload(); }
+            try { HostRuntimeGateway.Runtime.ObjectHostClose(); ChartPackages.Unload(); }
             catch (Exception e) { Plugin.Log("chart cleanup failed: " + e); }
             finally { LevelStorage.Clear(); }
         }
@@ -418,7 +418,7 @@ namespace PEV.Core
             try
             {
                 if (__exception != null || path == null) return __exception; // cancelled
-                ObjectHost.Close();
+            HostRuntimeGateway.Runtime.ObjectHostClose();
                 ChartPackages.NewDocument(__instance.levelData, path);
                 DecodePatch.Activate(__instance.levelData);
                 __instance.SaveLevelAs(true, path);
@@ -458,7 +458,7 @@ namespace PEV.Core
         {
             var level = __instance.levelData;
             if (ReferenceEquals(level, __state)) return;
-            ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, __instance);
+                HostRuntimeGateway.Runtime.ObjectHostOpen(level, ChartPackages.CurrentChartDirectory, __instance);
         }
     }
 
