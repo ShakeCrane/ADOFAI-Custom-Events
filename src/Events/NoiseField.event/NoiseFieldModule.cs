@@ -185,7 +185,7 @@ namespace PEV.Events.NoiseField
             _pkg = package;
             _core = core;
             // Export-only scope: bundles/textures are intentionally unavailable and no runtime renders.
-            if (core.Game == null) return;
+            if (core.HasCapability("scope.export-only")) return;
 
             var bundle = _pkg.Assets.LoadAssetBundle("assets/noise-field.bundle");
             if (bundle != null)

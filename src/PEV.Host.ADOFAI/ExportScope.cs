@@ -46,7 +46,11 @@ namespace PEV.Editor
         public string CoreVersion => CoreServices.Instance.CoreVersion;
         public int ContractVersion => CoreServices.Instance.ContractVersion;
         public string HostGameVersion => CoreServices.Instance.HostGameVersion;
-        public IReadOnlyCollection<string> Capabilities { get; } = Array.AsReadOnly(new[] { "storage.v2", "export.asset-provider" });
+        // scope.export-only tells native modules that this is the read-only asset-declaration
+        // pass: no live game, no bundle loads and no runtime should be created here.
+        public IReadOnlyCollection<string> Capabilities { get; } = Array.AsReadOnly(new[] {
+            "storage.v2", "export.asset-provider", "scope.export-only"
+        });
         public bool HasCapability(string name) => Capabilities.Contains(name, StringComparer.OrdinalIgnoreCase);
         public bool TryGetExtension<T>(out T extension) where T : class { extension = null; return false; }
         public IGameBridge Game => null;

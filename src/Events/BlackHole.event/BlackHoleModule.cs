@@ -40,7 +40,7 @@ namespace PEV.Events.BlackHole
             _pkg = package;
             _core = core;
             // Export-only scope: bundles are intentionally unavailable and no runtime renders.
-            if (core.Game == null) return;
+            if (core.HasCapability("scope.export-only")) return;
             var bundle = _pkg.Assets.LoadAssetBundle("assets/blackhole.bundle");
             if (bundle != null)
             {
