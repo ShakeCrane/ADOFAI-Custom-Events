@@ -122,6 +122,9 @@ function capabilities(value: unknown, tier: string, report: Report) {
       const keyName = folded(name)
       if (seen.has(keyName)) return report('capabilities.duplicate', at, `「${name}」已声明，请仅保留一次（不区分大小写）。`)
       seen.add(keyName)
+      if (keyName === folded('scope.export-only')) {
+        return report('capabilities.runtimeOnly', at, 'scope.export-only 是运行时只读导出握手能力，不能写进 manifest 的 required 或 optional。')
+      }
       if (key === 'optional') return
       const id = name.toLowerCase()
       if (!supported.has(id)) report('capabilities.unsupported', at, `PEV 2.1 不支持「${name}」，请核对名称或移入 optional。`)
@@ -305,6 +308,9 @@ function parameters(value: unknown, path: string, decoration: boolean, report: R
 function decorationFields(value: unknown, path: string, report: Report) {
   if (value === undefined) return
   if (!object(value)) return report('decoration', path, '请用对象填写装饰属性。')
+  if (value.nativeType !== undefined && !['AddDecoration', 'AddParticle', 'AddText', 'AddObject'].includes(String(value.nativeType))) {
+    report('decoration.nativeType', path + '/nativeType', 'nativeType 只能是 AddDecoration、AddParticle、AddText 或 AddObject。')
+  }
   if (supplied(value.defaultTag)) {
     report('decoration.defaultTag', path + '/defaultTag', '装饰的默认标签必须为空字符串，请移除此项或填入 ""。')
   }

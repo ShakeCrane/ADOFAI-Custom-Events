@@ -20,6 +20,11 @@ from pathlib import Path
 
 RESERVED_PARAMS = {"eventtype", "floor", "active", "visible", "locked", "selecttarget"}
 RESERVED_DECORATION_PARAMS = RESERVED_PARAMS | {"maskingtarget", "decorationimage"}
+PARAM_TYPES = {
+    "Float", "Int", "Rating", "Bool", "String", "LongString", "Text", "Color",
+    "Choice", "Tile", "Vector2", "FloatPair", "File", "Note",
+}
+NATIVE_DECORATION_TYPES = {"AddDecoration", "AddParticle", "AddText", "AddObject"}
 MIB = 1024 * 1024
 MAX_ENTRIES = 4096
 MAX_PACKAGE_BYTES = 128 * MIB
@@ -151,8 +156,10 @@ def _capabilities(value):
             raise ValueError("expected capabilities.required/optional arrays")
         for name in names:
             if (not _text(name) or name != name.strip() or _utf16_len(name) > 128 or
-                    _ordinal_key(name) in seen or len(seen) == 128):
+                _ordinal_key(name) in seen or len(seen) == 128):
                 raise ValueError(f"invalid or duplicate capability: {name!r}")
+            if _ordinal_key(name) == "scope.export-only":
+                raise ValueError("capability 'scope.export-only' is runtime-only and cannot be declared in manifests")
             seen.add(_ordinal_key(name))
 
 
@@ -248,6 +255,8 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
         deco = ev.get("decoration")
         if isinstance(deco, dict) and deco.get("defaultTag") not in (None, ""):
             raise ValueError(f"{eid}: decoration.defaultTag must be empty string")
+        if isinstance(deco, dict) and "nativeType" in deco and deco.get("nativeType") not in NATIVE_DECORATION_TYPES:
+            raise ValueError(f"{eid}: decoration.nativeType must be AddDecoration, AddParticle, AddText or AddObject")
         seen_params: set[str] = set()
         params = ev.get("params", [])
         if not isinstance(params, list):
@@ -266,6 +275,11 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
                     any(_control_char(c) for c in pname)):
                 raise ValueError(f"{eid}: param name {pname!r} is reserved by event carrier")
             ptype = _text(param.get("type", ""))
+            if ptype.startswith("Enum:"):
+                if not ptype[5:].strip():
+                    raise ValueError(f"{eid}: param {pname!r} has an empty Enum type")
+            elif ptype not in PARAM_TYPES:
+                raise ValueError(f"{eid}: param {pname!r} uses unsupported type {ptype!r}")
             if (not ptype or (pname == "tag" and ptype != "String") or
                     (kind == "action" and pname == "angleOffset" and ptype != "Float")):
                 raise ValueError(f"{eid}: missing or incompatible type for {pname!r}")

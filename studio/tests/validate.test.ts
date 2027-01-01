@@ -220,6 +220,16 @@ test('locale maps support partial translations and plain strings; file defaults 
     '/events/0/params/2/fileKind', '/events/0/params/3/note/en~1us~0x', '/settings/0/label'])
 })
 
+test('runtime-only export capability and unknown native decoration types are rejected', () => {
+  const p = project({
+    capabilities: { required: ['storage.v2'], optional: ['scope.export-only'] },
+    events: [{ id: 'demo.obj', kind: 'decoration', name: { en: 'Object' }, decoration: { nativeType: 'AddSprite' } }],
+  })
+  const ds = validate(p)
+  assert.ok(ds.some(d => d.path === '/capabilities/optional/0' && d.severity === 'error'))
+  assert.ok(ds.some(d => d.path === '/events/0/decoration/nativeType' && d.severity === 'error'))
+})
+
 test('required capabilities must be supported by the tier; optional names can target future versions', () => {
   const p = project({ capabilities: { required: ['STORAGE.v2', 'runtime.stable-floor-order'], optional: ['future'] } })
   assert.deepEqual(validate(p), [])

@@ -5,9 +5,9 @@
 ## Core Specifications (Read These First)
 
 - [AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Reference including the C# declarations, all 14 capabilities, manifest schema 2, all 14 parameter types, JS `pev.*` sandbox API, all 10 `ControlKeys`, whitelisted native events, C# `PEV.Contracts` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
-- [PEV Studio & MCP Setup Guide](studio/README.md): Installing `PEV.Studio.zip`, configuring `pev-studio` stdio MCP server, and in-game F8 playtesting.
+- [PEV Studio & MCP Setup Guide](studio/README.md): Installing the release artifact `PEV.Studio-3.0.0.zip` (the standalone dev build is `studio/dist/PEV.Studio.zip`), configuring `pev-studio` stdio MCP server, and in-game F8 playtesting.
 - [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package demonstrating parameter types and optional contracts.
-- [Human Quick-Start Event Guide](docs/EVENT-DEVELOPMENT-GUIDE.md): Concise guide to Light Tier (JS) vs Native Tier (C#).
+- [Historical Event Development Guide](docs/EVENT-DEVELOPMENT-GUIDE.md): historical 2.x notes; superseded by this specification and the current Translator Contract, not a quick-start for 3.0.
 - [Historical LTS decision & verification](docs/LTS-DECISION.md): historical ABI discussion; not the current Translator Contract.
 
 ## MCP Server (`pev-studio`)
