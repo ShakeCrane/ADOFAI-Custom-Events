@@ -252,6 +252,13 @@ namespace PEV.Tests
                     Write("nf_decorationImage=" + (nfRow.GetString("decorationImage") ?? ""));
                     Require(string.IsNullOrEmpty(nfRow.GetString("decorationImage")), "NoiseField decorationImage is empty");
                     Require((nfRow.GetString("tag") ?? "").IndexOf("pev3:", StringComparison.Ordinal) < 0, "NoiseField live tag has no token");
+                    if (GCS.levelEventTypeString.TryGetValue(LevelEventType.AddDecoration, out var familyName) &&
+                        GCS.levelEventsInfo.TryGetValue(familyName, out var familyInfo) && familyInfo.propertiesInfo != null)
+                    {
+                        foreach (string playerField in new[] { "maskingTarget", "decorationImage" })
+                            if (familyInfo.propertiesInfo.TryGetValue(playerField, out var playerProperty))
+                                Write("native_" + playerField + "_shown=" + playerProperty.CheckIfShown(nfRow, null));
+                    }
                     Write("PASS NoiseField params updated");
                 }
                 if (masked)

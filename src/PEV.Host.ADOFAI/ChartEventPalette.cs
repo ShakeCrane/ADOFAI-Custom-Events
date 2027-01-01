@@ -299,7 +299,9 @@ namespace PEV.Editor
         private static bool Hidden(LevelEvent ev, string key)
         {
             if (!PEV.Storage.LevelStorage.TryGetData(ev, out var data)) return false;
-            if (EventManifest.IsReservedDecorationParam(key)) return true;
+            // v3 keeps its carrier in the trailing pev3: tag token. maskingTarget and
+            // decorationImage are player-owned native fields (v2's carrier use is already
+            // migrated on save), so only manifest.hideNative may hide them now.
             if (data.IsPlaceholder || !EventRegistry.TryGetById(data.Id, out var manifest)) return false;
             if (manifest.HiddenDecorationProperties.Contains(key)) return true;
             // Parameters that reuse native controls keep the native condition and may further restrict it.
