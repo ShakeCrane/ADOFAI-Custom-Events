@@ -1,7 +1,7 @@
 # PEV LTS 技术决议 001：共同底座，事件先行
 
-> **历史决议（2.1 时代）**。3.0 最终分层、统一 `pev3:` 标签存储与 Host 迁移以
-> [FINAL-LTS-VERDICT.md](./FINAL-LTS-VERDICT.md) 和 [LTS-SPEC.md](./LTS-SPEC.md) 为准；本文保留作历史对照。
+> **历史决议（2.1 时代）**。当时的 3.0 分层与迁移说明见已撤回的
+> [FINAL-LTS-VERDICT.md](./FINAL-LTS-VERDICT.md) 和 [LTS-SPEC.md](./LTS-SPEC.md)（均仅为历史快照，不再是当前承诺或验收依据）。当前唯一最高契约是 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md)，当前状态见 [SUPPORTED.md](./SUPPORTED.md) 与 [KNOWN-ISSUES.md](./KNOWN-ISSUES.md)；本文保留作历史对照。
 
 **决议日期：2026-12-18 · 版本：2.1.0，事件契约 v2，独立对象协议 v1。** 面向当前 ADOFAI / Unity / UMM / .NET Framework 4.8。本文定义长期边界；[验收记录](./LTS-VERIFICATION.md)区分本机实测、兼容前提与未验证范围。[2.0 基线](./CORE-BASELINE.md)仅供历史对照。
 

@@ -13,7 +13,7 @@
 
 3.0.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议（历史）](./docs/LTS-DECISION.md) 和 [2.1 时期的本地验收记录](./docs/LTS-VERIFICATION.md)（历史，不是 3.0 验收）。
 
-**状态（2027-01-01）：** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。旧 [LTS-SPEC.md](./docs/LTS-SPEC.md) 与 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) 仅为历史实现快照，不再是当前承诺；独立审计见 [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md)。
+**状态（2027-01-02）：** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。旧 [LTS-SPEC.md](./docs/LTS-SPEC.md) 与 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) 仅为历史实现快照，不再是当前承诺；独立审计见 [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md)。GitHub Latest 仍是历史 `lts-2.1.0`，其 Studio 带旧版默认启用的 `simulate_script`，不是受支持或安全推荐的版本。`v3.0.0-rc.1` 是历史预发布，**谱面不受支持（包括用它保存过的旧谱）**：请删除并重新添加受影响的事件。详见 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)。
 
 **开发者语言：** 唯一的最高承诺是 [PEV 翻译器契约](./docs/TRANSLATOR-CONTRACT.md)：名字和语义只增不减，游戏更新只改背后的适配层。
 
@@ -88,7 +88,7 @@ docs/                     # 架构基线报告、2.0 开发指南与第三方许
 
 ## 从源码构建与测试
 
-环境要求：.NET SDK（`net48`）、Python 3.10+、Node.js 22.18+ 与 npm、本地已安装 UMM 的 ADOFAI r150。
+环境要求：.NET SDK（`net48`）、Python 3.11+、Node.js 22.18+ 与 npm、本地已安装 UMM 的 ADOFAI r152。
 
 ```powershell
 # 1. 还原 Jint / Acornima 依赖
@@ -112,7 +112,7 @@ python tools/test_v2_suite.py
 
 ## 文档与许可
 
-- [3.0.0 验收与兼容边界](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
+- [2.1 时期历史验收记录（非 3.0 验收）](./docs/LTS-VERIFICATION.md) · [2.0 历史验收记录](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI 与 MCP 通用事件规范（单一真值）](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
 - [PEV Studio · 事件工坊与 MCP 接入](./studio/README.md)

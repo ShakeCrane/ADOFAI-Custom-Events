@@ -1,6 +1,6 @@
 # ADOFAI Custom Events（`PEV.Core 3.0.0`）
 
-> **Status (2027-01-02):** the previous `v3.0.0` Release has been withdrawn; `3.0.0` is reserved for the next release that satisfies the [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md` are historical snapshots, not current promises. `v3.0.0-rc.1` is a historical pre-release and is not supported for new charts.
+> **状態（2027-01-02）：** 旧 `v3.0.0` Release は撤回済みで、`3.0.0` は [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md) を満たす次回リリース用に留保されています。旧 `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md` は歴史的スナップショットであり、現在の約束ではありません。GitHub Latest は歴史的ビルド `lts-2.1.0` のままで、その Studio は旧来の既定で有効な `simulate_script` を含み、サポート対象でも安全推奨でもありません。`v3.0.0-rc.1` は歴史的プレリリースで、**新旧を問わず譜面ではサポートされません**。影響を受けるイベントを削除して再追加してください。詳細は [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)。
 
 
 <p align="center">
@@ -83,7 +83,7 @@ docs/                     # アーキテクチャ基準・開発ガイド・サ�
 
 ## ビルドとテスト
 
-必要環境：.NET SDK（`net48`）、Python 3.10 以上、Node.js 22.18 以上と npm、UMM 導入済み ADOFAI r150。
+必要環境：.NET SDK（`net48`）、Python 3.11 以上、Node.js 22.18 以上と npm、UMM 導入済み ADOFAI r152。
 
 ```powershell
 # 1. Jint / Acornima 依存ライブラリを復元
@@ -107,8 +107,8 @@ python tools/test_v2_suite.py
 
 ## ドキュメントとライセンス
 
-- [3.0.0 検証記録（中国語）](./docs/LTS-VERIFICATION.md)
-- [PEV.Core 2.0 ベースライン＆検証レポート（中国語）](./docs/CORE-BASELINE.md)
+- [2.1 期の歴史的検証記録（3.0 検証ではない・中国語）](./docs/LTS-VERIFICATION.md)
+- [PEV.Core 2.0 ベースライン＆検証レポート（歴史的・中国語）](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 開発ガイド（中国語）](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI & MCP イベント作成完全仕様](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
 - [PEV Studio · イベント工房＆MCP](./studio/README.md)

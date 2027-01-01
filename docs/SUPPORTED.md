@@ -5,11 +5,11 @@ This page is the support matrix for the re-issue of `3.0.0`. If this page and th
 | Item | Current supported value |
 |---|---|
 | OS | Windows x64 |
-| Game | *A Dance of Fire and Ice*, Steam build r150 (`Assembly-CSharp` current audit snapshot) |
+| Game | *A Dance of Fire and Ice*, Steam build r152 (`Assembly-CSharp` build `3e8c565`, 2026-12-20) — the build recorded by all current candidate evidence logs. r150 was the earlier audit baseline and has not been validated against the current candidate. |
 | Unity | 6000.3.25f1 |
 | Mod loader | Unity Mod Manager 0.27.x |
 | PEV product | `3.0.0` is reserved, not currently released |
-| Contract | Translator Contract 1 |
+| Contract | Translator Contract 1 (the runtime `ICoreServices.ContractVersion == 2` is the Contracts ABI version, not the Translator Contract number) |
 | Storage | `pev3:` plus read-only `pev2:` compatibility |
 | Manifest schema | 2 |
 
@@ -17,4 +17,4 @@ This page is the support matrix for the re-issue of `3.0.0`. If this page and th
 
 `v3.0.0-rc.1` is a historical pre-release and is **not supported**: its seven event packages use manifest version 3.0.0 and their locks are not in the current compatibility list. Charts saved with rc.1 must remove and re-add the affected events.
 
-Not promised: arbitrary future game versions, non-Windows platforms, or direct `Native`/Unity API compatibility. Game updates are handled in the Host adapter; the developer language stays additive.
+Not promised: arbitrary future game versions, non-Windows platforms, or direct `Native`/Unity API compatibility. The target is to keep game adaptation in the Host adapter while the developer language stays additive; **Core still has direct game/Unity/Harmony dependencies today** (see KNOWN-ISSUES), so the “game updates only touch the adapter layer” promise is not yet achieved and `3.0.0` is not released.

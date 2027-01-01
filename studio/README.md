@@ -4,8 +4,8 @@
 
 ## 安装
 
-1. Windows 上安装 Unity Mod Manager、启用 PEV.Core 3.0.0。确保游戏启动时 PATH 可找到 Node.js 22.18+（node）和 Python 3.11+（python）；安装后重启 Steam 使其读取新环境。编译 C# 另需 .NET SDK 和 net48 引用程序集。
-2. 退出游戏，将构建产物 **dist/PEV.Studio.zip** 解压到游戏的 Mods，确认 Mods/PEV.Studio/Info.json 存在。启动游戏，在 UMM 启用 PEV Studio。无需 npm install 或启动网页。
+1. Windows 上安装 Unity Mod Manager、启用 PEV.Core 3.0.0（`v3.0.0` 正式版尚未发布，此处指本地构建的候选包）。确保游戏启动时 PATH 可找到 Node.js 22.18+（node）和 Python 3.11+（python）；安装后重启 Steam 使其读取新环境。编译 C# 另需 .NET SDK 和 net48 引用程序集。
+2. 退出游戏，将发布目录中的 **`PEV.Studio-3.0.0.zip`**（单独构建时为 `studio/dist/PEV.Studio.zip`，ZIP 内根目录均为 `PEV.Studio/`）解压到游戏的 Mods，确认 Mods/PEV.Studio/Info.json 存在。启动游戏，在 UMM 启用 PEV Studio。无需 npm install 或启动网页。
 3. 打开一张已保存的测试谱面，选一块地板。按 F8 → 新建工程 → 填工程名与唯一包 ID。脉冲、镜头震动、音频频谱、空白事件可直接用图编辑；[全功能示范](SHOWCASE.md) 是带原生源码的混合包。也可填写 .event 的本地绝对路径导入新副本。
 
 ## 创作与试放

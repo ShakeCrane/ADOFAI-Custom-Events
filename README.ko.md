@@ -1,6 +1,6 @@
 # ADOFAI Custom Events (`PEV.Core 3.0.0`)
 
-> **Status (2027-01-02):** the previous `v3.0.0` Release has been withdrawn; `3.0.0` is reserved for the next release that satisfies the [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md` are historical snapshots, not current promises. `v3.0.0-rc.1` is a historical pre-release and is not supported for new charts.
+> **상태(2027-01-02):** 이전 `v3.0.0` Release는 철회되었고, `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스용으로 예약되어 있습니다. 오래된 `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md`는 역사적 스냅샷이며 현재의 약속이 아닙니다. GitHub Latest는 여전히 역사적 빌드 `lts-2.1.0`이며 그 Studio에는 기본 활성화된 구형 `simulate_script`가 포함되어 있어 지원 또는 보안 권장 빌드가 아닙니다. `v3.0.0-rc.1`은 역사적 프리릴리스이며 **새 채보와 기존 채보 모두 지원되지 않습니다**. 영향을 받는 이벤트를 삭제하고 다시 추가하세요. 자세한 내용은 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
 
 
 <p align="center">
@@ -83,7 +83,7 @@ docs/                     # 아키텍처 베이스라인, 개발 가이드, 서�
 
 ## 소스 빌드 및 테스트
 
-요구 환경: .NET SDK (`net48`), Python 3.10+, Node.js 22.18+ 및 npm, UMM이 설치된 ADOFAI r150.
+요구 환경: .NET SDK (`net48`), Python 3.11+, Node.js 22.18+ 및 npm, UMM이 설치된 ADOFAI r152.
 
 ```powershell
 # 1. Jint / Acornima 의존성 복원
@@ -107,8 +107,8 @@ python tools/test_v2_suite.py
 
 ## 문서 및 라이선스
 
-- [3.0.0 검증 기록(중국어)](./docs/LTS-VERIFICATION.md)
-- [PEV.Core 2.0 베이스라인 및 검증 보고서 (중국어)](./docs/CORE-BASELINE.md)
+- [2.1 시기 역사 검증 기록(3.0 검증 아님, 중국어)](./docs/LTS-VERIFICATION.md)
+- [PEV.Core 2.0 베이스라인 및 검증 보고서 (역사 기록, 중국어)](./docs/CORE-BASELINE.md)
 - [PEV 2.0 `.event` 개발 가이드 (중국어)](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [AI & MCP 이벤트 제작 완전 명세](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
 - [PEV Studio · 이벤트 공방 & MCP](./studio/README.md)

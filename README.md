@@ -13,7 +13,7 @@
 
 3.0.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design history](./docs/LTS-DECISION.md) and the [2.1-era verification record](./docs/LTS-VERIFICATION.md) (Chinese; historical, not 3.0 acceptance).
 
-**Status (2027-01-01):** the previous `v3.0.0` Release has been withdrawn; the `3.0.0` number is reserved for the next release that satisfies the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old [LTS-SPEC.md](./docs/LTS-SPEC.md) and [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) are historical implementation snapshots, not current promises. The independent audit is in [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md).
+**Status (2027-01-02):** the previous `v3.0.0` Release has been withdrawn; the `3.0.0` number is reserved for the next release that satisfies the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old [LTS-SPEC.md](./docs/LTS-SPEC.md) and [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) are historical implementation snapshots, not current promises. The independent audit is in [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md). GitHub Latest is still the historical `lts-2.1.0`, whose Studio carries the old default-on `simulate_script`; it is not a supported or security-recommended build. `v3.0.0-rc.1` is a historical pre-release and is **not supported for charts**, including old charts saved with it: remove and re-add the affected events. See [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
 
 **Developer language:** the single governing promise is the [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md) — stable names and semantics, additive-only changes, and game-version-bound adapters behind them.
 
@@ -47,7 +47,7 @@
 
 ## Official `.event` Packages
 
-The build outputs the host ZIP, the Studio ZIP, seven packages and `SHA256SUMS.txt` in `dist/release-3.0.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
+The build outputs the Core ZIP, the Studio ZIP, seven packages and `SHA256SUMS.txt` in `dist/release-3.0.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
 
 | Package | Tier | Description |
 |---|---|---|
@@ -88,7 +88,7 @@ docs/                     # Architecture baseline, development guide, and third-
 
 ## Building & Testing
 
-Prerequisites: .NET SDK (net48), Python 3.10+, Node.js 22.18+ with npm, and a local ADOFAI r150 installation with UMM.
+Prerequisites: .NET SDK (net48), Python 3.11+, Node.js 22.18+ with npm, and a local ADOFAI r152 installation with UMM.
 
 ```powershell
 # 1. Restore Jint / Acornima dependencies
@@ -112,7 +112,7 @@ python tools/test_v2_suite.py
 
 ## Documentation & License
 
-- [Core 2.0 Baseline & Verification Report](./docs/CORE-BASELINE.md)
+- [Core 2.0 Baseline & Verification Report (historical)](./docs/CORE-BASELINE.md) · [2.1-era verification record (historical, not 3.0 acceptance)](./docs/LTS-VERIFICATION.md)
 - [`.event` 2.0 Development Guide](./docs/EVENT-DEVELOPMENT-GUIDE.md)
 - [Complete AI & MCP Event Authoring Specification](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
 - [PEV Studio · Event Workshop & MCP](./studio/README.md)
