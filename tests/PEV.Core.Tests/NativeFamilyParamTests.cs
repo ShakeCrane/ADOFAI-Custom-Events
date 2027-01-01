@@ -135,9 +135,16 @@ namespace PEV.Core.Tests
                         "decorationImage", "maskingTarget");
                     var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "color", "position");
                     var text = MakeFamilyInfo(LevelEventType.AddText, "tag", "color", "opacity");
+                    decoration.propertiesInfo["color"] = MakeProp("color", PropertyType.Color, "");
+                    decoration.propertiesInfo["position"] = MakeProp("position", PropertyType.Vector2, UnityEngine.Vector2.zero);
+                    particle.propertiesInfo["color"] = MakeProp("color", PropertyType.MinMaxGradient, "");
+                    particle.propertiesInfo["position"] = MakeProp("position", PropertyType.Vector2, UnityEngine.Vector2.zero);
+                    text.propertiesInfo["color"] = MakeProp("color", PropertyType.Color, "");
+                    text.propertiesInfo["opacity"] = MakeProp("opacity", PropertyType.Float, 1f);
                     var decorationColor = decoration.propertiesInfo["color"];
                     var particleColor = particle.propertiesInfo["color"];
                     var textOpacity = text.propertiesInfo["opacity"];
+                    var decorationPosition = decoration.propertiesInfo["position"];
 
                     var legacy = FamilyManifest(LevelEventType.AddDecoration, "nf02.legacy",
                         new ParamSpec { Name = "color", Type = "String", Default = "ffffff" },
@@ -148,11 +155,14 @@ namespace PEV.Core.Tests
                         IntParam("amount", 2));
                     var textManifest = FamilyManifest(LevelEventType.AddText, "nf02.text",
                         new ParamSpec { Name = "color", Type = "String", Default = "ff0000" },
-                        new ParamSpec { Name = "opacity", Type = "Int", Default = 100 },
+                        new ParamSpec { Name = "opacity", Type = "Float", Default = 100f },
                         IntParam("amount", 3));
+                    var legacyBad = FamilyManifest(LevelEventType.AddDecoration, "nf02.legacybad",
+                        new ParamSpec { Name = "position", Type = "String", Default = "oops" });
                     RegisterEventOffline(legacy);
                     RegisterEventOffline(particleManifest);
                     RegisterEventOffline(textManifest);
+                    RegisterEventOffline(legacyBad);
 
                     string legacyColorKey = DecorationParams.PanelKey(legacy, "color");
                     string legacyAmountKey = DecorationParams.PanelKey(legacy, "amount");
@@ -162,9 +172,22 @@ namespace PEV.Core.Tests
 
                     string particleOpacity = DecorationParams.PanelKey(particleManifest, "opacity");
                     Assert(particleOpacity != "opacity", "AddParticle has no native opacity but reused the bare key");
-                    Assert(DecorationParams.PanelKey(particleManifest, "color") == "color", "AddParticle color was not reused");
+                    string particleColorKey = DecorationParams.PanelKey(particleManifest, "color");
+                    Assert(particleColorKey != "color" &&
+                           particleColorKey.StartsWith("__pev_" + (int)EventRegistry.GetVirtualType(particleManifest.Id) + "_"),
+                        "AddParticle color:String was reused for native MinMaxGradient");
                     Assert(DecorationParams.PanelKey(textManifest, "opacity") == "opacity", "AddText opacity was not reused");
                     Assert(DecorationParams.PanelKey(textManifest, "color") == "color", "AddText color was not reused");
+                    Assert(DecorationParams.PanelKey(legacyBad, "position") != "position",
+                        "legacy AddDecoration position:String reused native Vector2 before publish");
+                    Assert(!ParamCoercion.TryParameter(new ParamSpec { Name = "color", Type = "String" },
+                               particleColor, "ff0000", out _, out string mismatchError),
+                        "String color was coerced into a native MinMaxGradient field");
+                    Assert(!string.IsNullOrEmpty(mismatchError), "type mismatch produced no error");
+                    Assert(ParamCoercion.TryParameter(new ParamSpec { Name = "opacity", Type = "Float" },
+                               textOpacity, 100, out object coercedOpacity, out _) &&
+                           coercedOpacity is float && Math.Abs((float)coercedOpacity - 100f) < 0.0001f,
+                        "compatible Float opacity did not coerce to the native Float");
                     string particleAmount = DecorationParams.PanelKey(particleManifest, "amount");
                     string textAmount = DecorationParams.PanelKey(textManifest, "amount");
                     Assert(particleAmount != textAmount, "two families collided on the same generated parameter name");
@@ -177,8 +200,19 @@ namespace PEV.Core.Tests
                     Assert(particle.propertiesInfo.TryGetValue(particleOpacity, out var particleOpacityProp) &&
                            !particle.propertiesInfo.ContainsKey("opacity"),
                         "AddParticle opacity was not generated under a family-scoped key");
+                    Assert(particle.propertiesInfo.TryGetValue(particleColorKey, out var particleColorProp) &&
+                           DecorationParams.Owns(particleColorKey, particleColorProp) &&
+                           particleColorProp.levelEventInfo == particle,
+                        "AddParticle color:String was not published as a scoped control");
                     Assert(text.propertiesInfo.ContainsKey("opacity") && !text.propertiesInfo.ContainsKey(particleOpacity),
                         "AddParticle generated key leaked into AddText");
+                    string legacyBadPosition = DecorationParams.PanelKey(legacyBad, "position");
+                    Assert(legacyBadPosition != "position" &&
+                           decoration.propertiesInfo.TryGetValue(legacyBadPosition, out var legacyBadProp) &&
+                           DecorationParams.Owns(legacyBadPosition, legacyBadProp),
+                        "legacy AddDecoration position:String kept the bare native Vector2 key");
+                    Assert(ReferenceEquals(decoration.propertiesInfo["position"], decorationPosition),
+                        "native position control was replaced");
                     Assert(decoration.propertiesInfo.ContainsKey(legacyAmountKey) && !particle.propertiesInfo.ContainsKey(legacyAmountKey) &&
                            !text.propertiesInfo.ContainsKey(legacyAmountKey),
                         "AddDecoration generated key leaked into another family");
@@ -295,6 +329,9 @@ namespace PEV.Core.Tests
                     var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "color");
                     var text = MakeFamilyInfo(LevelEventType.AddText, "tag", "color");
                     var obj = MakeFamilyInfo(LevelEventType.AddObject, "tag");
+                    decoration.propertiesInfo["color"] = MakeProp("color", PropertyType.Color, "");
+                    particle.propertiesInfo["color"] = MakeProp("color", PropertyType.MinMaxGradient, "");
+                    text.propertiesInfo["color"] = MakeProp("color", PropertyType.Color, "");
                     var families = new[]
                     {
                         LevelEventType.AddDecoration, LevelEventType.AddParticle,
@@ -325,9 +362,18 @@ namespace PEV.Core.Tests
                     foreach (var family in families)
                     {
                         string color = DecorationParams.PanelKey(manifests[family], "color");
-                        if (family == LevelEventType.AddObject)
-                            Assert(color != "color", "AddObject has no native color but reused the bare key");
-                        else Assert(color == "color", family + " did not reuse its native color field");
+                        bool stringBacked = family == LevelEventType.AddDecoration || family == LevelEventType.AddText;
+                        if (!stringBacked)
+                            Assert(color != "color", family + " reused a bare color key without a text-backed native color");
+                        else Assert(color == "color", family + " did not reuse its native Color field");
+                        if (color != "color")
+                        {
+                            PublishForTest();
+                            Assert(infos[family].propertiesInfo.TryGetValue(color, out var scopedColor) &&
+                                   DecorationParams.Owns(color, scopedColor) && scopedColor.levelEventInfo == infos[family],
+                                family + " did not publish its scoped color control");
+                            DecorationParams.ClearChart();
+                        }
                         amountKeys[family] = DecorationParams.PanelKey(manifests[family], "amount");
                         Assert(amountKeys[family].StartsWith("__pev_" + (int)EventRegistry.GetVirtualType(manifests[family].Id) + "_"),
                             family + " generated key has no virtual type prefix");

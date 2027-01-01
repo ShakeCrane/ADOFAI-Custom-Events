@@ -41,13 +41,32 @@ namespace PEV.Storage
             PropertyType type = info.type;
             if (string.Equals(spec.Type, "Choice", StringComparison.OrdinalIgnoreCase))
             {
+                if (info.type != PropertyType.Enum || info.enumType == null || !info.enumType.IsEnum)
+                {
+                    error = "Choice metadata is not a host enum";
+                    return false;
+                }
                 if (spec.Options == null || !spec.Options.Exists(x => string.Equals(x, value?.ToString(), StringComparison.OrdinalIgnoreCase)))
                 {
                     error = "unknown choice";
                     return false;
                 }
             }
-            else if (Enum.TryParse(spec.Type, true, out PropertyType declared)) type = declared;
+            else if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal))
+            {
+                if (info.type != PropertyType.Enum) { error = "declared Enum cannot be written to host type " + info.type; return false; }
+            }
+            else if (Enum.TryParse(spec.Type, true, out PropertyType declared))
+            {
+                if (!TypesCompatible(declared, info.type))
+                {
+                    error = $"declared type {spec.Type} is incompatible with host type {info.type}";
+                    return false;
+                }
+                // The host PropertyInfo is authoritative. For native passthrough fields this
+                // is the game's real field type; for injected fields it equals the declaration.
+                type = info.type;
+            }
             if (!TryCoerce(type, info.enumType, value, out coerced, out error)) return false;
             if (coerced is float f && type == PropertyType.Float && info.encode)
             {
@@ -56,6 +75,29 @@ namespace PEV.Storage
                 catch (OverflowException) { error = "float is outside the host encoder range"; return false; }
             }
             return true;
+        }
+
+        /// <summary>
+        /// True when a manifest declaration may safely write into a PropertyInfo of the given
+        /// native type. Color is text-backed in manifests (legacy AddDecoration color:String),
+        /// but a MinMaxGradient field is never fed a string.
+        /// </summary>
+        internal static bool IsNativeTypeCompatible(ParamSpec spec, PropertyInfo native)
+        {
+            if (spec == null || native == null) return false;
+            if (string.Equals(spec.Type, "Choice", StringComparison.OrdinalIgnoreCase)) return false;
+            if (spec.ResolvedType != null && spec.ResolvedType.StartsWith("Enum:", StringComparison.Ordinal))
+                return native.type == PropertyType.Enum;
+            if (!Enum.TryParse(spec.Type, true, out PropertyType declared)) return false;
+            return TypesCompatible(declared, native.type);
+        }
+
+        internal static bool TypesCompatible(PropertyType declared, PropertyType native)
+        {
+            if (declared == native) return true;
+            // Hex strings are the manifest representation of Color fields (legacy too).
+            return native == PropertyType.Color &&
+                   (declared == PropertyType.String || declared == PropertyType.LongString);
         }
 
         private static bool TryCoerce(PropertyType type, Type enumType, object value, out object coerced, out string error)

@@ -82,12 +82,16 @@ namespace PEV.Registry
         private static bool IsNativePassthrough(EventManifest manifest, string name)
         {
             if (!NativePassthroughWhitelist.Contains(name)) return false;
-            // AddDecoration keeps its pre-existing pre-publication behaviour: its whitelist was
-            // verified against the vanilla 40-field metadata and must not start returning a
-            // generated key before GCS tables exist.
-            if (manifest.NativeDecorationType == LevelEventType.AddDecoration) return true;
-            return TryGetInfo(manifest.NativeDecorationType, out var info) &&
-                   info.propertiesInfo != null && info.propertiesInfo.ContainsKey(name);
+            var spec = manifest.Params.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.Ordinal));
+            if (!TryGetInfo(manifest.NativeDecorationType, out var info) || info.propertiesInfo == null)
+            {
+                // Legacy AddDecoration pre-publication queries keep bare whitelist names;
+                // Publish revalidates the type against real metadata before reusing anything.
+                return manifest.NativeDecorationType == LevelEventType.AddDecoration;
+            }
+            if (!info.propertiesInfo.TryGetValue(name, out var native)) return false;
+            // A showIf/hideIf reference to an undeclared native field is a read-only lookup.
+            return spec == null || ParamCoercion.IsNativeTypeCompatible(spec, native);
         }
 
         private static string GeneratedKey(EventManifest manifest, string name)
@@ -213,12 +217,26 @@ namespace PEV.Registry
                         var lookup = (m.Id, spec.Name);
                         if (PanelKeys.TryGetValue(lookup, out var existing))
                         {
+                            // A pre-publication bare mapping was only provisional for legacy
+                            // AddDecoration. Once real metadata exists, drop it if the type is
+                            // incompatible so the value is published under a scoped key instead.
+                            if (existing == spec.Name && NativePassthroughWhitelist.Contains(spec.Name) &&
+                                info.propertiesInfo.TryGetValue(spec.Name, out var cachedNative) &&
+                                !ParamCoercion.IsNativeTypeCompatible(spec, cachedNative))
+                            {
+                                PanelKeys.Remove(lookup);
+                            }
+                            else
+                            {
                             if (existing != spec.Name && (!info.propertiesInfo.TryGetValue(existing, out var current) || !Owns(existing, current)))
                                 throw new InvalidOperationException($"decoration property '{existing}' has been replaced");
                             manifestKeys[spec.Name] = existing;
                             continue;
+                            }
                         }
-                        if (NativePassthroughWhitelist.Contains(spec.Name) && info.propertiesInfo.ContainsKey(spec.Name))
+                        if (NativePassthroughWhitelist.Contains(spec.Name) &&
+                            info.propertiesInfo.TryGetValue(spec.Name, out var native) &&
+                            ParamCoercion.IsNativeTypeCompatible(spec, native))
                         {
                             manifestKeys[spec.Name] = spec.Name;
                             names.Add(new KeyValuePair<(string, string), string>(lookup, spec.Name));

@@ -1127,7 +1127,16 @@ namespace PEV.Core.Tests
             info.type = vt;
             info.propertiesInfo = new Dictionary<string, ADOFAI.PropertyInfo>();
             foreach (var p in m.Params)
-                info.propertiesInfo[p.Name] = MakeProp(p.Name, PropertyType.String, p.Default);
+            {
+                // Mirror real published metadata: the panel PropertyInfo carries the
+                // manifest's declared type, not a blanket String placeholder.
+                PropertyType declared;
+                if (string.Equals(p.Type, "Choice", StringComparison.OrdinalIgnoreCase))
+                    declared = PropertyType.Enum;
+                else if (!Enum.TryParse(p.Type, true, out declared))
+                    declared = PropertyType.String;
+                info.propertiesInfo[p.Name] = MakeProp(p.Name, declared, p.Default);
+            }
             GCS.levelEventsInfo[key] = info;
             GCS.levelEventTypeString[vt] = key;
 
