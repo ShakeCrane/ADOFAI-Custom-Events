@@ -8,4 +8,4 @@
 python tools/build_noise_shader_bundle.py --unity <Unity.exe> --project <新建工作目录> --output <输出目录>
 ```
 
-将实测通过的 `noise-field.bundle` 放入 `src/Events/NoiseField.event/assets/` 后，用 `tools/pack_event.py` 重新打包。源码生成和离线编译无法替代 Unity 运行验证。[参考渲染复现](../../../docs/NOISEFIELD-REFERENCE.md)与[实测记录](../../../docs/NOISEFIELD-RELEASE-VALIDATION.md)说明了对照范围。
+将实测通过的 `noise-field.bundle` 放入 `src/Events/NoiseField.event/assets/` 后，用 `tools/pack_event.py` 重新打包。源码生成和离线编译无法替代 Unity 运行验证；当前独立审计与未闭合证据见 [THIRD-PARTY-AUDIT-2027-01-01.md](../../../docs/THIRD-PARTY-AUDIT-2027-01-01.md)。

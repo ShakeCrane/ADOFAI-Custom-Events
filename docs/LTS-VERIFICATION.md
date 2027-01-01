@@ -76,7 +76,7 @@
 | 05 | 按实际编辑值冻结剪贴板，粘贴重新绑定来源并分配 UID，不得借另一包的装饰字段写入。 | [整砖实机探针](../src/PEV.Core/Diagnostics/PasteProbes.cs)；P08、P09、P14 |
 | 06 | 行来源、依赖锁和唯一候选共同决定绑定。加载和导出复用同一选择规则，文件名不能压过内容。 | [PackageSelection](../src/PEV.Core/Loading/PackageSelection.cs)；P13、Loading_ExplicitSourceAndAmbiguity |
 | 07 | 动作和装饰都检查保存结果，保护宿主键，保留真实标签；普通图片路径不能独自证明载体身份。 | [编码](../src/PEV.Core/Storage/LevelStorage.Encode.cs)；P12、P15–16、P20、P24 |
-| 08 | 编译按包提交，越界、未知字段、错误阶段或无效提交导致本批撤回。即时只接受 Flash、Bloom，编译期另支持 SetConditionalEvents。 | [ChartCompilerHost](../src/PEV.Core/Bridge/ChartCompilerHost.cs)；P23、LTS_CompilerBatchAndScriptFeedback |
+| 08 | 编译按包提交，越界、未知字段、错误阶段或无效提交导致本批撤回。即时只接受 Flash、Bloom，编译期另支持 SetConditionalEvents。 | `src/PEV.Core/Bridge/ChartCompilerHost.cs`（2.1 旧路径，已随 Host 迁移）；P23、LTS_CompilerBatchAndScriptFeedback |
 | 09 | 逐谱解析主、子世界；可信原生提供器在临时上下文收集声明。缺必需文件、错摘要、路径冲突时保留原归档。 | [导出清单](../src/PEV.Core/Editor/ExportManifest.cs)、[归档](../src/PEV.Core/Editor/ExportArchive.cs)；P22、world、两组 LUT 探针 |
 | 10 | 解码只暂存，加载成功才切换文档；读子谱和打开失败不夺走当前会话。 | [Plugin](../src/PEV.Core/Plugin.cs)；Loading_DecodeScope、create |
 | 11 | 过期编辑与资源句柄失效。对象提交核对主线程、文档、状态和修订号。 | [ObjectHost](../src/PEV.Core/Objects/ObjectHost.cs)；P10、Storage_UndoCopyKeepsIdentityButRevokesMutation |
@@ -84,7 +84,7 @@
 | 13 | 统一处理类型、显示名称、图标、选项及槽位冲突。换谱定向终止自有页签动画。 | [ChartEventPalette](../src/PEV.Core/Editor/ChartEventPalette.cs)；编辑器注册与快速切谱、日志检查 |
 | 14 | 按启用状态、时刻和原谱顺序触发；处理零时刻、回退和重复试播。 | [TriggerSchedule](../src/PEV.Core/Runtime/TriggerSchedule.cs)；P18、LTS_EnabledScriptSlicesAndTimedTriggers |
 | 15 | 模块、编译、运行和对象拥有不同的资源作用域；退出试播释放本轮申请，异常撤回订阅。 | [ScopedServices](../src/PEV.Core/Runtime/ScopedServices.cs)；P19、实机信号异常、相机通道与卸载检查 |
-| 16 | 判定调用按原始单位换算、倍率只应用一次；区分输入锁、合成前进、死亡和免死状态。 | [GameJudgmentHost](../src/PEV.Core/Bridge/GameJudgmentHost.cs)；[桥接回归](../tests/PEV.Core.Tests/BridgeRegressionTests.cs)、P25 |
+| 16 | 判定调用按原始单位换算、倍率只应用一次；区分输入锁、合成前进、死亡和免死状态。 | `src/PEV.Core/Bridge/GameJudgmentHost.cs`（2.1 旧路径，已随 Host 迁移）；[桥接回归](../tests/PEV.Core.Tests/BridgeRegressionTests.cs)、P25 |
 | 17 | 分离音画校准；音量叠加后恢复当前宿主值；校验渲染回调、装饰显隐及释放。 | [实机桥接](../src/PEV.Core/Diagnostics/BridgeProbes.cs)；CLOCK、AUDIO、DECORATION、CAMERAPASS |
 | 18 | 授权摘要与内容锁分离，按已读快照加载，预检程序集身份冲突，脚本使用执行和内存预算。 | [NativeImage](../src/PEV.Core/Loading/NativeImage.cs)、[加载回归](../tests/PEV.Core.Tests/LoadingTests.cs)；信任、脚本超限探针 |
 | 19 | 明确 required / optional、设置声明只提供布尔、扩展查询只查宿主服务。修复旧订阅、分数与倒带构造签名，独立定义对象登记。 | [ABI 检查](../tools/check_contracts_abi.py)、[旧调用方](../tools/abi/LegacyCallSite.cs)、[对象协议](../src/PEV.Contracts/Objects/ObjectContracts.cs) |

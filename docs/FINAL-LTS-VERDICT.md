@@ -118,9 +118,9 @@
 
 ## 详细证据
 
-- 规范：[LTS-SPEC.md](<E:\Project\ADOFAI-Custom-Events\docs\LTS-SPEC.md>)
-- 历史存储反编译：[V2.2-HOST-AUDIT.md](<E:\Project\ADOFAI-Custom-Events\docs\V2.2-HOST-AUDIT.md>)
-- 实机截图与报告：[v3-noise-mask](<E:\Project\ADOFAI-Custom-Events\docs\evidence\v3-noise-mask\README.md>)
-- Host 说明：[PEV.Host.ADOFAI README](<E:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\README.md>)
+- 规范（历史快照）：[LTS-SPEC.md](./LTS-SPEC.md)
+- 历史存储反编译：[V2.2-HOST-AUDIT.md](./V2.2-HOST-AUDIT.md)
+- 实机截图与报告：[v3-noise-mask](./evidence/v3-noise-mask/README.md)
+- Host 说明：[PEV.Host.ADOFAI README](../src/PEV.Host.ADOFAI/README.md)
 
 3.0.0 发行目录：`dist/release-3.0.0/`。文件 SHA-256 见其中 `SHA256SUMS.txt`。
