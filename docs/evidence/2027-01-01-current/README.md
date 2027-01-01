@@ -1,7 +1,7 @@
-# 2027-01-01 候选隔离实机证据（已被 2027-01-02-current 取代）
+# 2027-01-01 候选隔离实机证据（历史；已被当前 2027-01-02-current 取代）
 
 > **已被取代：** 本目录是旧候选 `824E62C2…` 的证据，不能代表当前源码。新的干净重建候选
-> `A419B828…` 的证据见 [../2027-01-02-current/README.md](../2027-01-02-current/README.md)。
+> `A419B828…` 的历史证据见 [../2027-01-02-a419/README.md](../2027-01-02-a419/README.md)，当前候选证据见 [../2027-01-02-current/README.md](../2027-01-02-current/README.md)。
 
 对象：`D:\Project\ADOFAI-Custom-Events` `main = f2d5126`。  
 游戏：`D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice`，Windows x64、Unity 6000.3.25f1、UMM。  

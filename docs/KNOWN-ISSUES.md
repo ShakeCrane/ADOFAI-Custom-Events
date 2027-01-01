@@ -1,23 +1,23 @@
-# PEV Known Issues（更新至 2027-01-06）
+# PEV Known Issues（更新至 2027-01-02）
 
-本页是 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md) 的辅助状态说明，不是新契约，也不增加任何接口。审计与证据入口：[独立第三方审计](./THIRD-PARTY-AUDIT-2027-01-01.md)、[当前候选 u 实机证据](./evidence/2027-01-06-current/README.md)。
+本页是 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md) 的辅助状态说明，不是新契约，也不增加任何接口。审计与证据入口：[独立第三方审计](./THIRD-PARTY-AUDIT-2027-01-01.md)、[当前候选 w 实机证据](./evidence/2027-01-02-current/README.md)。
 
 ## 当前状态：候选可复现，但 **3.0.0 / LTS 尚未发布**
 
-- **当前候选 u**：`A8DD0FA05890C191D1BE74CF42F5396E66FAF510DD4629419E9EF6B9FF188334`（Core ZIP）、Studio `4084456C6882AE9BBF645737A2D3B70B8C40D72A6E758A0590C0DBAD1269BD01`；7 个事件包与 `template-events/` 一致，完整 9 个构件及校验和见 [当前证据](./evidence/2027-01-06-current/README.md)。旧候选 `D8D25FE8` 的构建与实机记录保留在 Git 历史中。
+- **当前候选 w**：`43B559C82B32F753F3BAB32A0C92832FDF317F4AA06D5FF943966D52F7B6F57E`（Core ZIP）、Studio `151AC200E208CC021505554950B3290880407A5B7CB70233727D4DAC492101E7`；7 个事件包与 `template-events/` 一致，完整 9 个构件及校验和见 [当前证据](./evidence/2027-01-02-current/README.md)。旧候选 `D8D25FE8`、`A8DD0FA0` 的构建与实机记录保留在 Git 历史中。
 - **复现**：`IncludeSourceRevisionInInformationalVersion=false` + 全仓文本 LF 后，两次全清重建、模板/源码提交后重建、`build_release.py --replace` 重建均得到同一套哈希。`D8D25FE8` 与 `A8DD0FA0` 是不同源码的候选，不是同一构建。
-- **完整发布入口**：`python tools/build_release.py --game-dir <game>` 在暂存目录产出 Core ZIP、Studio ZIP、7 个事件包与 `SHA256SUMS.txt`（共 9 个构件）；校验 Studio ZIP 为单一 `PEV.Studio/` 根、内嵌 7 个模板与刚构建事件逐字节相同，内嵌 AI 规范/README 为当前文件，含 npm + 第三方 notices。`--out` 非空默认拒绝，`--replace` 仅在暂存构建全部成功后才整体替换。需要先 `cd studio && npm ci`。
+- **完整发布入口**：`python tools/build_release.py --game-dir <game>` 在暂存目录产出 Core ZIP、Studio ZIP、7 个事件包与 `SHA256SUMS.txt`（共 9 个构件）；校验 Studio ZIP 为单一 `PEV.Studio/` 根、内嵌 7 个模板与刚构建事件逐字节相同，内嵌 AI 规范/README 为当前文件，含 npm + 第三方 notices。`--out` 非空默认拒绝；`--replace` 只允许 `dist/release-*`，采用旧目录改名备份→新目录就位→清理备份，失败回滚，且在替换前校验目录未被并发改动。`--sync-templates` 在后续失败时恢复原模板。需要先 `python tools/restore_dependencies.py` 与 `cd studio && npm ci`。
 - **本地旧产物**：已撤回的旧 `dist/release-3.0.0`（`4286362A…` Core / `034930FD…` Studio）被隔离到 `dist/withdrawn/release-3.0.0-20261231/`（不进 Git）；`dist/release-3.0.0` 现由当前源码重建为 u。GitHub 上仍只有旧 `v3.0.0-rc.1` 预发布，无 `v3.0.0` tag/Release；`releases/latest` 仍是 `lts-2.1.0`。
-- **当前门禁（本机独立复跑）**：Core **115/115**（从仓库根运行）；Python **17/17**；NoiseField mask 合约 **8/8**；Studio 带 `ADOFAI_GAME_DIR` **71/71**，不带时 **69 pass / 2 skip**；Contracts v2 **497** / v3 **621**；Host **762**（含头部摘要）；JS `pev.*` **21 signatures + 9 callbacks**；Core 边界债务 `files=33, adofai_files=12, unity_files=7, harmony_files=5, umm_files=1, harmony_patch_markers=19`（只表示未增加，不代表零耦合）。
-- **当前候选实机**：`tools/test_game.ps1` 9 模式全部 DONE；NoiseProbe `all-loaded` / `all-roundtrip` / `native-families` / `star-mask-inside` / `star-mask-outside` 全部 DONE；alpha dump 恢复 `96x91`；修复后 5 份原始日志均无 shader/bundle WARN。
+- **当前门禁（本机独立复跑）**：Core **116/116**（从仓库根运行；干净 clone 需先构建事件 DLL 才能跑完整 Python 17）；Python **17/17**（构建后；未构建的干净 clone 会因缺少 `runtime/*.dll` 有 2 个用例失败）；NoiseField mask 合约 **8/8**；Studio 带 `ADOFAI_GAME_DIR` **71/71**，不带时 **69 pass / 2 skip**；Contracts v2 **497** / v3 **621**；Host **762**（含头部摘要）；JS `pev.*` **21 signatures + 9 callbacks**；Core 边界债务 `files=33, adofai_files=12, unity_files=7, harmony_files=5, umm_files=1, harmony_patch_markers=19`（只表示未增加，不代表零耦合）。
+- **当前候选实机**：`tools/test_game.ps1` 9 模式全部 DONE；NoiseProbe `all-loaded` / `all-roundtrip` / `native-families` / `star-mask-inside` / `star-mask-outside` 全部 DONE；alpha dump 恢复 `96x91`；修复后 5 份原始日志均无 shader/bundle WARN。实际游戏为 r152（`3e8c565`, 2026-12-20）；当前文档已统一声明 r152。`*-alpha.png` 是 RGB 灰度目标形状图（alpha 恒 255），不是遮罩合成证据。
 
 ## 已修复（相对 2027-01-01 记录）
 
 - `simulate_script` 默认拒绝执行；工具注解改为非只读/破坏性；MCP instructions、`design_event`、`audit_event` 与 AI 规范/llms 不再把它当常规或必须步骤，明确只有人类可为自写/已审计脚本显式设 `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1`；新增默认拒绝回归测试（Studio 71 项）。
-- AddParticle `color` 默认值不再写字符串到 `MinMaxGradient`；`DecorationParams` 的原生透传现在按真实 `PropertyInfo.type` 校验，声明类型不兼容时改为带命名空间的专属键；`ParamCoercion.TryParameter` 以宿主类型为准并拒绝不兼容的声明（例如字符串颜色不能写入 `MinMaxGradient`）。测试改用真实 `PropertyType`，不再把四家族元数据全伪装成 `String`。
+- AddParticle `color` 默认值不再写字符串到 `MinMaxGradient`；`DecorationParams` 的原生透传按真实 `PropertyInfo.type` 校验，声明类型不兼容时改为带命名空间的专属键；`ParamCoercion.TryParameter` 以宿主类型为准并拒绝不兼容声明。运行时 manifest 参数类型白名单只接受文档 14 类与 `Enum:`（旧 `Text` 别名兼容）；`LongString` 正确映射为宿主 `PropertyInfo` 的 `"Text"` 键；`File` 必带 `fileType`（缺省 Audio）；显式 `Enum:<Name>` 按宿主 `enumType` 恢复兼容；显式 `type:"MinMaxGradient"` 不再能绕过字符串校验。`NF06` 与 116 项 Core 测试通过。
 - 导出时三个官方原生模块因只读 `ExportScope` 不提供 live bundle 而打印的误导性 shader WARN：现在 `ExportScope` 显式声明 `scope.export-only` 能力，BlackHole/ColorGrading/NoiseField 的 `Initialize` 据此跳过 bundle/GPU 加载；运行时不受影响。
 - Studio ZIP 已改为单根、无目录项、含 109 个第三方 notices（3 个顶层 + 106 个 npm），内嵌模板/AI 规范/许可证为当前构建；`studio/build.mjs` 构建结束或失败时清理 `studio/dist/build-*` 暂存目录。
-- 四语 README 安装/构建步骤补上 Node.js 22.18+/npm、`npm ci`、完整产物集与校验和，明确 `v3.0.0` 尚未发布、旧缓存/撤回包不可用。
+- 四语 README 安装/构建步骤补上 Node.js 22.18+/npm、`npm ci`、完整产物集与校验和，统一 Python 3.11+ 与实测 r152；明确 `v3.0.0` 尚未发布、旧缓存/撤回包不可用，`v3.0.0-rc.1` 包括旧谱在内均不受支持需删除重加，旧 `Latest lts-2.1.0` 带旧默认-on `simulate_script` 风险。`SUPPORTED.md`、`SECURITY.md` 同步纠正“没有已发布 LTS”与 GitHub Latest 的矛盾；历史证据目录改为实际日期/候选标识；`LTS-DECISION`/`CORE-BASELINE`/`V2.2-HOST-AUDIT` 不再把撤回文档当日前依据；`PEV.Core` 程序集/文件版本改为 `3.0.0.0`；`package-lock.json` 根版本改为 `3.0.0`。
 - 保留的旧修复：`legacyContentSha256V1` 白名单旧锁兼容、NoiseField 最终裁剪/per-mask cutoff/per-target tag、v2→v3 自动备份代码、双根/notices、alpha dump 反射修复、Host 基线摘要校验、全仓 LF 与提交号隔离。
 
 ## 仍未闭合的发布阻断项
@@ -28,10 +28,10 @@
 - **旧锁/迁移/rc.1**：V3-09/V3-10 仍是合成 64-hex；无真实旧 2.0/2.1 旧锁谱实机、无真实 `.pev3-migration.bak` 自动/实机验证；`v3.0.0-rc.1` 的 7 包指纹不在当前兼容白名单，用它保存过的谱面升级后事件会失去绑定，需删除重加；**`v3.0.0-rc.1` 是历史预发布、不受支持**。
 - **安全/信任残余**：`simulate_script` opt-in 后仍是完整宿主逃逸（默认拒绝有效，但 `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1` 不是安全边界）；TrustGate 仍只绑定 runtime DLL 集合哈希（TOFU），不覆盖脚本/素材/入口；撤销不会即时停止当前已加载模块；无游戏版本预检；Harmony 冲突/回滚只靠代码路径，无自动测试。GitHub 公开的 `lts-2.1.0`（当前 Latest）与 `v3.0.0-rc.1` 资产仍带旧版默认-on 的 `simulate_script`，属于公开面风险，未处理。
 - **资源无全局上限**：脚本每引擎 32 MiB、32 引擎可叠到约 1 GiB/最坏 1.6 s 每帧；NoiseField 的层按排序/tag 组合增长且每层多张 RT（无全局层数/VRAM 预算）；Video 实例 RT 与 FFmpeg 并发无上限、缓存无淘汰。尚无超限实测回归。
-- **原生构建/规范缺口**：Studio `buildNative` 只自动引用 Contracts+UnityEngine，不引用 `PEV.Host.ADOFAI`，无法直接编译依赖 Host 的官方原生事件；AI/LLM 规范缺 Host API/HOWTO；`legacyAssemblySha256V1` 未写入 Contract/CHANGELOG/AI 规范；Host 762 等新门禁数字未纳入全部规范；Contract 1 vs 运行时 `ContractVersion=2`/ABI v2/程序集 2.0.0.0 无映射说明；`studio/package-lock.json` 根版本仍 0.1.0。
+- **原生构建/规范缺口**：Studio `buildNative` 只自动引用 Contracts+UnityEngine，不引用 `PEV.Host.ADOFAI`，无法直接编译依赖 Host 的官方原生事件；AI/LLM 规范缺 Host API/HOWTO。Contract/changelog/AI 规范已补记 `legacyContentSha256V1`、`legacyAssemblySha256V1`、`scope.export-only`、参数类型白名单、r152、Host 762、Contract/ABI 版本映射；仍需让 `buildNative` 能编译至少一个依赖 Host 的官方事件并补 Host API/HOWTO。
 - **CI 与发布治理**：GitHub Actions 只跑 `npm ci` → `npm test`（无游戏目录，69 pass/2 skip）→ `check_script_api.py`；不跑 Core 115、Python 17、mask 8、Contracts/Host ABI、Studio 构建/ZIP、完整 `build_release` 或实机。无 SBOM、签名、provenance/attestation、发布自动化；`main` 无分支保护；Actions 可移动 tag 未 SHA-pin。
-- **诊断/测试夹具**：`-Diagnostics` 旧套件因 `PEV.Bridge`/`PEV.Output` 已迁走仍编译失败（CS0234 ×3），`V2Harness` 把 CoreVersion 写死 2.1.0；Core 测试对 cwd/8.3 短路径敏感。旧 `2027-01-01-current` / `01-02-current` / `01-05-current` 目录是历史。
-- **文档债务**：部分旧 LTS 文档仍指向已撤回的 FINAL/LTS-SPEC；证据目录日期为 2027-01-05/06 而实际采集为 2027-01-02；历史文档含本机盘符/用户名；`KNOWN-ISSUES` 以外的旧计数/表述未全部清理。
+- **诊断/测试夹具**：`-Diagnostics` 旧套件因 `PEV.Bridge`/`PEV.Output` 已迁走仍编译失败（CS0234 ×3），`V2Harness` 把 CoreVersion 写死 2.1.0；Core 测试对 cwd/8.3 短路径敏感；`NF06`/NF02 等仍用合成 `PropertyInfo`，未覆盖真实游戏 `PropertyInfo` 构造器或实机 `AddParticle.color:MinMaxGradient`/`LongString`/显式枚举透传；`scope.export-only` 的跳过分支只由实机日志间接验证，缺专门自动测试。旧 `2027-01-01-current` / `2027-01-02-a419` / `2027-01-02-06a44de2` 是历史目录。
+- **文档/证据债务**：历史文档仍含本机盘符/用户名；`2027-01-01-current` 标题仍用“current”历史名；compat 原始日志/谱面未入库；证据日志只记版本不记候选 DLL 哈希；`CHANGELOG.md`/Contract 的旧 717 计数以追加的 2027-01-02 条目更正（历史条目保留不改）。
 
 ## 已撤销
 

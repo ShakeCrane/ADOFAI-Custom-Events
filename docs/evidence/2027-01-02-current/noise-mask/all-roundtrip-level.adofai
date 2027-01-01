@@ -1,0 +1,152 @@
+﻿{
+  "angleData": [0,0,0,0,0,0,0,0,0,0],
+  "settings": {
+    "version": 19,
+    "artist": "",
+    "specialArtistType": "None",
+    "artistPermission": "",
+    "song": "",
+    "author": "",
+    "separateCountdownTime": true,
+    "previewImage": "",
+    "previewIcon": "",
+    "previewIconColor": "003f52",
+    "previewSongStart": 0,
+    "previewSongDuration": 10,
+    "seizureWarning": false,
+    "levelDesc": "",
+    "levelTags": "",
+    "artistLinks": "",
+    "speedTrialAim": 0,
+    "difficulty": 1,
+    "requiredMods": [],
+    "songFilename": "",
+    "bpm": 100,
+    "volume": 100,
+    "offset": 0,
+    "pitch": 100,
+    "hitsound": "Kick",
+    "hitsoundVolume": 100,
+    "countdownTicks": 4,
+    "tileShape": "Long",
+    "trackColorType": "Single",
+    "trackColor": "debb7b",
+    "secondaryTrackColor": "ffffff",
+    "trackColorAnimDuration": 2,
+    "trackColorPulse": "None",
+    "trackPulseLength": 10,
+    "trackStyle": "Standard",
+    "trackTexture": "",
+    "trackTextureScale": 1,
+    "trackGlowIntensity": 100,
+    "trackAnimation": "None",
+    "beatsAhead": 3,
+    "trackDisappearAnimation": "None",
+    "beatsBehind": 4,
+    "backgroundColor": "000000",
+    "showDefaultBGIfNoImage": true,
+    "showDefaultBGTile": true,
+    "defaultBGTileColor": "101121",
+    "defaultBGShapeType": "Default",
+    "defaultBGShapeColor": "ffffff",
+    "bgImage": "",
+    "bgImageColor": "ffffff",
+    "parallax": [
+      100,
+      100
+    ],
+    "bgDisplayMode": "FitToScreen",
+    "imageSmoothing": true,
+    "lockRot": false,
+    "loopBG": false,
+    "scalingRatio": 100,
+    "relativeTo": "Player",
+    "position": [
+      0,
+      0
+    ],
+    "rotation": 0,
+    "zoom": 100,
+    "pulseOnFloor": true,
+    "bgVideo": "",
+    "loopVideo": false,
+    "vidOffset": 0,
+    "floorIconOutlines": false,
+    "stickToFloors": true,
+    "planetEase": "Linear",
+    "planetEaseParts": 1,
+    "planetEasePartBehavior": "Mirror",
+    "defaultTextColor": "ffffff",
+    "defaultTextShadowColor": "00000050",
+    "congratsText": "",
+    "perfectText": "",
+    "legacyFlash": false,
+    "legacyCamRelativeTo": false,
+    "legacySpriteTiles": false,
+    "legacyTween": false,
+    "disableV15Features": false
+  },
+  "actions": [
+    {"eventType":"EditorComment","comment":"@PEV2 {\"id\":\"pev.camera-warp\",\"v\":\"2.0.0\",\"uid\":\"84c228b0cdc8494c8f1d4323b81f2f82\",\"pkg\":\"pev.camera-warp\",\"p\":{}}","floor":1},
+    {"eventType":"EditorComment","comment":"@PEV2 {\"id\":\"pev.color-grading\",\"v\":\"2.0.0\",\"uid\":\"da814ff3e9784a7baa87f6d23e12cdea\",\"pkg\":\"pev.color-grading\",\"p\":{}}","floor":1},
+    {"eventType":"EditorComment","comment":"@PEV2 {\"id\":\"pev.noise-field-state\",\"v\":\"2.0.0\",\"uid\":\"38db725439f0422ea1d6942f3d070c85\",\"pkg\":\"pev.noise-field\",\"p\":{}}","floor":1},
+    {"eventType":"EditorComment","comment":"@PEV2 {\"id\":\"pev.pulse\",\"v\":\"2.0.0\",\"uid\":\"8fb18e8dda1e4516a13fb9322dee9233\",\"pkg\":\"pev.pulse\",\"p\":{}}","floor":1},
+    {"eventType":"EditorComment","comment":"@PEV2 {\"id\":\"pev.screen-shake\",\"v\":\"2.0.0\",\"uid\":\"108b06caadcc49df94e7fa45581f79d9\",\"pkg\":\"pev.screen-shake\",\"p\":{}}","floor":1}
+  ],
+  "decorations": [
+    {"floor":1,"eventType":"AddDecoration","decorationImage":"","tag":"pev3:eyJpZCI6InBldi5ibGFjay1ob2xlIiwidiI6IjIuMC4wIiwidWlkIjoiZGQ0Y2Q1NjU4YzMxNDVjMDhlODdjMWZkZmFmMzQ1ZWYiLCJwa2ciOiJwZXYuYmxhY2staG9sZSIsInAiOnt9fQ","position":[0,0],"relativeTo":"Tile","stickToFloor":false,"pivotOffset":[0,0],"rotation":0,"lockRotation":false,"scale":[100,100],"lockScale":false,"tile":[1,1],"color":"ffb347","opacity":100,"depth":-1,"syncFloorDepth":false,"parallax":[0,0],"parallaxOffset":[0,0],"imageSmoothing":true,"blendMode":"None","maskingType":"None","maskingTarget":"","useMaskingDepth":false,"maskingFrontDepth":-1,"maskingBackDepth":-1,"hitbox":"None","hitboxTriggerType":"Once","hitboxRepeatInterval":1000,"hitboxEventTag":"","hitboxDetectTarget":"Planet","hitboxTargetPlanet":"Any","hitboxDecoTag":"","failHitboxType":"Box","failHitboxScale":[100,100],"failHitboxOffset":[0,0],"failHitboxRotation":0,"components":""},
+    {"floor":1,"eventType":"AddDecoration","decorationImage":"","tag":"pev3:eyJpZCI6InBldi5ub2lzZS1maWVsZCIsInYiOiIyLjAuMCIsInVpZCI6IjdlNGRiNDc3OGJkMjQ2MGQ5ZGM5ZDVhZjZjZGU2NTVlIiwicGtnIjoicGV2Lm5vaXNlLWZpZWxkIiwicCI6e319","position":[0,0],"relativeTo":"Tile","stickToFloor":false,"pivotOffset":[0,0],"rotation":0,"lockRotation":false,"scale":[100,100],"lockScale":false,"tile":[1,1],"color":"ff5454","opacity":100,"depth":-1,"syncFloorDepth":false,"parallax":[0,0],"parallaxOffset":[0,0],"imageSmoothing":true,"blendMode":"None","maskingType":"None","maskingTarget":"","useMaskingDepth":false,"maskingFrontDepth":-1,"maskingBackDepth":-1,"hitbox":"None","hitboxTriggerType":"Once","hitboxRepeatInterval":1000,"hitboxEventTag":"","hitboxDetectTarget":"Planet","hitboxTargetPlanet":"Any","hitboxDecoTag":"","failHitboxType":"Box","failHitboxScale":[100,100],"failHitboxOffset":[0,0],"failHitboxRotation":0,"components":""},
+    {"floor":1,"eventType":"AddDecoration","decorationImage":"","tag":"pev3:eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImM5OWZjM2YzN2VkYjQ5YzY4NDM2M2VjZDAyMWU5ZDExIiwicGtnIjoicGV2LnZpZGVvIiwicCI6e319","position":[0,0],"relativeTo":"Tile","stickToFloor":false,"pivotOffset":[0,0],"rotation":0,"lockRotation":false,"scale":[100,100],"lockScale":false,"tile":[1,1],"color":"ffffff","opacity":100,"depth":-1,"syncFloorDepth":false,"parallax":[0,0],"parallaxOffset":[0,0],"imageSmoothing":true,"blendMode":"None","maskingType":"None","maskingTarget":"","useMaskingDepth":false,"maskingFrontDepth":-1,"maskingBackDepth":-1,"hitbox":"None","hitboxTriggerType":"Once","hitboxRepeatInterval":1000,"hitboxEventTag":"","hitboxDetectTarget":"Planet","hitboxTargetPlanet":"Any","hitboxDecoTag":"","failHitboxType":"Box","failHitboxScale":[100,100],"failHitboxOffset":[0,0],"failHitboxRotation":0,"components":""}
+  ],
+  "pev": {
+    "schema": 2,
+    "packages": [
+      {
+        "packageId": "pev.black-hole",
+        "version": "2.0.0",
+        "file": "BlackHole.event",
+        "sha256": "5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6",
+        "contentSha256V1": "071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1"
+      },
+      {
+        "packageId": "pev.camera-warp",
+        "version": "2.0.0",
+        "file": "CameraWarp.event",
+        "contentSha256V1": "D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA"
+      },
+      {
+        "packageId": "pev.color-grading",
+        "version": "2.0.0",
+        "file": "ColorGrading.event",
+        "sha256": "7C4A9F14D6730B4FC92F034946A1E6EC11E59C420FFF97EC8EE653C00011F314",
+        "contentSha256V1": "62C318661F645E3E9D9FCA4BB080654B5EF1B5533AE8ECC4725F11A78CA18C94"
+      },
+      {
+        "packageId": "pev.noise-field",
+        "version": "2.0.0",
+        "file": "NoiseField.event",
+        "sha256": "A6249770E3A991764F6C1F868BEC785317AF47A21786C6ADCE6F97A6DCFE4729",
+        "contentSha256V1": "F9A449CE0EB7FAC14F29F9DFDB296C7E696F1A735C34373F52281FA702948478"
+      },
+      {
+        "packageId": "pev.pulse",
+        "version": "2.0.0",
+        "file": "Pulse.event",
+        "contentSha256V1": "1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63"
+      },
+      {
+        "packageId": "pev.screen-shake",
+        "version": "2.0.0",
+        "file": "ScreenShake.event",
+        "contentSha256V1": "147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373"
+      },
+      {
+        "packageId": "pev.video",
+        "version": "2.0.0",
+        "file": "Video.event",
+        "sha256": "84B3272CF112632FAF31F180B8580337F292D37265E72A371064F82E790C35B7",
+        "contentSha256V1": "F197CFC3C92214F04297DD586A773AE00F88D5E8AD57DFC4B05F2BAF5B6F280A"
+      }
+    ]
+  }
+}
