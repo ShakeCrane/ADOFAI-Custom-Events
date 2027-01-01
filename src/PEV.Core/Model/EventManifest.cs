@@ -103,6 +103,8 @@ namespace PEV.Model
         public string PackageId;
         public string Id;
         public string Version;
+        /// <summary>Old contentSha256V1 values explicitly accepted as previous releases of this package for lock migration.</summary>
+        public readonly List<string> LegacyContentSha256V1 = new List<string>();
         public EventKind Kind;
         public string Category;
         // One-based within a category, including native buttons. Null means append.
@@ -232,6 +234,17 @@ namespace PEV.Model
             }
 
             var result = new List<EventManifest>(eventObjects.Count);
+            var legacyContentHashes = new List<string>();
+            if (root["legacyContentSha256V1"] is JArray legacyHashes)
+            {
+                foreach (var legacyToken in legacyHashes)
+                {
+                    string hash = TrimOrNull(legacyToken?.Type == JTokenType.String ? legacyToken.Value<string>() : null);
+                    if (hash == null || hash.Length != 64 || hash.Any(c => !Uri.IsHexDigit(c)))
+                    { error = "legacyContentSha256V1 must be an array of 64-hex SHA-256 strings"; return null; }
+                    legacyContentHashes.Add(hash);
+                }
+            }
             var seenIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var evObj in eventObjects)
             {
@@ -242,6 +255,7 @@ namespace PEV.Model
                     error = "duplicate event id inside package: " + manifest.Id;
                     return null;
                 }
+                manifest.LegacyContentSha256V1.AddRange(legacyContentHashes);
                 result.Add(manifest);
             }
 

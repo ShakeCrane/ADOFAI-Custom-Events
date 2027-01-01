@@ -76,6 +76,7 @@
 - **产品版本（SemVer）**：`3.0.0` 是下一个真正的最终发布号，保留给满足本契约后重建的版本。`3.0.0-rc.N` 只用于候选预发布；`3.0.1` 只在 3.0.0 真正常正式发出之后存在。
 - **Contract 版本**：本文件为 Contract 1。以后只能以“新 Contract 版本追加”方式扩展；Contract 1 的旧词永远可查、可用。发布时基线文件是只读历史：`tools/abi/`（现有 Contracts 497 项）+ Host 公开 API + `pev.*`/manifest schema 快照。
 - **数据版本**：事件 manifest 的 `version`（当前官方事件为 `2.0.0`，存储格式为 `pev3`）属于数据/事件体系，不等于产品版本。内容变化必须提升数据版本并保留旧版本可迁移路径。
+- **Contract 1 前的旧内容锁**：2.0 / 2.1 / 已撤回 3.0.0 的旧包与当前 2.0.0 重新打包内容不同，但其 package lock 里记录了旧 `contentSha256V1`。manifest 可声明 `legacyContentSha256V1`（字符串数组，只允许新增）使这些旧锁仍能选中当前 provider；这是 2.0.0 预契约内容的兼容桥，不改变数据版本。Contract 1 定稿后的任何内容变化仍必须提升 `version` 并提供迁移。
 - **变更记录**：每次增加使用 `CHANGELOG.md` 的 Added/Changed/Fixed/Security/Deprecated 记录；契约增补另记在 `docs/CONTRACT-CHANGELOG.md`（后续创建）。不删除已有条目。
 - **合并条件**：一个 Contract 变更若会改变以前公开的名字/语义，禁止以“文档更新”合并；必须作为新 Contract 版本并保留旧路径。
 - **契约增补不需要穷举未来**：先实现、验证、追加那一项；未列入 §2 的能力可以以后加，但不能给已发布的词改名或拆掉。

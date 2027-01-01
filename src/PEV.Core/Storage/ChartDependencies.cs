@@ -48,11 +48,21 @@ namespace PEV.Storage
 
             internal string ContentHash => ExtraFields.TryGetValue(ContentKey, out var token) ? (string)token : null;
 
-            internal bool Matches(EventManifest manifest) => manifest != null && manifest.PackageId == PackageId &&
-                Version == manifest.Version && (string.IsNullOrEmpty(Sha256) ||
-                string.Equals(Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase)) &&
-                (ContentHash == null || string.Equals(ContentHash, Loading.EventLoader.SnapshotOf(manifest)?.ContentSha256V1,
-                    StringComparison.OrdinalIgnoreCase));
+            internal bool Matches(EventManifest manifest)
+            {
+                if (manifest == null || manifest.PackageId != PackageId ||
+                    !(string.IsNullOrEmpty(Sha256) ||
+                      string.Equals(Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase))) return false;
+                bool currentContent = ContentHash == null ||
+                    string.Equals(ContentHash, Loading.EventLoader.SnapshotOf(manifest)?.ContentSha256V1,
+                        StringComparison.OrdinalIgnoreCase);
+                if (currentContent) return Version == manifest.Version;
+                // A package that has been updated may explicitly carry old content fingerprints.
+                // Such locks still select that provider, then the normal row migrator upgrades
+                // the data version atomically (never silently reusing the new payload).
+                return ContentHash != null && manifest.LegacyContentSha256V1.Any(hash =>
+                    string.Equals(hash, ContentHash, StringComparison.OrdinalIgnoreCase));
+            }
 
             // The same package can be used by a pinned placeholder and an editable row.
             // Keep both constraints regardless of which carrier is visited first.
