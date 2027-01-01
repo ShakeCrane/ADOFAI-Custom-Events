@@ -51,6 +51,7 @@ namespace PEV.Core
         void ObjectHostClose();
         void EnumLabelsClearChart();
         void EnumLabelsRegister(PEV.Model.ParamSpec spec, Action<string> log);
+        PEV.Contracts.Packages.IPackageContext CreatePackageContext(PEV.Model.EventManifest manifest, string directory);
         bool ExportManifestHasExtension(object level);
         void WriteChartAtomic(string path, string text);
         bool EditorHasUnsavedChanges(object editor);

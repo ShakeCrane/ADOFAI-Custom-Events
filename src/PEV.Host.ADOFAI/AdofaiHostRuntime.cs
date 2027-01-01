@@ -103,6 +103,8 @@ namespace PEV.Host.ADOFAI
         public void EnumLabelsClearChart() => PEV.Registry.EnumLabels.ClearChart();
         public void EnumLabelsRegister(PEV.Model.ParamSpec spec, global::System.Action<string> log) =>
             PEV.Registry.EnumLabels.Register(spec, log);
+        public PEV.Contracts.Packages.IPackageContext CreatePackageContext(PEV.Model.EventManifest manifest, string directory) =>
+            new PEV.Loading.PackageContextImpl(manifest, directory);
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
         public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);

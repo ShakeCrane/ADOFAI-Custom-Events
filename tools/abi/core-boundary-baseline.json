@@ -1,8 +1,8 @@
 {
   "note": "Counts frozen at the 2027-01-02 final-audit baseline. Decrease them as the Core->Host migration proceeds; never increase.",
-  "files": 34,
+  "files": 33,
   "adofai_files": 12,
-  "unity_files": 8,
+  "unity_files": 7,
   "harmony_files": 5,
   "umm_files": 1,
   "harmony_patch_markers": 19

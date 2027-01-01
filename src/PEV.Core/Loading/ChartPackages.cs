@@ -24,7 +24,7 @@ namespace PEV.Loading
             internal string PackageId;
             internal EventManifest Primary;
             internal readonly List<EventManifest> Events = new List<EventManifest>();
-            internal PackageContextImpl Context;
+        internal PEV.Contracts.Packages.IPackageContext Context;
             internal IPevEventModule NativeModule;
 
             public void Dispose()
@@ -33,7 +33,7 @@ namespace PEV.Loading
                 catch (Exception e) { Plugin.Log($"[{PackageId}] module dispose failed: {e.Message}"); }
                 NativeModule = null;
 
-                try { Context?.Dispose(); }
+            try { (Context as IDisposable)?.Dispose(); }
                 catch (Exception e) { Plugin.Log($"[{PackageId}] context dispose failed: {e.Message}"); }
                 Context = null;
             }
@@ -329,7 +329,7 @@ namespace PEV.Loading
             var active = new LoadedPackage { PackageId = package.PackageId, Primary = package.Events[0] };
             try
             {
-                active.Context = new PackageContextImpl(active.Primary, chart.Directory);
+            active.Context = HostRuntimeGateway.Runtime.CreatePackageContext(active.Primary, chart.Directory);
                 if (package.Tier != RuntimeTier.Script)
                 {
                     active.NativeModule = NativeModuleLoader.CreateModule(active.Primary, active.Context, CoreServices.Instance);
