@@ -1,0 +1,24 @@
+name: Studio checks
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  studio:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: studio
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: studio/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - working-directory: .
+        run: python tools/check_script_api.py

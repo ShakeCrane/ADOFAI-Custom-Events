@@ -11,15 +11,16 @@
 - NoiseField 增加最终 keep-mask、per-mask alphaCutoff 阈值化、per-target-tag alpha mask；bundle 已由 Unity 重建并核对 10 个 kernel。新增 8 个静态/CPU 合约测试通过。
 - 四类原生参数面板按 manifest.NativeDecorationType 泛化；新增 NF01–NF05 五个无头测试（111/111 通过）。
 - v2→v3 首次保存前：若原谱包含 `pev2:` 且新文本已清除，Core 在原文件旁写入 `.pev3-migration.bak`，已有备份不覆盖；如果备份失败则中止写入。此路径尚无独立自动测试。
-- 本地可复现构建：Core ZIP/Studio ZIP 固定时间戳；所有 Core/Host/事件 csproj 显式 `<Deterministic>true</Deterministic>`；**强制全量重建两次**后 `PEV.Core-3.0.0.zip` 与 7 个事件包逐字节一致，已同步模板。尚无托管 CI 与固定 GameDir 程序集哈希记录。
+- 本地可复现构建：Core ZIP/Studio ZIP 固定时间戳；所有 Core/Host/事件 csproj 显式 `<Deterministic>true</Deterministic>`；**强制全量重建两次**后 `PEV.Core-3.0.0.zip` 与 7 个事件包逐字节一致，已同步模板。尚无固定 GameDir 程序集哈希记录。
 - Host 公开 API 3.0.0 baseline 已加入：`tools/check_host_abi.py` + `tools/abi/PEV.Host.ADOFAI-3.0.0.txt`（717 entries），并接入 `build_release.py`；当前构建通过 `PEV.Host.ADOFAI public ABI OK`。JS `pev.*` 3.0.0 baseline 已加入：`tools/abi/PEV.Script-3.0.0.json`（21 signatures / 9 callbacks），由 Studio parity 测试强制只增不减；测试 70/70。
+- 新增 `.github/workflows/studio-ci.yml`：Windows runner 上 `npm ci` → `npm test` → `check_script_api.py`。**Core/Host ABI、Unity/实机与 Core 测试仍未接入托管 CI**（runner 没有 ADOFAI 程序集）。
 
 ## 仍未闭合的发布阻断项
 
 - 当前 HEAD 的隔离实机/截图证据（尤其 NoiseField 新遮罩与四类面板真实编辑器行为）。
 - `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
-- 文档中仍有旧 report 横幅/旧结论；发布可复现/CI 尚无固定 GameDir 哈希与托管 CI。
+- 文档中仍有少量历史措辞；Core 测试/固定 GameDir 哈希尚未接入托管 CI（当前 CI 只覆盖 Studio）。
 - 真实的新 `3.0.0` Release/标签尚未重建；在以上闭合前只保留 `v3.0.0-rc.1`。
 
 ## 已撤销
