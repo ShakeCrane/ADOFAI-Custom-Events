@@ -1,4 +1,8 @@
-# PEV.Core 2.1.0｜LTS 基线验收与跨机签发
+# PEV.Core 2.1.0｜LTS 基线验收与跨机签发（历史；非 3.0 验收）
+
+> **2027-01-01：** 本文件是 2.1.0 时代的历史验收记录，不证明 3.0.0 当前状态；其链接与
+> 路径可能已随 Host 迁移/历史重写失效。当前承诺只看 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md)，
+> 当前证据与未闭合项见 [THIRD-PARTY-AUDIT-2027-01-01.md](./THIRD-PARTY-AUDIT-2027-01-01.md)。
 
 2026-12-18，基于 main 的 `4ed8ab2`（源码相对 `35b3a6a` 升级完成，验收后零代码改动）。范围：[技术决议 001](./LTS-DECISION.md)。**当前 Windows x64 宿主的 `v2.1.0` LTS 基线已完成本机全量回归与第二台实体 Windows 机跨机复验，正式签发冻结标签 `v2.1.0`。** 事件 v2 与独立对象 v1 作为长期兼容基线。尚未向 Steam Workshop 公开发布。
 

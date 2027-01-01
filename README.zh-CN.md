@@ -11,7 +11,7 @@
 
 **Programmable Events Core（`PEV.Core`）** 把独立 `.event` 接入《冰与火之舞》的编辑器和游玩流程。只装核心不增加具体事件。包决定图标、参数、编辑界面和行为，核心统一处理身份、保存、导出、生命周期与共享的宿主服务。
 
-3.0.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议](./docs/LTS-DECISION.md) 和 [本地验收与复跑方法](./docs/LTS-VERIFICATION.md)。
+3.0.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议（历史）](./docs/LTS-DECISION.md) 和 [2.1 时期的本地验收记录](./docs/LTS-VERIFICATION.md)（历史，不是 3.0 验收）。
 
 **状态（2027-01-01）：** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。旧 [LTS-SPEC.md](./docs/LTS-SPEC.md) 与 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) 仅为历史实现快照，不再是当前承诺；独立审计见 [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md)。
 

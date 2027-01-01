@@ -80,6 +80,10 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
     zip_path = out_dir / f"PEV.Core-{version}.zip"
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         zf.writestr("PEV.Core/Info.json", info_json.encode("utf-8"))
+        zf.write(REPO / "LICENSE", "PEV.Core/LICENSE")
+        for notice in sorted((REPO / "docs" / "third-party").glob("*")):
+            if notice.is_file():
+                zf.write(notice, f"PEV.Core/THIRD-PARTY-NOTICES/{notice.name}")
         for f in (core_dll, contracts_dll, jint_dll, acornima_dll):
             zf.write(f, f"PEV.Core/{f.name}")
         zf.write(host_dll, f"PEV.Core/{host_dll.name}")

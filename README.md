@@ -11,7 +11,7 @@
 
 **Programmable Events Core (`PEV.Core`)** connects chart-local `.event` packages to the editor and runtime of *A Dance of Fire and Ice*. The core adds no effects on its own. Packages provide their presentation and behavior.
 
-3.0.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design](./docs/LTS-DECISION.md) and [verification and reproduction steps](./docs/LTS-VERIFICATION.md) (Chinese).
+3.0.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design history](./docs/LTS-DECISION.md) and the [2.1-era verification record](./docs/LTS-VERIFICATION.md) (Chinese; historical, not 3.0 acceptance).
 
 **Status (2027-01-01):** the previous `v3.0.0` Release has been withdrawn; the `3.0.0` number is reserved for the next release that satisfies the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old [LTS-SPEC.md](./docs/LTS-SPEC.md) and [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) are historical implementation snapshots, not current promises. The independent audit is in [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md).
 
