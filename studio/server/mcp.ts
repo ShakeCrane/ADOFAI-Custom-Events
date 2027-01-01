@@ -34,7 +34,7 @@ const workspace = new Workspace()
 const author = 'MCP'
 const server = new McpServer({ name: 'pev-studio', version: STUDIO_VERSION }, {
   instructions: [
-    `You are connected to PEV Studio ${STUDIO_VERSION} targeting frozen PEV.Core ${CORE_VERSION} LTS (ABI v${CONTRACT_VERSION}, manifest schema ${MANIFEST_SCHEMA}).`,
+    `You are connected to PEV Studio ${STUDIO_VERSION} targeting PEV.Core ${CORE_VERSION} candidate (not LTS) (ABI v${CONTRACT_VERSION}, manifest schema ${MANIFEST_SCHEMA}).`,
     'Recommended workflow:',
     '1. Call get_capabilities first; call get_reference(topic) (or read pev://spec/<topic> resources) before writing code: start with "overview", then "manifest" plus "script-api" or "native-contracts" as needed.',
     '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), and rewind/preview expectations.',
@@ -67,7 +67,7 @@ async function atRevision(run: () => Promise<Record<string, unknown>>): Promise<
 }
 
 server.registerTool('get_capabilities', {
-  description: 'Discover frozen PEV.Core 3.0.0 LTS capabilities, control keys, whitelisted native actions, manifest parameter types, sandbox limits, graph nodes, templates, bundled example index, intent decision matrix, and reference topics.',
+  description: 'Discover PEV.Core 3.0.0 candidate capabilities, control keys, whitelisted native actions, manifest parameter types, sandbox limits, graph nodes, templates, bundled example index, intent decision matrix, and reference topics.',
   annotations: readOnly,
 }, () => result({
   coreVersion: CORE_VERSION,
@@ -98,7 +98,7 @@ server.registerTool('get_capabilities', {
 }))
 
 server.registerTool('get_reference', {
-  description: 'Read authoritative PEV 3.0.0 LTS specification documentation by topic ("overview", "manifest", "script-api", "native-contracts", "studio-workflow", "cookbook"). Use this to avoid guessing APIs, limits, control keys, or manifest rules.',
+  description: 'Read authoritative PEV 3.0.0 candidate specification documentation by topic ("overview", "manifest", "script-api", "native-contracts", "studio-workflow", "cookbook"). Use this to avoid guessing APIs, limits, control keys, or manifest rules.',
   inputSchema: { topic: specTopic.describe('Specification topic to read') },
   annotations: readOnly,
 }, ({ topic }) => {
@@ -130,7 +130,7 @@ for (const topic of SPEC_TOPICS) {
 
 server.registerPrompt('design_event', {
   title: 'Design a PEV 3.0.0 .event Package from User Intent',
-  description: 'Guides an AI agent to align user intent with frozen PEV.Core 3.0.0 LTS capabilities, pick the right tier and carrier kind, and author a clean .event package via PEV Studio.',
+  description: 'Guides an AI agent to align user intent with candidate PEV.Core 3.0.0 capabilities, pick the right tier and carrier kind, and author a clean .event package via PEV Studio.',
   argsSchema: {
     idea: text.describe('Natural-language description of the custom ADOFAI event the user wants to create'),
     preferNoPrompt: z.enum(['yes', 'no', 'auto']).optional().describe('Whether to prefer zero-prompt script tier over native C#'),
@@ -143,7 +143,7 @@ server.registerPrompt('design_event', {
     content: {
       type: 'text',
       text: [
-        `Design and build a PEV ${CORE_VERSION} LTS .event package for ADOFAI based on this request:`,
+        `Design and build a PEV ${CORE_VERSION} candidate .event package for ADOFAI based on this request:`,
         `> ${idea}`,
         '',
         `Preferences: zero-prompt script preference = ${preferNoPrompt}; response language = ${language}.`,
@@ -160,19 +160,19 @@ server.registerPrompt('design_event', {
 }))
 
 server.registerPrompt('audit_event', {
-  title: 'Audit an Existing PEV Studio Project Against PEV 3.0.0 LTS Rules',
+  title: 'Audit an Existing PEV Studio Project Against PEV 3.0.0 candidate Rules',
   description: 'Systematically checks an existing PEV Studio project for manifest errors, rewind/replay bugs, resource leaks, sandbox limits, and native carrier pitfalls.',
   argsSchema: {
     projectName: text.describe('Studio project name to inspect and audit'),
   },
 }, ({ projectName }) => ({
-  description: `Audit PEV Studio project "${projectName}" against frozen PEV.Core ${CORE_VERSION} LTS rules`,
+  description: `Audit PEV Studio project "${projectName}" against candidate PEV.Core ${CORE_VERSION} rules`,
   messages: [{
     role: 'user',
     content: {
       type: 'text',
       text: [
-        `Audit the PEV Studio project "${projectName}" against frozen PEV.Core ${CORE_VERSION} LTS rules:`,
+        `Audit the PEV Studio project "${projectName}" against candidate PEV.Core ${CORE_VERSION} rules:`,
         '1. Call `open_project`, `validate`, and `get_reference({ topic: "cookbook" })` (plus `manifest` and `script-api` or `native-contracts` matching the project tier).',
         '2. Read every source file (`read_source` or `compile_graph`), inspect `manifest.json`, and run `simulate_script` on trusted JS events to verify runtime execution, `rewindCheck.clean`, and `startReplayCheck`.',
         '3. Verify each check and report concrete pass/fail findings with exact file/path references:',

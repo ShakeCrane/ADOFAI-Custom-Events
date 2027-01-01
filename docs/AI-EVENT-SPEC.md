@@ -1,10 +1,10 @@
-# ADOFAI Custom Events (PEV 3.0.0 LTS) — AI & MCP Authoring Specification
+# ADOFAI Custom Events (PEV 3.0.0 candidate) — AI & MCP Authoring Specification
 
-> Generated from `studio/shared/spec.ts` with selected parity checks against frozen `PEV.Core 3.0.0` & `PEV.Contracts` ABI v2.
+> Generated from `studio/shared/spec.ts` with selected parity checks against candidate `PEV.Core 3.0.0` & `PEV.Contracts` ABI v2.
 > Feed this document to any AI coding assistant, or connect your AI client to the `pev-studio` MCP server (`Mods/PEV.Studio/studio/server/mcp.mjs`) to create, validate, simulate, and pack `.event` packages end-to-end.
 
 ## Table of Contents
-1. [PEV 3.0.0 LTS Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
+1. [PEV 3.0.0 candidate Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
 2. [PEV Schema 2 manifest.json Specification](#section-2-manifest)
 3. [PEV 3.0.0 JavaScript Sandbox API (pev.*)](#section-3-script-api)
 4. [PEV 3.0.0 Native C# PEV.Contracts Reference](#section-4-native-contracts)
@@ -14,9 +14,9 @@
 ---
 <a id="section-1-overview"></a>
 
-# PEV 3.0.0 LTS + PEV Studio — Architecture & Intent Alignment Guide
+# PEV 3.0.0 candidate + PEV Studio — Architecture & Intent Alignment Guide
 
-PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agnostic micro-core** for *A Dance of Fire and Ice* (ADOFAI). All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
+PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **feature-agnostic micro-core candidate** for *A Dance of Fire and Ice* (ADOFAI). 3.0.0 is reserved for a future verified release; see docs/TRANSLATOR-CONTRACT.md. All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
 
 ## 1. The 6 Iron Rules (Non-Negotiable for Every `.event`)
 
@@ -36,7 +36,7 @@ PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agn
    - Every visual, audio, camera, control, signal, and judgment effect MUST cleanly reset in `onRewind`/`OnRewind` and `onDispose`/`Dispose`.
    - Never fire one-shot bursts (like `pev.native.trigger("Flash", ...)`) when `ctx.isStartReplay` is `true`.
    - Native modules MUST pass `session.ResourceOwnerId` (or `editor.ResourceOwnerId`) — never raw `package.PackageId` — when registering passes, audio, signals, judgments, overlays, or controls.
-6. **Never touch frozen core**:
+6. **Never assume core changes**:
    - Never assume changes to `PEV.Core` or `PEV.Contracts`. Always gate optional host features with `core.HasCapability(...)` and put editor-only capabilities (`editor.*`, `export.*`) in `capabilities.optional`, NOT `capabilities.required`.
 
 ## 2. Intent-to-Architecture Decision Matrix
@@ -66,7 +66,7 @@ PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **frozen, feature-agn
 | `NoiseField.event` | `native` | `pev.noise-field` (decoration), `pev.noise-field-state` (action) | Multi-event package (decoration + state-changer action), ComputeShader pipeline, planet contact ripples (IPlanetQuery), 9-direction Choice anchor, SortingGroup layering, and 100%=1x1 tile native sprite/gizmo sync. |
 | `Video.event` | `native` | `pev.video` (decoration) | Native decoration hosting external chart-relative File(Video), FFmpeg frame decoding, IAudioHost managed audio channel sync, pivotOffset inheritance, and automatic export. |
 
-## 4. All 14 Frozen Core Capabilities (`PEV.Core 3.0.0`)
+## 4. All 14 Core Capabilities (candidate baseline) (`PEV.Core 3.0.0`)
 
 | Capability ID | Script `required`? | Editor Only? | Meaning |
 |---|---|---|---|
@@ -410,7 +410,7 @@ Check `core.CoreVersion`, `core.ContractVersion`, `core.HostGameVersion`, `core.
 
 Separate UMM mods (not `.event` archives) can store chart-attached non-event data via `ObjectModules.Register("ModId/type", session => ...)` using `IObjectSession` (`Records`, `Revision`, `TryCommit`, `ObjectAsset`).
 
-## Frozen ABI declarations by file (reference only)
+## ABI declarations by file (reference only)
 
 ```csharp
 using System;

@@ -375,9 +375,9 @@ export const INTENT_MATRIX: readonly IntentDecisionRow[] = [
   },
 ] as const
 
-const OVERVIEW_MD = `# PEV ${CORE_VERSION} LTS + PEV Studio — Architecture & Intent Alignment Guide
+const OVERVIEW_MD = `# PEV ${CORE_VERSION} candidate + PEV Studio — Architecture & Intent Alignment Guide
 
-PEV.Core \`${CORE_VERSION}\` (Contract ABI v${CONTRACT_VERSION}, Manifest Schema ${MANIFEST_SCHEMA}) is a **frozen, feature-agnostic micro-core** for *A Dance of Fire and Ice* (ADOFAI). All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained \`.event\` ZIP packages.
+PEV.Core \`${CORE_VERSION}\` (Contract ABI v${CONTRACT_VERSION}, Manifest Schema ${MANIFEST_SCHEMA}) is a **feature-agnostic micro-core candidate** for *A Dance of Fire and Ice* (ADOFAI). 3.0.0 is reserved for a future verified release; see docs/TRANSLATOR-CONTRACT.md. All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained \`.event\` ZIP packages.
 
 ## 1. The 6 Iron Rules (Non-Negotiable for Every \`.event\`)
 
@@ -397,7 +397,7 @@ PEV.Core \`${CORE_VERSION}\` (Contract ABI v${CONTRACT_VERSION}, Manifest Schema
    - Every visual, audio, camera, control, signal, and judgment effect MUST cleanly reset in \`onRewind\`/\`OnRewind\` and \`onDispose\`/\`Dispose\`.
    - Never fire one-shot bursts (like \`pev.native.trigger("Flash", ...)\`) when \`ctx.isStartReplay\` is \`true\`.
    - Native modules MUST pass \`session.ResourceOwnerId\` (or \`editor.ResourceOwnerId\`) — never raw \`package.PackageId\` — when registering passes, audio, signals, judgments, overlays, or controls.
-6. **Never touch frozen core**:
+6. **Never assume core changes**:
    - Never assume changes to \`PEV.Core\` or \`PEV.Contracts\`. Always gate optional host features with \`core.HasCapability(...)\` and put editor-only capabilities (\`editor.*\`, \`export.*\`) in \`capabilities.optional\`, NOT \`capabilities.required\`.
 
 ## 2. Intent-to-Architecture Decision Matrix
@@ -412,7 +412,7 @@ ${INTENT_MATRIX.map(r => `| ${r.intent} | \`${r.tier}\` | \`${r.kind}\` | ${r.re
 |---|---|---|---|
 ${EXAMPLE_INDEX.map(e => `| \`${e.file}\` | \`${e.tier}\` | ${e.events.map(x => `\`${x.id}\` (${x.kind})`).join(', ')} | ${e.demonstrates} |`).join('\n')}
 
-## 4. All 14 Frozen Core Capabilities (\`PEV.Core ${CORE_VERSION}\`)
+## 4. All 14 Core Capabilities (candidate baseline) (\`PEV.Core ${CORE_VERSION}\`)
 
 | Capability ID | Script \`required\`? | Editor Only? | Meaning |
 |---|---|---|---|
@@ -912,8 +912,8 @@ export const SPEC_DOCUMENTS: Record<SpecTopic, SpecDocument> = {
   overview: {
     topic: 'overview',
     uri: 'pev://spec/overview',
-    title: `PEV ${CORE_VERSION} LTS Architecture, Iron Rules & Intent Decision Matrix`,
-    summary: 'Start here: 6 iron rules, user-intent-to-architecture decision matrix, 7 sealed examples, and all 14 frozen core capabilities.',
+    title: `PEV ${CORE_VERSION} candidate Architecture, Iron Rules & Intent Decision Matrix`,
+    summary: 'Start here: 6 iron rules, user-intent-to-architecture decision matrix, 7 sealed examples, and all 14 core capabilities.',
     markdown: OVERVIEW_MD,
     data: {
       coreVersion: CORE_VERSION,
@@ -968,7 +968,7 @@ export const SPEC_DOCUMENTS: Record<SpecTopic, SpecDocument> = {
     uri: 'pev://spec/native-contracts',
     title: `PEV ${CORE_VERSION} Native C# PEV.Contracts Reference`,
     summary: 'Complete C# IPevEventModule API across all 7 host surfaces, ResourceOwnerId isolation, Studio net48 native build rules, decoration 100%=1x1 tile convention, and objects.v1.',
-    markdown: NATIVE_CONTRACTS_MD + '\n## Frozen ABI declarations by file (reference only)\n\n```csharp\n' + declarations + '\n```\n',
+    markdown: NATIVE_CONTRACTS_MD + '\n## ABI declarations by file (reference only)\n\n```csharp\n' + declarations + '\n```\n',
     data: {
       targetFramework: 'net48',
       capabilities: CAPABILITIES,
@@ -1010,9 +1010,9 @@ export function getSpecDocument(topic: SpecTopic): SpecDocument {
 
 export function renderCompleteSpecMarkdown(): string {
   const header = [
-    `# ADOFAI Custom Events (PEV ${CORE_VERSION} LTS) — AI & MCP Authoring Specification`,
+    `# ADOFAI Custom Events (PEV ${CORE_VERSION} candidate) — AI & MCP Authoring Specification`,
     '',
-    `> Generated from \`studio/shared/spec.ts\` with selected parity checks against frozen \`PEV.Core ${CORE_VERSION}\` & \`PEV.Contracts\` ABI v${CONTRACT_VERSION}.`,
+    `> Generated from \`studio/shared/spec.ts\` with selected parity checks against candidate \`PEV.Core ${CORE_VERSION}\` & \`PEV.Contracts\` ABI v${CONTRACT_VERSION}.`,
     `> Feed this document to any AI coding assistant, or connect your AI client to the \`pev-studio\` MCP server (\`Mods/PEV.Studio/studio/server/mcp.mjs\`) to create, validate, simulate, and pack \`.event\` packages end-to-end.`,
     '',
     '## Table of Contents',
@@ -1031,17 +1031,17 @@ export function renderCompleteSpecMarkdown(): string {
 }
 
 export function renderLlmsTxt(): string {
-  return `# ADOFAI Custom Events (PEV ${CORE_VERSION} LTS + PEV Studio ${STUDIO_VERSION})
+  return `# ADOFAI Custom Events (PEV ${CORE_VERSION} candidate + PEV Studio ${STUDIO_VERSION})
 
-> A frozen, feature-agnostic custom event micro-core (\`PEV.Core ${CORE_VERSION}\`) and companion event editor + MCP server (\`PEV.Studio ${STUDIO_VERSION}\`) for *A Dance of Fire and Ice* (ADOFAI). All custom events are self-contained \`.event\` ZIP archives (schema 2).
+> A feature-agnostic custom event micro-core candidate (3.0.0 is reserved; see docs/TRANSLATOR-CONTRACT.md) (\`PEV.Core ${CORE_VERSION}\`) and companion event editor + MCP server (\`PEV.Studio ${STUDIO_VERSION}\`) for *A Dance of Fire and Ice* (ADOFAI). All custom events are self-contained \`.event\` ZIP archives (schema 2).
 
 ## Core Specifications (Read These First)
 
-- [AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Reference including the frozen C# declarations, all 14 frozen capabilities, manifest schema 2, all 14 parameter types, JS \`pev.*\` sandbox API, all 10 \`ControlKeys\`, whitelisted native events, C# \`PEV.Contracts\` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
+- [AI & MCP Event Authoring Specification](docs/AI-EVENT-SPEC.md): Reference including the C# declarations, all 14 capabilities, manifest schema 2, all 14 parameter types, JS \`pev.*\` sandbox API, all 10 \`ControlKeys\`, whitelisted native events, C# \`PEV.Contracts\` 7 host surfaces, Studio MCP workflow, copy-ready templates, and 14 pitfalls.
 - [PEV Studio & MCP Setup Guide](studio/README.md): Installing \`PEV.Studio.zip\`, configuring \`pev-studio\` stdio MCP server, and in-game F8 playtesting.
 - [Full-Feature Hybrid Showcase](studio/SHOWCASE.md): End-to-end reference of a hybrid JS + C# package demonstrating parameter types and optional contracts.
 - [Human Quick-Start Event Guide](docs/EVENT-DEVELOPMENT-GUIDE.md): Concise guide to Light Tier (JS) vs Native Tier (C#).
-- [LTS Freeze Decision & Verification](docs/LTS-DECISION.md): Frozen ABI guarantees and non-event \`objects.v1\` contract boundaries.
+- [Historical LTS decision & verification](docs/LTS-DECISION.md): historical ABI discussion; not the current Translator Contract.
 
 ## MCP Server (\`pev-studio\`)
 
