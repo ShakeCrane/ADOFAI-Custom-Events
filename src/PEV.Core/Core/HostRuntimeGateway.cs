@@ -43,6 +43,9 @@ namespace PEV.Core
         void PaletteClearCurrentEditor();
         void InspectorSlotClear();
         void InspectorSlotRebuild();
+        void PreviewMarkDirty(PEV.Contracts.Storage.EventUid? uid);
+        void PreviewClear();
+        void PreviewRebuild();
         bool ExportManifestHasExtension(object level);
         void WriteChartAtomic(string path, string text);
         bool EditorHasUnsavedChanges(object editor);

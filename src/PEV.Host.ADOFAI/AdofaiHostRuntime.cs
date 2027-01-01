@@ -93,6 +93,9 @@ namespace PEV.Host.ADOFAI
         }
         public void InspectorSlotClear() => PEV.Editor.InspectorSlotHost.Clear();
         public void InspectorSlotRebuild() => PEV.Editor.InspectorSlotHost.RebuildFromActivePackages();
+        public void PreviewMarkDirty(PEV.Contracts.Storage.EventUid? uid) => PEV.Editor.EditorPreviewHost.MarkDirty(uid);
+        public void PreviewClear() => PEV.Editor.EditorPreviewHost.Clear();
+        public void PreviewRebuild() => PEV.Editor.EditorPreviewHost.RebuildFromActivePackages();
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
         public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);

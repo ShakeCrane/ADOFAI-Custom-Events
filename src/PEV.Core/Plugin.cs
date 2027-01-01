@@ -259,7 +259,7 @@ namespace PEV.Core
             ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, ADOBase.editor);
             if (EventRegistry.All.Count == 0) return;
             RuntimeHost.RebuildForLevel(level);
-            Editor.EditorPreviewHost.MarkDirty(null);
+                HostRuntimeGateway.Runtime.PreviewMarkDirty(null);
         }
     }
 

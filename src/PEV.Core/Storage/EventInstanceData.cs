@@ -508,7 +508,7 @@ namespace PEV.Storage
             }
 
             _data.Panel[name] = _data.Raw[name].DeepClone();
-            Editor.EditorPreviewHost.MarkDirty(Uid);
+            PEV.Core.HostRuntimeGateway.Runtime.PreviewMarkDirty(Uid);
             return true;
         }
     }

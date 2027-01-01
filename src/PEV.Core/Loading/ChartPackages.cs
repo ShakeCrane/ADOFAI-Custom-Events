@@ -430,7 +430,7 @@ namespace PEV.Loading
 
                 if (chart.Refreshed)
                 {
-                    Safe(EditorPreviewHost.Clear);
+                    Safe(HostRuntimeGateway.Runtime.PreviewClear);
                     Safe(HostRuntimeGateway.Runtime.InspectorSlotClear);
                     Safe(RuntimeHost.Shutdown);
                 }
@@ -461,7 +461,7 @@ namespace PEV.Loading
                 chart.Refreshed = true;
                 if (chart.Editor && ActivePackages.Count > 0)
                 {
-                    Safe(EditorPreviewHost.RebuildFromActivePackages);
+                    Safe(HostRuntimeGateway.Runtime.PreviewRebuild);
                     Safe(HostRuntimeGateway.Runtime.InspectorSlotRebuild);
                 }
             }
@@ -559,7 +559,7 @@ namespace PEV.Loading
         {
             Safe(Plugin.Trust.ClearPending);
             Safe(TrustPromptOverlay.ResetBatchState);
-            Safe(EditorPreviewHost.Clear);
+            Safe(HostRuntimeGateway.Runtime.PreviewClear);
             Safe(HostRuntimeGateway.Runtime.InspectorSlotClear);
             Safe(RuntimeHost.Shutdown);
             for (int i = ActivePackages.Count - 1; i >= 0; i--) Safe(ActivePackages[i].Dispose);
