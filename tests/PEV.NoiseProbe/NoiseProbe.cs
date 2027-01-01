@@ -368,7 +368,7 @@ namespace PEV.Tests
         {
             try
             {
-                var hostType = typeof(PEV.Core.Plugin).Assembly.GetType("PEV.Editor.EditorPreviewHost", true);
+            var hostType = Type.GetType("PEV.Editor.EditorPreviewHost, PEV.Host.ADOFAI", true);
                 var previews = (IEnumerable)hostType.GetField("Previews", BindingFlags.Static | BindingFlags.NonPublic).GetValue(null);
                 foreach (var preview in previews)
                 {
