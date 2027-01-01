@@ -1,5 +1,10 @@
 # PEV 3.0 最终技术裁决（FINAL LTS VERDICT）
 
+> **WITHDRAWN / 已撤回（2027-01-01）**：本文件的“无条件 GO”已撤回。2026-12-31 的 `v3.0.0`
+> Release 与相关标签已撤销，`3.0.0` 留作下次真正满足契约的正式版。当前唯一开发者契约是
+> [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md)；本文件仅作历史实现快照。独立审计与
+> 未闭合问题见 [THIRD-PARTY-AUDIT-2027-01-01.md](./THIRD-PARTY-AUDIT-2027-01-01.md)。
+
 ## 第一页：给项目主创的大白话结论
 
 ### 1. 结论：**GO（无条件）**

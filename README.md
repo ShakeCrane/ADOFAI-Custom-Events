@@ -13,7 +13,9 @@
 
 3.0.0 keeps the v2 event ABI. Independently installed UMM modules can register non-event chart objects using [`PEV.Contracts.Objects`](./src/PEV.Contracts/Objects/ObjectContracts.cs). See the [design](./docs/LTS-DECISION.md) and [verification and reproduction steps](./docs/LTS-VERIFICATION.md) (Chinese).
 
-**3.0 final split:** all game-facing service implementations now live in the separate `PEV.Host.ADOFAI` adapter, shipped inside the Core ZIP; `PEV.Core` only loads it and keeps storage/trust/lifecycle/editor/arbitration. The permanent contract and edit responsibilities are in [LTS-SPEC.md](./docs/LTS-SPEC.md); the plain-language verdict is in [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md).
+**Status (2027-01-01):** the previous `v3.0.0` Release has been withdrawn; the `3.0.0` number is reserved for the next release that satisfies the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old [LTS-SPEC.md](./docs/LTS-SPEC.md) and [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) are historical implementation snapshots, not current promises. The independent audit is in [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md).
+
+**Developer language:** the single governing promise is the [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md) — stable names and semantics, additive-only changes, and game-version-bound adapters behind them.
 
 ---
 

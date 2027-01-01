@@ -13,7 +13,9 @@
 
 3.0.0 保留事件 v2，并提供 `PEV.Contracts.Objects`。脱离事件独立保存和运行的对象，可以通过另装的 UMM 模块登记，无需伪造事件或改核心。详见 [LTS 技术决议](./docs/LTS-DECISION.md) 和 [本地验收与复跑方法](./docs/LTS-VERIFICATION.md)。
 
-**3.0 最终分层：** 所有面向游戏的服务实现已迁入独立 `PEV.Host.ADOFAI` 适配层，并随 Core ZIP 安装；`PEV.Core` 只负责加载它以及存储、信任、生命周期、编辑器和仲裁。永久契约与各层修改责任见 [LTS-SPEC.md](./docs/LTS-SPEC.md)，通俗版结论见 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md)。
+**状态（2027-01-01）：** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。旧 [LTS-SPEC.md](./docs/LTS-SPEC.md) 与 [FINAL-LTS-VERDICT.md](./docs/FINAL-LTS-VERDICT.md) 仅为历史实现快照，不再是当前承诺；独立审计见 [THIRD-PARTY-AUDIT-2027-01-01.md](./docs/THIRD-PARTY-AUDIT-2027-01-01.md)。
+
+**开发者语言：** 唯一的最高承诺是 [PEV 翻译器契约](./docs/TRANSLATOR-CONTRACT.md)：名字和语义只增不减，游戏更新只改背后的适配层。
 
 ---
 

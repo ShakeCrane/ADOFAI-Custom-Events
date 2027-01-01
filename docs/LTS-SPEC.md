@@ -1,4 +1,8 @@
-# PEV LTS 3.0 规范（唯一权威接口/版本约定）
+# PEV LTS 3.0 规范（历史实现快照；非最高契约）
+
+> **2027-01-01**：最高权威已改为 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md)。本文件保留为
+> 3.0 实现快照与背景，其中“唯一权威”“Stencil 最终实现”“无条件 GO”以及旧 bundle/hash/版本口径
+> 均已被独立审计取代或撤回；新承诺只看 Translator Contract。
 
 日期：2026-12-31。适用：PEV.Core 3.0.0、PEV.Contracts 3.0.0（程序集版本仍 2.0.0，保持旧二进制绑定）、
 PEV.Host.ADOFAI 3.0.0、PEV.Studio 3.0.0、manifest schema 2；7 个官方 `.event` 以 3.0.0 发行，但
