@@ -16,6 +16,7 @@ import zipfile
 
 ABI = Path(__file__).resolve().parent / "abi"
 BASELINE = ABI / "PEV.Contracts-2.0.0.txt"
+FULL_BASELINE = ABI / "PEV.Contracts-3.0.0.txt"
 REFERENCE_SHA256 = "9D2FCA427361E7E6A65B305D4661D83395719673E64D462EB25DA278952176F0"
 # The other v2 interfaces are host services. Packages consume those services,
 # but must never need to implement additional members on their own callbacks.
@@ -25,6 +26,7 @@ PACKAGE_INTERFACES = {
     "PEV.Contracts.Editor.IEditorPreviewSession",
     "PEV.Contracts.Editor.IInspectorWidget",
     "PEV.Contracts.Storage.IExportAssetProvider",
+    "PEV.Contracts.Storage.IPackageMigrator",
 }
 
 
@@ -73,13 +75,26 @@ def baseline() -> set[str]:
     return {line for line in lines if line and not line.startswith("#")}
 
 
+def full_baseline() -> set[str]:
+    lines = FULL_BASELINE.read_text(encoding="utf-8").splitlines()
+    if not lines or not lines[0].startswith("# PEV.Contracts 3.0.0 public API baseline"):
+        raise ValueError("missing v3.0.0 Contract baseline")
+    return {line for line in lines if line and not line.startswith("#")}
+
+
 def differences(previous: set[str], current: set[str]) -> list[str]:
     failures = ["missing or changed: " + line for line in sorted(previous - current)]
     old_types = {line.split("\t")[1] for line in previous if line.startswith("T\t")}
+    old_value_types = {line.split("\t")[1] for line in previous
+                       if line.startswith("T\t") and "\tstruct\t" in line}
     for line in sorted(current - previous):
         kind, owner, *_ = line.split("\t")
         if kind in ("M", "P", "E") and owner in PACKAGE_INTERFACES and owner in old_types:
             failures.append("added obligation for old package: " + line)
+        if kind == "F" and owner in old_value_types:
+            attrs = line.split("\t", 3)[2]
+            if "Static" not in attrs and "Literal" not in attrs:
+                failures.append("added field to value type: " + line)
     return failures
 
 
@@ -95,12 +110,15 @@ def main() -> int:
         if args.print_reference:
             sys.stdout.buffer.write(reference(args.print_reference, args.game_dir).encode("utf-8"))
             return 0
-        required = baseline()
-        failures = differences(required, set(surface(args.candidate, args.game_dir)))
+        current = set(surface(args.candidate, args.game_dir))
+        required_v2 = baseline()
+        required_v3 = full_baseline()
+        failures = differences(required_v2, current) + differences(required_v3, current)
         if failures:
-            print("PEV.Contracts v2 ABI mismatch:\n" + "\n".join(failures), file=sys.stderr)
+            print("PEV.Contracts ABI mismatch:\n" + "\n".join(failures), file=sys.stderr)
             return 1
-        print(f"PEV.Contracts v2 ABI OK ({len(required)} entries, {args.candidate})")
+        print(f"PEV.Contracts v2 ABI OK ({len(required_v2)} entries); "
+              f"v3 public ABI OK ({len(required_v3)} entries, {args.candidate})")
         return 0
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError, zipfile.BadZipFile) as exc:
         print(f"ABI check failed: {exc}", file=sys.stderr)
