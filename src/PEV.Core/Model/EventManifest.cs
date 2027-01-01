@@ -105,6 +105,8 @@ namespace PEV.Model
         public string Version;
         /// <summary>Old contentSha256V1 values explicitly accepted as previous releases of this package for lock migration.</summary>
         public readonly List<string> LegacyContentSha256V1 = new List<string>();
+        /// <summary>Pre-content-hash native release fingerprints (v2.0.0 locks only carry AssemblySha256).</summary>
+        public readonly List<string> LegacyAssemblySha256V1 = new List<string>();
         public EventKind Kind;
         public string Category;
         // One-based within a category, including native buttons. Null means append.
@@ -245,6 +247,17 @@ namespace PEV.Model
                     legacyContentHashes.Add(hash);
                 }
             }
+            var legacyAssemblyHashes = new List<string>();
+            if (root["legacyAssemblySha256V1"] is JArray legacyAssemblies)
+            {
+                foreach (var legacyToken in legacyAssemblies)
+                {
+                    string hash = TrimOrNull(legacyToken?.Type == JTokenType.String ? legacyToken.Value<string>() : null);
+                    if (hash == null || hash.Length != 64 || hash.Any(c => !Uri.IsHexDigit(c)))
+                    { error = "legacyAssemblySha256V1 must be an array of 64-hex SHA-256 strings"; return null; }
+                    legacyAssemblyHashes.Add(hash);
+                }
+            }
             var seenIds = new HashSet<string>(StringComparer.Ordinal);
             foreach (var evObj in eventObjects)
             {
@@ -256,6 +269,7 @@ namespace PEV.Model
                     return null;
                 }
                 manifest.LegacyContentSha256V1.AddRange(legacyContentHashes);
+                manifest.LegacyAssemblySha256V1.AddRange(legacyAssemblyHashes);
                 result.Add(manifest);
             }
 

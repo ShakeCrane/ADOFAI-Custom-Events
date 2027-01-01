@@ -59,7 +59,9 @@ namespace PEV.Storage
                 if (ContentHash != null && manifest.LegacyContentSha256V1.Any(hash =>
                     string.Equals(hash, ContentHash, StringComparison.OrdinalIgnoreCase))) return true;
                 if (!(string.IsNullOrEmpty(Sha256) ||
-                      string.Equals(Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase))) return false;
+                      string.Equals(Sha256, manifest.AssemblySha256, StringComparison.OrdinalIgnoreCase) ||
+                      manifest.LegacyAssemblySha256V1.Any(hash =>
+                          string.Equals(hash, Sha256, StringComparison.OrdinalIgnoreCase)))) return false;
                 bool currentContent = ContentHash == null ||
                     string.Equals(ContentHash, Loading.EventLoader.SnapshotOf(manifest)?.ContentSha256V1,
                         StringComparison.OrdinalIgnoreCase);

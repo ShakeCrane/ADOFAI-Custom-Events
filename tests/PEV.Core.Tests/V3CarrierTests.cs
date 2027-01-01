@@ -201,6 +201,17 @@ namespace PEV.Core.Tests
                 if (!entry.Matches(m)) return "declared legacy hash was not accepted";
                 return null;
             });
+            Check("V3-10 v2.0 native locks without contentSha match declared legacy AssemblySha", () => {
+                var m = V3Manifest(LevelEventType.AddDecoration);
+                m.AssemblySha256 = new string('E', 64);
+                string oldAssembly = new string('D', 64);
+                var entry = new ChartDependencies.Entry { PackageId = m.PackageId, Version = m.Version,
+                    Sha256 = oldAssembly };
+                if (entry.Matches(m)) return "unlisted legacy AssemblySha was accepted";
+                m.LegacyAssemblySha256V1.Add(oldAssembly);
+                if (!entry.Matches(m)) return "declared legacy AssemblySha was not accepted";
+                return null;
+            });
         }
     }
 }
