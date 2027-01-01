@@ -1,0 +1,50 @@
+{
+  "schema": 2,
+  "packageId": "test.native-families",
+  "version": "1.0.0",
+  "runtime": {
+    "tier": "script",
+    "script": "main.js"
+  },
+  "events": [
+    {
+      "id": "test.native-families.text",
+      "kind": "decoration",
+      "category": "DecorationFx",
+      "name": { "en": "Native Text Family Probe" },
+      "decoration": {
+        "defaultColor": "ff5454",
+        "defaultTag": "",
+        "listName": { "en": "Native Text Family Probe" },
+        "nativeType": "AddText"
+      },
+      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+    },
+    {
+      "id": "test.native-families.particle",
+      "kind": "decoration",
+      "category": "DecorationFx",
+      "name": { "en": "Native Particle Family Probe" },
+      "decoration": {
+        "defaultColor": "ff5454",
+        "defaultTag": "",
+        "listName": { "en": "Native Particle Family Probe" },
+        "nativeType": "AddParticle"
+      },
+      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+    },
+    {
+      "id": "test.native-families.object",
+      "kind": "decoration",
+      "category": "DecorationFx",
+      "name": { "en": "Native Object Family Probe" },
+      "decoration": {
+        "defaultColor": "ff5454",
+        "defaultTag": "",
+        "listName": { "en": "Native Object Family Probe" },
+        "nativeType": "AddObject"
+      },
+      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+    }
+  ]
+}

@@ -143,6 +143,27 @@ namespace PEV.Tests
                 yield return AllRoundtrip();
                 yield break;
             }
+            if (string.Equals(_mode, "native-families", StringComparison.Ordinal))
+            {
+                var api = typeof(PEV.Core.Plugin).Assembly.GetType("PEV.Registry.DecorationParams", true);
+                var panelKey = api.GetMethod("PanelKey", BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+                var families = new[] {
+                    ("test.native-families.text", LevelEventType.AddText),
+                    ("test.native-families.particle", LevelEventType.AddParticle),
+                    ("test.native-families.object", LevelEventType.AddObject)
+                };
+                foreach (var pair in families)
+                {
+                    Require(EventRegistry.TryGetById(pair.Item1, out var manifest), "registered " + pair.Item1);
+                    string key = (string)panelKey.Invoke(null, new object[] { manifest, "probeParam" });
+                    if (!GCS.levelEventTypeString.TryGetValue(pair.Item2, out var typeName) ||
+                        !GCS.levelEventsInfo.TryGetValue(typeName, out var info) ||
+                        !info.propertiesInfo.ContainsKey(key))
+                        throw new InvalidOperationException("missing family panel key for " + pair.Item2);
+                    Write("family_panel=" + pair.Item2 + " key=" + key + " present=true");
+                }
+                yield break;
+            }
 
             _editor.SelectFloor(_editor.floors[Math.Min(1, _editor.floors.Count - 1)], false);
             bool textMode = _mode.StartsWith("text", StringComparison.Ordinal);

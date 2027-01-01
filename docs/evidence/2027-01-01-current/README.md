@@ -51,9 +51,23 @@
 
 这覆盖了当前 7 包的**同时加载、插入、保存、重开、事件存活和导出文件集合**；仍未覆盖每一事件的运行时视觉差异、addParticle/AddText/AddObject 自定义面板，以及 text/multi-tag/cutoff 图形断言。
 
+## 5. 四类原生对象的真实编辑器 metadata 检查（native-families）
+
+用 `tests/PEV.NoiseProbe/NativeFamilyFixture` 构造了一个测试包，三个 decoration 事件分别声明
+`nativeType: AddText` / `AddParticle` / `AddObject`，都带自定义参数 `probeParam`。在隔离编辑器中
+真实加载该包后，读取 `GCS.levelEventsInfo` 并确认三家的 `propertiesInfo` 都含由
+`DecorationParams.PanelKey` 计算出的自定义 key：
+
+- `AddText key=__pev_1514405830_probeParam present=true`
+- `AddParticle key=__pev_1626778519_probeParam present=true`
+- `AddObject key=__pev_1110158738_probeParam present=true`
+- 报告：`noise-mask/native-families.txt`（`DONE`）。
+
+这补齐了真实编辑器里三家 **LevelEventInfo 注入**的证据；仍未做真实 Inspector 的截图/点击操作。
+
 ## 未覆盖 / 不能据此宣称
 
-- **没有**当前 7 个官方包逐一实机加载/编辑/保存/导出的全量产物。
-- **没有**真实编辑器里 AddParticle/AddText/AddObject 自定义 `nativeType` 参数面板的实机 fixture；四类面板目前只有 Core 无头测试中的 `PropertyInfo` 代理验证。
+- **没有**逐个官方事件的显示效果/运行时视觉核对（只做了当前 7 包的同谱 8 事件往返）。
+- **没有** AddText/AddParticle/AddObject 三家的真实 Inspector 点击/截图；只验证了自定义参数 key 已注入真实编辑器元数据。
 - NoiseProbe 只跑了星形 + 圆形 mask 的 inside/outside；没有重跑 text mask、多实例 per-target-tag、多 mask cutoff 图形对照或位移/glow 外漏的像素断言。
-- 这些剩余项仍属于 `docs/KNOWN-ISSUES.md` 的发布阻断项；本证据只关闭“当前候选至少能在隔离游戏中走通兼容路径、并跑通两个遮罩场景”。
+- 这些剩余项仍属于 `docs/KNOWN-ISSUES.md` 的发布阻断项；本证据关闭兼容路径、7 包 8 事件往返、四类 metadata 注入与两个遮罩场景，未关闭全部像素断言。

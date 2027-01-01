@@ -1,0 +1,10 @@
+START native-families
+PASS editor ready
+PASS NoiseField registered
+PASS registered test.native-families.text
+family_panel=AddText key=__pev_1514405830_probeParam present=true
+PASS registered test.native-families.particle
+family_panel=AddParticle key=__pev_1626778519_probeParam present=true
+PASS registered test.native-families.object
+family_panel=AddObject key=__pev_1110158738_probeParam present=true
+DONE
