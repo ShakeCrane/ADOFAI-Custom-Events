@@ -112,9 +112,11 @@ def main():
             (TARGET / (name + ".hlsl")).write_text(code, encoding="utf-8", newline="\n")
             grab = "GrabPass { }" if mode == "capture" else ""
             blend = "Blend One One" if disabled else "Blend One OneMinusSrcAlpha"
-            # Stencil controls are dormant at their default values, so regenerating and
-            # rebuilding the bundle preserves the existing look. Source-only preparation
-            # for hard masks (bundle rebuild is BLOCKED by the Unity licence, exit 198):
+            # Stencil controls stay dormant at their default values. NoiseField's native mask
+            # clipping is done in NoiseFieldCoverage.compute: ApplyNativeMask before Warp/Dilate
+            # (so the coastline and glow follow the mask edge) and ApplyNativeMaskFinal after
+            # Warp/Dilate/Touch (so every exported channel is strictly inside/outside). The
+            # module only enables this stencil plumbing for layers without a compute keep-mask:
             #   clip inside:  _StencilComp=3 (Equal),    _Stencil=1
             #   clip outside: _StencilComp=6 (NotEqual),  _Stencil=1
             #   write mask:   _StencilComp=8 (Always),    _StencilOp=2 (Replace),

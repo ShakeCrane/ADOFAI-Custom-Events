@@ -57,9 +57,9 @@ namespace PEV.Editor
                         if (panel.tabContainer != null) HideAndDestroy(panel.tabContainer.gameObject);
                         HideAndDestroy(panel.gameObject);
                     }
-                    else if (panel.levelEventType == LevelEventType.AddDecoration)
+                    else if (PEV.Storage.DecorationCarrier.IsCarrierType(panel.levelEventType))
                     {
-                        foreach (string name in DecorationParams.InjectedNames.ToArray())
+                        foreach (string name in DecorationParams.InjectedNamesFor(panel.levelEventType).ToArray())
                         {
                             if (!panel.properties.TryGetValue(name, out var property) ||
                                 property != null && !DecorationParams.Owns(name, property.info)) continue;
@@ -176,11 +176,26 @@ namespace PEV.Editor
             EventRegistry.EnsureAllIcons();
             DecorationParams.Publish();
             var inspector = editor.levelEventsPanel;
-            var native = inspector.panelsList.FirstOrDefault(p => p != null && p.levelEventType == LevelEventType.AddDecoration);
-            if (native != null && DecorationParams.TryGetNativeInfo(out var decorationInfo))
-                foreach (string name in DecorationParams.InjectedNames)
-                    if (!native.properties.ContainsKey(name) && decorationInfo.propertiesInfo.TryGetValue(name, out var spec))
-                        native.RenderControl(name, spec);
+            foreach (var family in DecorationParams.InjectedFamilies)
+            {
+                if (!DecorationParams.TryGetInfo(family, out var familyInfo)) continue;
+                var panel = inspector.panelsList.FirstOrDefault(p => p != null && p.levelEventType == family);
+                if (panel == null) continue;
+                foreach (string name in DecorationParams.InjectedNamesFor(family))
+                {
+                    if (!familyInfo.propertiesInfo.TryGetValue(name, out var spec)) continue;
+                    if (panel.properties.TryGetValue(name, out var property) && property != null)
+                    {
+                        if (ReferenceEquals(property.info, spec)) continue;
+                        // The metadata table was replaced: the inspector cached a Property bound
+                        // to the old PropertyInfo, so retire it before rendering the new one.
+                        panel.properties.Remove(name);
+                        panel.propertySelectables.RemoveAll(item => item.propertyRef == property);
+                        HideAndDestroy(property.gameObject);
+                    }
+                    panel.RenderControl(name, spec);
+                }
+            }
 
             var categories = Categories(editor);
             var requests = new List<(LevelEventCategory Category, EventManifest Manifest)>();

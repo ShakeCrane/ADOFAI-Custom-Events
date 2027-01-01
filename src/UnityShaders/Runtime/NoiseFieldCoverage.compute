@@ -8,6 +8,8 @@
 #pragma kernel BuildTouch
 #pragma kernel WarpColors
 #pragma kernel ApplyNativeMask
+#pragma kernel ApplyNativeMaskFinal
+#pragma kernel AccumulateClassicMask
 
 struct Area
 {
@@ -56,6 +58,8 @@ RWTexture2D<unorm float4> _WarpedActiveColors;
 Texture2D<float4> _NativeMask;
 uint _MaskMode;
 float _MaskAlphaCutoff;
+Texture2D<float4> _MaskSource;         // one classic SpriteMask silhouette
+RWTexture2D<unorm float4> _MaskCoverage; // union of per-mask thresholded classic masks
 
 uint unorm8(float value)
 {
@@ -150,27 +154,55 @@ void ComposeSources(uint3 tid : SV_DispatchThreadID)
     _AuxCompose[tid.xy] = uint4(aux.x, readySub, disabled, 0u);
 }
 
+bool keepNativeMask(uint2 pixel)
+{
+    float alpha = _NativeMask.Load(int3(pixel, 0)).a;
+    bool inMask = alpha >= _MaskAlphaCutoff;
+    return (_MaskMode == 2u) ? inMask : !inMask;
+}
+
 [numthreads(8, 8, 1)]
 void ApplyNativeMask(uint3 tid : SV_DispatchThreadID)
 {
     if (any(tid.xy >= _Dimensions)) return;
     if (_MaskMode != 2u && _MaskMode != 3u) return;
-    float alpha = _NativeMask.Load(int3(tid.xy, 0)).a;
-    bool inMask = alpha >= _MaskAlphaCutoff;
-    bool keep = (_MaskMode == 2u) ? inMask : !inMask;
-    if (!keep)
-    {
-        uint4 comp = _Compose[tid.xy];
-        comp.x = 0u;
-        comp.w = 0u;
-        _Compose[tid.xy] = comp;
+    if (keepNativeMask(tid.xy)) return;
+    uint4 comp = _Compose[tid.xy];
+    comp.x = 0u;
+    comp.w = 0u;
+    _Compose[tid.xy] = comp;
 
-        uint4 aux = _AuxCompose[tid.xy];
-        aux.x = 0u;
-        aux.y = 0u;
-        aux.z = 0u;
-        _AuxCompose[tid.xy] = aux;
-    }
+    uint4 aux = _AuxCompose[tid.xy];
+    aux.x = 0u;
+    aux.y = 0u;
+    aux.z = 0u;
+    _AuxCompose[tid.xy] = aux;
+}
+
+// The pre-warp pass makes WarpActive/DilateRing recompute the coastline, outline and glow from
+// the masked boundary, but it cannot contain the result: WarpActive can resample an inside
+// active pixel into an outside pixel, DilateRing expands the glow outwards, and BuildTouch
+// writes the touch channel after that pass. Re-apply the exact same keep decision to every
+// exported channel once WarpActive, DilateRing and BuildTouch have finished.
+[numthreads(8, 8, 1)]
+void ApplyNativeMaskFinal(uint3 tid : SV_DispatchThreadID)
+{
+    if (any(tid.xy >= _Dimensions)) return;
+    if (_MaskMode != 2u && _MaskMode != 3u) return;
+    if (keepNativeMask(tid.xy)) return;
+    _Effect[tid.xy] = uint4(0u, 0u, 0u, 0u);
+    _AuxCompose[tid.xy] = uint4(0u, 0u, 0u, 0u);
+}
+
+// Legacy SpriteMask path (disableV15Features): each mask has its own alphaCutoff. Threshold one
+// silhouette at a time and OR its coverage into _MaskCoverage. Testing the merged alpha once
+// against a global minimum cutoff used to relax a strict mask because of another low-cutoff mask.
+[numthreads(8, 8, 1)]
+void AccumulateClassicMask(uint3 tid : SV_DispatchThreadID)
+{
+    if (any(tid.xy >= _Dimensions)) return;
+    if (_MaskSource.Load(int3(tid.xy, 0)).a >= _MaskAlphaCutoff)
+        _MaskCoverage[tid.xy] = float4(1.0, 1.0, 1.0, 1.0);
 }
 
 uint mirroredIndex(float coordinate, uint size)

@@ -1,0 +1,413 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.Serialization;
+using ADOFAI;
+using PEV.Contracts.Storage;
+using PEV.Model;
+using PEV.Registry;
+using PEV.Storage;
+
+namespace PEV.Core.Tests
+{
+    internal static partial class Program
+    {
+        // A static field initializer would touch Assembly-CSharp while Program's type
+        // initializer runs, before Main installs the game-assembly resolver. Keep it lazy.
+        private static LevelEventType[] CarrierFamilies => new[]
+        {
+            LevelEventType.AddDecoration, LevelEventType.AddParticle, LevelEventType.AddText, LevelEventType.AddObject
+        };
+
+        private sealed class FamilyTableSnapshot
+        {
+            internal readonly Dictionary<string, LevelEventInfo> Infos = new Dictionary<string, LevelEventInfo>();
+            internal readonly Dictionary<LevelEventType, string> Names = new Dictionary<LevelEventType, string>();
+        }
+
+        private static FamilyTableSnapshot CaptureFamilyTables()
+        {
+            var snapshot = new FamilyTableSnapshot();
+            foreach (var type in CarrierFamilies)
+            {
+                if (GCS.levelEventsInfo != null && GCS.levelEventsInfo.TryGetValue(type.ToString(), out var info))
+                    snapshot.Infos[type.ToString()] = info;
+                if (GCS.levelEventTypeString != null && GCS.levelEventTypeString.TryGetValue(type, out var name))
+                    snapshot.Names[type] = name;
+            }
+            return snapshot;
+        }
+
+        private static void RestoreFamilyTables(FamilyTableSnapshot snapshot)
+        {
+            foreach (var type in CarrierFamilies)
+            {
+                string name = type.ToString();
+                if (snapshot.Infos.TryGetValue(name, out var info)) GCS.levelEventsInfo[name] = info;
+                else GCS.levelEventsInfo.Remove(name);
+                if (snapshot.Names.TryGetValue(type, out var mapped)) GCS.levelEventTypeString[type] = mapped;
+                else GCS.levelEventTypeString.Remove(type);
+            }
+        }
+
+        private static LevelEventInfo MakeFamilyInfo(LevelEventType type, params string[] properties)
+        {
+            var info = (LevelEventInfo)FormatterServices.GetUninitializedObject(typeof(LevelEventInfo));
+            info.name = type.ToString();
+            info.type = type;
+            info.isDecoration = true;
+            info.propertiesInfo = new Dictionary<string, ADOFAI.PropertyInfo>(StringComparer.Ordinal);
+            foreach (string property in properties)
+                info.propertiesInfo[property] = MakeProp(property, PropertyType.String, "");
+            GCS.levelEventTypeString[type] = info.name;
+            GCS.levelEventsInfo[info.name] = info;
+            return info;
+        }
+
+        private static EventManifest FamilyManifest(LevelEventType family, string id, params ParamSpec[] specs)
+        {
+            var manifest = new EventManifest
+            {
+                Id = id, PackageId = "tests." + id, Version = "1.0.0",
+                Kind = EventKind.Decoration, NativeDecorationType = family
+            };
+            manifest.Params.AddRange(specs);
+            return manifest;
+        }
+
+        private static ParamSpec IntParam(string name, int value, int? order = null)
+        {
+            return new ParamSpec { Name = name, Type = "Int", Default = value, Order = order };
+        }
+
+        private static void RunNativeFamilyParamTests()
+        {
+            Check("NF01 AddParticle params publish into the AddParticle table only", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    var decoration = MakeFamilyInfo(LevelEventType.AddDecoration, "tag", "decorationImage", "maskingTarget");
+                    var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "decorationImage");
+                    var manifest = FamilyManifest(LevelEventType.AddParticle, "nf01", IntParam("amount", 5));
+                    RegisterEventOffline(manifest);
+
+                    int virtualType = (int)EventRegistry.GetVirtualType(manifest.Id);
+                    string key = DecorationParams.PanelKey(manifest, "amount");
+                    Assert(key == "__pev_" + virtualType + "_amount", "generated key lost its virtual type prefix: " + key);
+                    Assert(!decoration.propertiesInfo.ContainsKey(key) && !particle.propertiesInfo.ContainsKey(key),
+                        "injected key existed before publish");
+
+                    PublishForTest();
+                    Assert(particle.propertiesInfo.TryGetValue(key, out var property), "AddParticle metadata missing injected parameter");
+                    Assert(!decoration.propertiesInfo.ContainsKey(key), "AddParticle parameter leaked into AddDecoration metadata");
+                    Assert(ReferenceEquals(property.levelEventInfo, particle), "injected PropertyInfo points at the wrong family");
+                    Assert(property.name == key, "injected PropertyInfo was renamed");
+                    Assert(DecorationParams.Owns(key, property), "injected PropertyInfo is not owned");
+                    Assert(DecorationParams.IsInjected(key), "injected key not registered");
+                    Assert(DecorationParams.InjectedNamesFor(LevelEventType.AddParticle).Contains(key), "family name list missing key");
+                    Assert(!DecorationParams.InjectedNamesFor(LevelEventType.AddDecoration).Contains(key), "key listed for AddDecoration");
+                    Assert(DecorationParams.PanelKey(manifest, "amount") == key, "published key changed");
+
+                    int count = particle.propertiesInfo.Count;
+                    PublishForTest();
+                    Assert(particle.propertiesInfo.Count == count && ReferenceEquals(particle.propertiesInfo[key], property),
+                        "idempotent Publish duplicated or replaced the AddParticle control");
+
+                    DecorationParams.ClearChart();
+                    Assert(!particle.propertiesInfo.ContainsKey(key), "ClearChart left the AddParticle control behind");
+                    Assert(!DecorationParams.Owns(key, property) && !DecorationParams.IsInjected(key), "ClearChart left ownership");
+                    PublishForTest();
+                    Assert(particle.propertiesInfo.TryGetValue(key, out var republished) && !ReferenceEquals(republished, property),
+                        "republish did not recreate the AddParticle control");
+                    Assert(DecorationParams.Owns(key, republished), "republished control lost ownership");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
+
+            Check("NF02 native passthrough is family-specific and preserves AddDecoration keys", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    var decoration = MakeFamilyInfo(LevelEventType.AddDecoration, "tag", "color", "position",
+                        "decorationImage", "maskingTarget");
+                    var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "color", "position");
+                    var text = MakeFamilyInfo(LevelEventType.AddText, "tag", "color", "opacity");
+                    var decorationColor = decoration.propertiesInfo["color"];
+                    var particleColor = particle.propertiesInfo["color"];
+                    var textOpacity = text.propertiesInfo["opacity"];
+
+                    var legacy = FamilyManifest(LevelEventType.AddDecoration, "nf02.legacy",
+                        new ParamSpec { Name = "color", Type = "String", Default = "ffffff" },
+                        IntParam("amount", 1));
+                    var particleManifest = FamilyManifest(LevelEventType.AddParticle, "nf02.particle",
+                        new ParamSpec { Name = "color", Type = "String", Default = "ff0000" },
+                        new ParamSpec { Name = "opacity", Type = "Int", Default = 100 },
+                        IntParam("amount", 2));
+                    var textManifest = FamilyManifest(LevelEventType.AddText, "nf02.text",
+                        new ParamSpec { Name = "color", Type = "String", Default = "ff0000" },
+                        new ParamSpec { Name = "opacity", Type = "Int", Default = 100 },
+                        IntParam("amount", 3));
+                    RegisterEventOffline(legacy);
+                    RegisterEventOffline(particleManifest);
+                    RegisterEventOffline(textManifest);
+
+                    string legacyColorKey = DecorationParams.PanelKey(legacy, "color");
+                    string legacyAmountKey = DecorationParams.PanelKey(legacy, "amount");
+                    Assert(legacyColorKey == "color", "legacy AddDecoration whitelist key changed before publish");
+                    Assert(legacyAmountKey == "__pev_" + (int)EventRegistry.GetVirtualType(legacy.Id) + "_amount",
+                        "legacy generated key changed");
+
+                    string particleOpacity = DecorationParams.PanelKey(particleManifest, "opacity");
+                    Assert(particleOpacity != "opacity", "AddParticle has no native opacity but reused the bare key");
+                    Assert(DecorationParams.PanelKey(particleManifest, "color") == "color", "AddParticle color was not reused");
+                    Assert(DecorationParams.PanelKey(textManifest, "opacity") == "opacity", "AddText opacity was not reused");
+                    Assert(DecorationParams.PanelKey(textManifest, "color") == "color", "AddText color was not reused");
+                    string particleAmount = DecorationParams.PanelKey(particleManifest, "amount");
+                    string textAmount = DecorationParams.PanelKey(textManifest, "amount");
+                    Assert(particleAmount != textAmount, "two families collided on the same generated parameter name");
+
+                    PublishForTest();
+                    Assert(ReferenceEquals(decoration.propertiesInfo["color"], decorationColor) &&
+                           ReferenceEquals(particle.propertiesInfo["color"], particleColor) &&
+                           ReferenceEquals(text.propertiesInfo["opacity"], textOpacity),
+                        "native passthrough replaced a vanilla control");
+                    Assert(particle.propertiesInfo.TryGetValue(particleOpacity, out var particleOpacityProp) &&
+                           !particle.propertiesInfo.ContainsKey("opacity"),
+                        "AddParticle opacity was not generated under a family-scoped key");
+                    Assert(text.propertiesInfo.ContainsKey("opacity") && !text.propertiesInfo.ContainsKey(particleOpacity),
+                        "AddParticle generated key leaked into AddText");
+                    Assert(decoration.propertiesInfo.ContainsKey(legacyAmountKey) && !particle.propertiesInfo.ContainsKey(legacyAmountKey) &&
+                           !text.propertiesInfo.ContainsKey(legacyAmountKey),
+                        "AddDecoration generated key leaked into another family");
+                    Assert(particle.propertiesInfo.ContainsKey(particleAmount) && text.propertiesInfo.ContainsKey(textAmount) &&
+                           !particle.propertiesInfo.ContainsKey(textAmount) && !text.propertiesInfo.ContainsKey(particleAmount),
+                        "same-name generated parameters across families aliased");
+                    Assert(DecorationParams.Owns(particleOpacity, particleOpacityProp), "family-scoped generated key not owned");
+                    Assert(!DecorationParams.Owns("color", particleColor), "reused native control became an injected control");
+                    Assert(!DecorationParams.Owns("opacity", textOpacity), "reused native control became an injected control");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
+
+            Check("NF03 condition keys, visibility and ownership follow the AddParticle family", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    MakeFamilyInfo(LevelEventType.AddDecoration, "tag", "decorationImage", "maskingTarget");
+                    MakeFamilyInfo(LevelEventType.AddParticle, "tag", "decorationImage");
+                    var guardSpec = IntParam("guard", 1, 2);
+                    guardSpec.ShowIf = new List<string> { "amount", "5" };
+                    guardSpec.HideIf = new List<string> { "hide", "1" };
+                    var manifest = FamilyManifest(LevelEventType.AddParticle, "nf03",
+                        IntParam("amount", 5, 0), IntParam("hide", 0, 1), guardSpec);
+                    RegisterEventOffline(manifest);
+                    PublishForTest();
+
+                    string amountKey = DecorationParams.PanelKey(manifest, "amount");
+                    string hideKey = DecorationParams.PanelKey(manifest, "hide");
+                    string guardKey = DecorationParams.PanelKey(manifest, "guard");
+                    var guard = ParticleInfo().propertiesInfo[guardKey];
+                    Assert(guard.showIfVals.Count == 1 && guard.showIfVals[0].Item1 == amountKey,
+                        "showIf referenced the manifest name instead of the injected panel key");
+                    Assert(guard.hideIfVals.Count == 0, "hideIf was left for ADOFAI's OR evaluator");
+                    Assert(DecorationParams.IsConditional(guardKey), "conditional key not flagged");
+
+                    var ev = CreateRawEvent(1, LevelEventType.AddParticle, new Dictionary<string, object>
+                    {
+                        [amountKey] = 5, [hideKey] = 0, [guardKey] = 1
+                    });
+                    var data = new EventInstanceData { Id = manifest.Id, PackageId = manifest.PackageId, Uid = "nf03u", Version = manifest.Version };
+                    LevelStorage.Attach(ev, data);
+                    Assert(DecorationParams.EvaluateRule(guardKey, ev), "visible condition evaluated false");
+                    Assert(guard.CheckIfShown(ev, null), "native ShowIf lookup failed for the injected AddParticle key");
+
+                    ev[amountKey] = 4;
+                    Assert(!DecorationParams.EvaluateRule(guardKey, ev), "ShowIf did not hide the control");
+                    Assert(!guard.CheckIfShown(ev, null), "native ShowIf did not hide the control");
+                    ev[amountKey] = 5; ev[hideKey] = 1;
+                    Assert(!DecorationParams.EvaluateRule(guardKey, ev), "HideIf did not hide the control");
+
+                    var decoGuardSpec = IntParam("guard", 1, 1);
+                    decoGuardSpec.ShowIf = new List<string> { "amount", "5" };
+                    var deco = FamilyManifest(LevelEventType.AddDecoration, "nf03.deco",
+                        IntParam("amount", 5, 0), decoGuardSpec);
+                    // RegisterAll rejects duplicate ids only; this is a second manifest in the
+                    // same running registry and exercises the AddDecoration path unchanged.
+                    EventRegistry.RegisterAll(new[] { deco });
+                    PublishForTest();
+                    string decoAmount = DecorationParams.PanelKey(deco, "amount");
+                    string decoGuard = DecorationParams.PanelKey(deco, "guard");
+                    var decoProp = DecorationParams.TryGetNativeInfo(out var decoInfo) ? decoInfo.propertiesInfo[decoGuard] : null;
+                    Assert(decoProp != null && decoProp.showIfVals.Count == 1 && decoProp.showIfVals[0].Item1 == decoAmount,
+                        "AddDecoration condition key translation regressed");
+                    Assert(decoInfo.propertiesInfo[decoAmount] != null && decoAmount != amountKey,
+                        "AddDecoration generated key collided with the AddParticle one");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
+
+            Check("NF04 replaced family metadata invalidates and republishes all families", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    var decoration = MakeFamilyInfo(LevelEventType.AddDecoration, "tag", "decorationImage", "maskingTarget");
+                    var oldParticle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "decorationImage");
+                    var decorationManifest = FamilyManifest(LevelEventType.AddDecoration, "nf04.deco", IntParam("amount", 1));
+                    var particleManifest = FamilyManifest(LevelEventType.AddParticle, "nf04.particle", IntParam("amount", 2));
+                    RegisterEventOffline(decorationManifest);
+                    RegisterEventOffline(particleManifest);
+                    PublishForTest();
+                    string decoKey = DecorationParams.PanelKey(decorationManifest, "amount");
+                    string particleKey = DecorationParams.PanelKey(particleManifest, "amount");
+                    var oldParticleProp = oldParticle.propertiesInfo[particleKey];
+                    Assert(decoration.propertiesInfo.ContainsKey(decoKey), "setup: AddDecoration control missing");
+
+                    var newParticle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "decorationImage", "extra");
+                    PublishForTest();
+                    Assert(!oldParticle.propertiesInfo.ContainsKey(particleKey), "stale AddParticle control survived metadata replacement");
+                    Assert(newParticle.propertiesInfo.TryGetValue(particleKey, out var newParticleProp) &&
+                           !ReferenceEquals(newParticleProp, oldParticleProp),
+                        "replacement AddParticle table did not receive a fresh control");
+                    Assert(newParticleProp.levelEventInfo == newParticle && DecorationParams.Owns(particleKey, newParticleProp),
+                        "replacement control points at the old family metadata");
+                    Assert(decoration.propertiesInfo.ContainsKey(decoKey), "metadata replacement did not rebuild AddDecoration");
+                    Assert(DecorationParams.TryGetNativeInfo(out var freshDeco) && freshDeco.propertiesInfo[decoKey] != null &&
+                           DecorationParams.Owns(decoKey, freshDeco.propertiesInfo[decoKey]),
+                        "AddDecoration republish lost ownership");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
+
+            Check("NF05 all four declared families inject into their own metadata", () =>
+            {
+                var snapshot = CaptureFamilyTables();
+                try
+                {
+                    var decoration = MakeFamilyInfo(LevelEventType.AddDecoration, "tag", "color");
+                    var particle = MakeFamilyInfo(LevelEventType.AddParticle, "tag", "color");
+                    var text = MakeFamilyInfo(LevelEventType.AddText, "tag", "color");
+                    var obj = MakeFamilyInfo(LevelEventType.AddObject, "tag");
+                    var families = new[]
+                    {
+                        LevelEventType.AddDecoration, LevelEventType.AddParticle,
+                        LevelEventType.AddText, LevelEventType.AddObject
+                    };
+                    var infos = new Dictionary<LevelEventType, LevelEventInfo>
+                    {
+                        [LevelEventType.AddDecoration] = decoration,
+                        [LevelEventType.AddParticle] = particle,
+                        [LevelEventType.AddText] = text,
+                        [LevelEventType.AddObject] = obj
+                    };
+                    var nativeColor = decoration.propertiesInfo["color"];
+                    var particleColor = particle.propertiesInfo["color"];
+                    var textColor = text.propertiesInfo["color"];
+                    var manifests = new Dictionary<LevelEventType, EventManifest>();
+                    int order = 0;
+                    foreach (var family in families)
+                    {
+                        var manifest = FamilyManifest(family, "nf05." + family,
+                            new ParamSpec { Name = "color", Type = "String", Default = "ffffff" },
+                            IntParam("amount", ++order));
+                        manifests[family] = manifest;
+                        RegisterEventOffline(manifest);
+                    }
+
+                    var amountKeys = new Dictionary<LevelEventType, string>();
+                    foreach (var family in families)
+                    {
+                        string color = DecorationParams.PanelKey(manifests[family], "color");
+                        if (family == LevelEventType.AddObject)
+                            Assert(color != "color", "AddObject has no native color but reused the bare key");
+                        else Assert(color == "color", family + " did not reuse its native color field");
+                        amountKeys[family] = DecorationParams.PanelKey(manifests[family], "amount");
+                        Assert(amountKeys[family].StartsWith("__pev_" + (int)EventRegistry.GetVirtualType(manifests[family].Id) + "_"),
+                            family + " generated key has no virtual type prefix");
+                    }
+                    Assert(amountKeys.Values.Distinct().Count() == families.Length, "family generated keys collided");
+
+                    PublishForTest();
+                    foreach (var family in families)
+                    {
+                        var info = infos[family];
+                        Assert(info.propertiesInfo.TryGetValue(amountKeys[family], out var property),
+                            family + " did not receive its generated parameter");
+                        Assert(ReferenceEquals(property.levelEventInfo, info) && DecorationParams.Owns(amountKeys[family], property),
+                            family + " injected control has the wrong owner");
+                        foreach (var other in families)
+                            if (other != family)
+                                Assert(!infos[other].propertiesInfo.ContainsKey(amountKeys[family]),
+                                    family + " parameter leaked into " + other);
+                    }
+                    Assert(ReferenceEquals(decoration.propertiesInfo["color"], nativeColor) &&
+                           ReferenceEquals(particle.propertiesInfo["color"], particleColor) &&
+                           ReferenceEquals(text.propertiesInfo["color"], textColor),
+                        "a native color control was replaced while publishing four families");
+                    string objectColor = DecorationParams.PanelKey(manifests[LevelEventType.AddObject], "color");
+                    Assert(obj.propertiesInfo.TryGetValue(objectColor, out var objectColorProp) &&
+                           DecorationParams.Owns(objectColor, objectColorProp) && objectColorProp.levelEventInfo == obj,
+                        "AddObject's whitelisted-but-missing color was not injected as a scoped control");
+
+                    var injectedFamilies = new HashSet<LevelEventType>(DecorationParams.InjectedFamilies);
+                    Assert(injectedFamilies.Count == families.Length && families.All(injectedFamilies.Contains),
+                        "InjectedFamilies did not list all four families");
+                    Assert(DecorationParams.InjectedNames.Contains(amountKeys[LevelEventType.AddDecoration]) &&
+                           !DecorationParams.InjectedNames.Contains(amountKeys[LevelEventType.AddParticle]),
+                        "legacy InjectedNames view changed beyond AddDecoration");
+                    return null;
+                }
+                finally { RestoreFamilyTables(snapshot); }
+            });
+        }
+
+        private static LevelEventInfo ParticleInfo()
+        {
+            Assert(DecorationParams.TryGetInfo(LevelEventType.AddParticle, out var info), "AddParticle metadata missing");
+            return info;
+        }
+
+        private static void PublishForTest()
+        {
+            DecorationParams.Publish(null, TestPropertyInfo);
+        }
+
+        /// <summary>
+        /// ADOFAI's PropertyInfo(Dictionary, LevelEventInfo) constructor uses the netstandard
+        /// CollectionExtensions type, which is not present in this net48 headless host. Build the
+        /// same data-only surface through FormatterServices and mirror the fields the tests read.
+        /// </summary>
+        private static ADOFAI.PropertyInfo TestPropertyInfo(Dictionary<string, object> dict, LevelEventInfo info)
+        {
+            var property = (ADOFAI.PropertyInfo)FormatterServices.GetUninitializedObject(typeof(ADOFAI.PropertyInfo));
+            property.dict = dict;
+            property.levelEventInfo = info;
+            property.name = dict.TryGetValue("name", out var name) ? name as string : null;
+            if (dict.TryGetValue("type", out var typeRaw) && typeRaw is string typeName &&
+                Enum.TryParse<PropertyType>(typeName, true, out var type))
+                property.type = type;
+            if (dict.TryGetValue("default", out var defaultValue)) property.value_default = defaultValue;
+            if (dict.TryGetValue("invisible", out var invisible) && invisible is bool hidden) property.invisible = hidden;
+            property.showIfVals = ConditionPairs(dict, "showIf");
+            property.hideIfVals = ConditionPairs(dict, "hideIf");
+            return property;
+        }
+
+        private static List<Tuple<string, string>> ConditionPairs(Dictionary<string, object> dict, string key)
+        {
+            var result = new List<Tuple<string, string>>();
+            if (!dict.TryGetValue(key, out var raw) || !(raw is IEnumerable<object> items)) return result;
+            var values = items.ToList();
+            for (int i = 0; i + 1 < values.Count; i += 2)
+                result.Add(Tuple.Create(values[i]?.ToString(), values[i + 1]?.ToString()));
+            return result;
+        }
+    }
+}

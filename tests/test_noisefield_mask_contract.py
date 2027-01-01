@@ -1,0 +1,196 @@
+#!/usr/bin/env python3
+"""Headless regression tests for NoiseField native-mask semantics (3.0 audit item 7).
+
+The GPU kernels cannot run without Unity, so these tests pin the source contract that makes
+the final keep-mask authoritative, and run a tiny CPU model of the keep/threshold equations:
+
+  * ApplyNativeMask (before Warp/Dilate, so coastline/glow follow the mask edge) and
+    ApplyNativeMaskFinal (after Warp/Dilate/Touch, before ExportMasks) share one keep rule;
+    the final pass zeroes every channel of _Effect and _AuxCompose outside the mask.
+  * SpriteAlphaMask providers are selected by the target's own tag-token set (never the union
+    of all instance tags in a layer) and only when the mask GameObject is activeSelf.
+  * Legacy SpriteMask providers are thresholded one by one with their own alphaCutoff before
+    being ORed into the layer mask (no global minimum cutoff).
+  * The generated shader variants are still exactly what tools/generate_noise_unity_shaders.py
+    emits (modulo checkout line endings); the fake-bundle relationship is documented in the
+    test docstring because the bundle itself requires a Unity rebuild.
+"""
+from contextlib import redirect_stdout
+from pathlib import Path
+import importlib.util
+import io
+import re
+import tempfile
+import unittest
+
+REPO = Path(__file__).resolve().parents[1]
+MODULE_PATH = REPO / "src/Events/NoiseField.event/NoiseFieldModule.cs"
+COMPUTE_PATH = REPO / "src/UnityShaders/Runtime/NoiseFieldCoverage.compute"
+GENERATOR_PATH = REPO / "tools/generate_noise_unity_shaders.py"
+GENERATED_DIR = REPO / "src/UnityShaders/Runtime/Generated"
+
+
+def read_text(path):
+    return path.read_text(encoding="utf-8-sig")
+
+
+def function_body(text, marker):
+    """Return the brace-matched body starting at the first block after marker."""
+    start = text.index(marker)
+    open_brace = text.index("{", start + len(marker))
+    depth = 0
+    for index in range(open_brace, len(text)):
+        char = text[index]
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                return text[open_brace + 1:index]
+    raise AssertionError("unbalanced braces after " + marker)
+
+
+def keep_native_mask(alpha, mode, cutoff=0.5):
+    in_mask = alpha >= cutoff
+    return in_mask if mode == 2 else not in_mask
+
+
+class ComputeKernelContractTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.compute = read_text(COMPUTE_PATH)
+        cls.module = read_text(MODULE_PATH)
+
+    def test_final_keep_mask_clears_every_output_channel(self):
+        kernels = set(re.findall(r"#pragma\s+kernel\s+(\w+)", self.compute))
+        for expected in ("BuildSources", "ComposeSources", "WarpActive", "DilateRing",
+                         "ExportMasks", "BuildTouch", "WarpColors", "ApplyNativeMask",
+                         "ApplyNativeMaskFinal", "AccumulateClassicMask"):
+            self.assertIn(expected, kernels)
+
+        # Both mask passes must use the same keep rule, so the final clip can never disagree
+        # with the pre-warp clip about inside/outside at the threshold boundary.
+        pre = function_body(self.compute, "void ApplyNativeMask(")
+        final = function_body(self.compute, "void ApplyNativeMaskFinal(")
+        for body in (pre, final):
+            self.assertIn("keepNativeMask(", body)
+        predicate = function_body(self.compute, "bool keepNativeMask(")
+        self.assertIn("_NativeMask.Load(int3(pixel, 0)).a", predicate)
+        self.assertIn("alpha >= _MaskAlphaCutoff", predicate)
+        self.assertIn("(_MaskMode == 2u) ? inMask : !inMask", predicate)
+
+        # Outside pixels lose every channel after Warp/Dilate/BuildTouch: active, edge, glow and
+        # disabled in _Effect plus ready/disabled/touch in _AuxCompose.
+        self.assertRegex(final, r"_Effect\[\s*tid\.xy\s*\]\s*=\s*uint4\(\s*0u,\s*0u,\s*0u,\s*0u\s*\)")
+        self.assertRegex(final, r"_AuxCompose\[\s*tid\.xy\s*\]\s*=\s*uint4\(\s*0u,\s*0u,\s*0u,\s*0u\s*\)")
+        self.assertIn("if (keepNativeMask(tid.xy)) return;", final)
+
+    def test_dispatch_order_follows_edge_tracking_then_final_clip(self):
+        render = function_body(self.module, "private void RenderLayer(")
+        order = [
+            'FindKernel("ApplyNativeMask")',
+            'FindKernel("BuildTouch")',
+            'FindKernel("WarpActive")',
+            'FindKernel("DilateRing")',
+            'FindKernel("ApplyNativeMaskFinal")',
+            'FindKernel("ExportMasks")',
+        ]
+        positions = [render.index(token) for token in order]
+        self.assertEqual(positions, sorted(positions), "mask/dispatch order regressed")
+        final_block = render[positions[4]:positions[5]]
+        for binding in ('"_NativeMask"', '"_Effect"', '"_AuxCompose"'):
+            self.assertIn(binding, final_block)
+        # The final clip is the compute keep-mask, not a re-enabled fragment stencil.
+        self.assertIn("ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);", self.module)
+
+    def test_classic_masks_threshold_before_union(self):
+        accumulate = function_body(self.compute, "void AccumulateClassicMask(")
+        self.assertRegex(accumulate, r"_MaskSource\.Load\(int3\(tid\.xy, 0\)\)\.a\s*>=\s*_MaskAlphaCutoff")
+        self.assertIn("_MaskCoverage[tid.xy] = float4(1.0, 1.0, 1.0, 1.0);", accumulate)
+
+        # No single global cutoff remains; each mask's own cutoff travels with it.
+        self.assertNotIn("Mathf.Min(cutoff, c)", self.module)
+        self.assertNotIn("hasCutoff", self.module)
+        self.assertIn("_frameMaskCutoffs.Add(Mathf.Clamp01(sm.alphaCutoff))", self.module)
+        self.assertIn('cs.FindKernel("AccumulateClassicMask")', self.module)
+        self.assertRegex(self.module, r'cs\.SetFloat\("_MaskAlphaCutoff", _frameMaskCutoffs\[i\]\)')
+        self.assertRegex(self.module, r'cs\.SetTexture\(kAccumulate, "_MaskSource", layer\.MaskScratchRt\)')
+        self.assertRegex(self.module, r'cs\.SetTexture\(kAccumulate, "_MaskCoverage", layer\.MaskRt\)')
+
+    def test_alpha_mask_provider_is_per_target_tags_and_active_only(self):
+        native_mask = function_body(self.module, "private float RenderLayerNativeMask(")
+        alpha_branch, classic_branch = native_mask.split("else\n", 1)
+        self.assertIn("MaskTagSetContains(layer.Key.MaskTagSet, targetTag)", alpha_branch)
+        self.assertIn("maskObject.activeSelf", alpha_branch)
+        # r150 indexes every SpriteAlphaMask by targetTag; MaskingType.Mask is a legacy-path rule.
+        self.assertNotIn("visual.IsMask", alpha_branch)
+        self.assertIn("if (!visual.IsMask) continue;", classic_branch)
+        self.assertNotIn("InstanceTags", self.module)
+        self.assertRegex(self.module, r"MaskTagSignature\(inst\.Tag\)")
+
+        layer_key = self.module[self.module.index("private readonly struct LayerKey"):
+                                self.module.index("private enum FieldPhase")]
+        self.assertIn("public readonly string MaskTagSet;", layer_key)
+        self.assertIn("string.Equals(MaskTagSet, other.MaskTagSet, StringComparison.Ordinal)", layer_key)
+        self.assertIn("(MaskTagSet != null ? MaskTagSet.GetHashCode() : 0)", layer_key)
+        # Legacy path still respects sm.enabled and activeInHierarchy.
+        classic_conditions = classic_branch.split("_frameMasks.Add", 1)[0]
+        self.assertIn("!sm.enabled", classic_conditions)
+        self.assertIn("!sm.gameObject.activeInHierarchy", classic_conditions)
+
+
+class CpuMaskModelTests(unittest.TestCase):
+    """CPU truth table mirroring the HLSL keep/threshold equations."""
+
+    def test_inside_outside_thresholds_are_complements_inclusive(self):
+        for alpha, inside in ((0.0, False), (0.49, False), (0.5, True), (1.0, True)):
+            self.assertEqual(keep_native_mask(alpha, 2, 0.5), inside, alpha)
+            self.assertEqual(keep_native_mask(alpha, 3, 0.5), not inside, alpha)
+
+    def test_final_clip_zeroes_leaked_channels_outside_mask(self):
+        # WarpActive can pull active/edge/glow from inside to an outside pixel and BuildTouch
+        # writes its channel after the first mask pass; the final pass empties all of them.
+        def final_clip(channel, alpha, mode, cutoff=0.5):
+            return dict(channel) if keep_native_mask(alpha, mode, cutoff) else {k: 0 for k in channel}
+
+        leaked = {"active": 200, "edge": 50, "glow": 80, "disabled": 40, "touch": 255}
+        self.assertEqual(set(final_clip(leaked, 0.0, 2).values()), {0})
+        self.assertEqual(set(final_clip(leaked, 1.0, 3).values()), {0})
+        self.assertEqual(final_clip(leaked, 1.0, 2), leaked)
+        self.assertEqual(final_clip(leaked, 0.0, 3), leaked)
+
+    def test_low_cutoff_mask_does_not_relax_a_stricter_mask(self):
+        # One pixel, two classic masks: A has no coverage (cutoff 0.2), B has alpha 0.4
+        # (below its own cutoff 0.5). The old global min cutoff (0.2) wrongly accepted it.
+        coverage = lambda masks: [any(a[i] >= c for a, c in masks) for i in range(len(masks[0][0]))]
+        self.assertEqual(coverage([([0.0], 0.2), ([0.4], 0.5)]), [False])
+        # A pixel that the low-cutoff mask itself covers still counts in the union.
+        self.assertEqual(coverage([([0.25], 0.2), ([0.4], 0.5)]), [True])
+        # A pixel that only the strict mask covers (0.5 >= 0.5) counts as well.
+        self.assertEqual(coverage([([0.0], 0.2), ([0.5], 0.5)]), [True])
+
+
+class GeneratedShaderSyncTests(unittest.TestCase):
+    def test_generated_files_match_generator_output(self):
+        spec = importlib.util.spec_from_file_location("pev_noise_shader_generator", GENERATOR_PATH)
+        generator = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(generator)
+        previous = generator.TARGET
+        try:
+            with tempfile.TemporaryDirectory() as temp_dir:
+                generator.TARGET = Path(temp_dir)
+                with redirect_stdout(io.StringIO()):
+                    generator.main()
+                fresh = sorted(p.name for p in Path(temp_dir).iterdir() if p.is_file())
+                current = sorted(p.name for p in GENERATED_DIR.iterdir() if p.is_file())
+                self.assertEqual(fresh, current)
+                for name in fresh:
+                    produced = (Path(temp_dir) / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                    on_disk = (GENERATED_DIR / name).read_text(encoding="utf-8").replace("\r\n", "\n")
+                    self.assertEqual(produced, on_disk, name)
+        finally:
+            generator.TARGET = previous
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

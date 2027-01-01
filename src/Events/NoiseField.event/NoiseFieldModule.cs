@@ -17,8 +17,9 @@ namespace PEV.Events.NoiseField
 {
     /// <summary>
     /// Full 100%-parity self-contained NoiseField + NoiseFieldState native .event module.
-    /// Executes all 7 NoiseFieldCoverage.compute kernels (including 5-pass DilateRing, BuildTouch,
-    /// and WarpColors), selects among all 10 PEVNoise_* shader variants per depth layer, binds all
+    /// Executes the NoiseFieldCoverage.compute kernels (including 5-pass DilateRing, BuildTouch,
+    /// WarpColors, and the pre-warp + final native keep-mask passes), selects among all 10
+    /// PEVNoise_* shader variants per depth layer, binds all
     /// exact Phira-Pro shader uniforms/textures, and tracks every duplicated decoration independently by EventUid.
     /// Scale convention: scale [100, 100] equals 1x1 ADOFAI tile (tileSize x tileSize world units),
     /// synced to the native AddDecoration carrier sprite, selection border, gizmo drag ratio, and collider.
@@ -87,14 +88,19 @@ namespace PEV.Events.NoiseField
             public readonly int UnityLayer;
             public readonly int MaskMode;
             public readonly string MaskTag;
+            // Normalized (ordinal-sorted, distinct) user tag tokens of the instances in this layer.
+            // r150's SpriteAlphaMask matches providers by the target's own tags, so instances with
+            // different tag sets must never share one layer's mask buffer.
+            public readonly string MaskTagSet;
 
-            public LayerKey(int sortingLayerId, int sortingOrder, int unityLayer, int maskMode = 0, string maskTag = "")
+            public LayerKey(int sortingLayerId, int sortingOrder, int unityLayer, int maskMode = 0, string maskTag = "", string maskTagSet = "")
             {
                 SortingLayerId = sortingLayerId;
                 SortingOrder = sortingOrder;
                 UnityLayer = unityLayer;
                 MaskMode = maskMode;
                 MaskTag = maskTag ?? "";
+                MaskTagSet = maskTagSet ?? "";
             }
 
             public bool Equals(LayerKey other) =>
@@ -102,13 +108,24 @@ namespace PEV.Events.NoiseField
                 SortingOrder == other.SortingOrder &&
                 UnityLayer == other.UnityLayer &&
                 MaskMode == other.MaskMode &&
-                string.Equals(MaskTag, other.MaskTag, StringComparison.Ordinal);
+                string.Equals(MaskTag, other.MaskTag, StringComparison.Ordinal) &&
+                string.Equals(MaskTagSet, other.MaskTagSet, StringComparison.Ordinal);
 
             public override bool Equals(object obj) => obj is LayerKey other && Equals(other);
 
-            public override int GetHashCode() =>
-                ((((SortingLayerId * 397) ^ SortingOrder) * 397 ^ UnityLayer) * 397 ^ MaskMode) * 397 ^
-                (MaskTag != null ? MaskTag.GetHashCode() : 0);
+            public override int GetHashCode()
+            {
+                unchecked
+                {
+                    int hash = SortingLayerId;
+                    hash = (hash * 397) ^ SortingOrder;
+                    hash = (hash * 397) ^ UnityLayer;
+                    hash = (hash * 397) ^ MaskMode;
+                    hash = (hash * 397) ^ (MaskTag != null ? MaskTag.GetHashCode() : 0);
+                    hash = (hash * 397) ^ (MaskTagSet != null ? MaskTagSet.GetHashCode() : 0);
+                    return hash;
+                }
+            }
         }
 
         private enum FieldPhase { Disabled = 0, Ready = 1, Active = 2 }
@@ -315,8 +332,7 @@ namespace PEV.Events.NoiseField
 
             internal ComputeBuffer AreaBuffer;
             internal ComputeBuffer TouchBuffer;
-            internal RenderTexture SourcesRt, AuxSourcesRt, ComposeRt, AuxComposeRt, EffectRt, PingRt, PongRt, MainOutRt, AuxOutRt, MaskRt;
-            internal readonly HashSet<string> InstanceTags = new HashSet<string>(StringComparer.Ordinal);
+            internal RenderTexture SourcesRt, AuxSourcesRt, ComposeRt, AuxComposeRt, EffectRt, PingRt, PongRt, MainOutRt, AuxOutRt, MaskRt, MaskScratchRt;
             internal Texture2D RawActiveColorsTex, DisabledColorsTex;
             internal RenderTexture WarpedActiveColorsRt;
             internal Color32[] ActiveColorPixels, DisabledColorPixels;
@@ -346,7 +362,6 @@ namespace PEV.Events.NoiseField
                 Areas.Clear();
                 GpuAreas.Clear();
                 GpuTouches.Clear();
-                InstanceTags.Clear();
                 HasActiveOrReady = false;
                 HasDisabled = false;
                 HasCircle = false;
@@ -429,7 +444,12 @@ namespace PEV.Events.NoiseField
                 MainOutRt = QuadVisualHelpers.EnsureRenderTexture(MainOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
                 AuxOutRt = QuadVisualHelpers.EnsureRenderTexture(AuxOutRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Bilinear);
                 if (Key.MaskMode == 2 || Key.MaskMode == 3)
-                    MaskRt = QuadVisualHelpers.EnsureRenderTexture(MaskRt, w, h, RenderTextureFormat.ARGB32, false, FilterMode.Point);
+                {
+                    // MaskRt is the per-layer keep-mask. Classic SpriteMask providers accumulate
+                    // their individually thresholded coverage into it, so it needs random write.
+                    MaskRt = QuadVisualHelpers.EnsureRenderTexture(MaskRt, w, h, RenderTextureFormat.ARGB32, true, FilterMode.Point);
+                    MaskScratchRt = QuadVisualHelpers.EnsureRenderTexture(MaskScratchRt, w, h, RenderTextureFormat.ARGB32, false, FilterMode.Point);
+                }
 
                 if (needColors)
                 {
@@ -478,7 +498,7 @@ namespace PEV.Events.NoiseField
                 ReleaseRt(ref ComposeRt); ReleaseRt(ref AuxComposeRt);
                 ReleaseRt(ref EffectRt); ReleaseRt(ref PingRt); ReleaseRt(ref PongRt);
                 ReleaseRt(ref MainOutRt); ReleaseRt(ref AuxOutRt);
-                ReleaseRt(ref MaskRt);
+                ReleaseRt(ref MaskRt); ReleaseRt(ref MaskScratchRt);
                 ReleaseRt(ref WarpedActiveColorsRt);
                 if (RawActiveColorsTex != null) { UnityEngine.Object.Destroy(RawActiveColorsTex); RawActiveColorsTex = null; }
                 if (DisabledColorsTex != null) { UnityEngine.Object.Destroy(DisabledColorsTex); DisabledColorsTex = null; }
@@ -564,6 +584,7 @@ namespace PEV.Events.NoiseField
             private readonly Dictionary<int, AlphaShapeCache> _alphaShapeCache = new Dictionary<int, AlphaShapeCache>();
             private readonly Dictionary<int, Mesh> _spriteMaskMeshes = new Dictionary<int, Mesh>();
             private readonly List<(Sprite Sprite, Transform Transform)> _frameMasks = new List<(Sprite, Transform)>();
+            private readonly List<float> _frameMaskCutoffs = new List<float>();
             private CommandBuffer _maskCmd;
             private Material _maskMaterial;
             private MaterialPropertyBlock _maskMpb;
@@ -664,6 +685,35 @@ namespace PEV.Events.NoiseField
                 return FieldPhase.Active;
             }
 
+            /// <summary>Normalized (ordinal-sorted, distinct) user tag token set for a target decoration.</summary>
+            private static string MaskTagSignature(string tag)
+            {
+                if (string.IsNullOrEmpty(tag)) return string.Empty;
+                string[] parts = tag.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+                if (parts.Length == 0) return string.Empty;
+                Array.Sort(parts, StringComparer.Ordinal);
+                int unique = 0;
+                for (int i = 0; i < parts.Length; i++)
+                    if (i == 0 || !string.Equals(parts[i], parts[i - 1], StringComparison.Ordinal))
+                        parts[unique++] = parts[i];
+                return string.Join(" ", parts, 0, unique);
+            }
+
+            private static bool MaskTagSetContains(string tagSet, string tag)
+            {
+                if (string.IsNullOrEmpty(tagSet) || string.IsNullOrEmpty(tag)) return false;
+                int start = 0;
+                while (start < tagSet.Length)
+                {
+                    int end = tagSet.IndexOf(' ', start);
+                    if (end < 0) end = tagSet.Length;
+                    if (end - start == tag.Length &&
+                        string.CompareOrdinal(tagSet, start, tag, 0, tag.Length) == 0) return true;
+                    start = end + 1;
+                }
+                return false;
+            }
+
             private void RenderAllLayers()
             {
                 _frameSuppressed.Clear();
@@ -700,6 +750,7 @@ namespace PEV.Events.NoiseField
 
                 if (hasInstances)
                 {
+                    bool useAlphaMask = !_host.Controller.DisableV15Features;
                     for (int i = 0; i < _instances.Count; i++)
                     {
                         var inst = _instances[i];
@@ -727,14 +778,13 @@ namespace PEV.Events.NoiseField
                         // dynamic compute field cannot be a mask source. Let the native carrier
                         // behave as the mask and do not draw the GPU field on top.
                         if (nativeMaskMode == 1) continue;
-                        var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer, nativeMaskMode, nativeMaskTag);
-                        if (!string.IsNullOrEmpty(inst.Tag))
-                        {
-                            if (!_layers.TryGetValue(layerKey, out var tagLayer))
-                                _layers[layerKey] = tagLayer = new DepthLayerState(layerKey);
-                            foreach (string token in inst.Tag.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
-                                tagLayer.InstanceTags.Add(token);
-                        }
+                        // r150 SpriteAlphaMask picks providers from each target's own tag tokens
+                        // (the union of the per-tag mask groups). Keep those sets in the layer key
+                        // so tag=a and tag=b instances on one sorting layer cannot share providers.
+                        string nativeMaskTagSet = useAlphaMask && (nativeMaskMode == 2 || nativeMaskMode == 3)
+                            ? MaskTagSignature(inst.Tag)
+                            : string.Empty;
+                        var layerKey = new LayerKey(sortingLayerId, sortingOrder, unityLayer, nativeMaskMode, nativeMaskTag, nativeMaskTagSet);
 
                         var phase = ResolvePhase(inst.Tag);
                         bool active = phase == FieldPhase.Active;
@@ -1790,14 +1840,16 @@ namespace PEV.Events.NoiseField
                 cs.Dispatch(kCompose, gx, gy, 1);
 
                 // 2b. ApplyNativeMask BEFORE WarpActive & DilateRing so the flowing coastline,
-                // outline, and outer glow recompute from the masked boundary instead of being stencil-chopped.
+                // outline, and outer glow are recomputed from the masked boundary. This pass alone
+                // cannot contain them: a final keep-mask is applied again after Warp/Dilate/Touch.
                 bool maskApplied = false;
+                float maskAlphaCutoff = 0.5f;
                 if (layer.Key.MaskMode == 2 || layer.Key.MaskMode == 3)
                 {
-                    float alphaCutoff = RenderLayerNativeMask(layer, cam);
+                    maskAlphaCutoff = RenderLayerNativeMask(layer, cam);
                     int kMask = cs.FindKernel("ApplyNativeMask");
                     cs.SetInt("_MaskMode", layer.Key.MaskMode);
-                    cs.SetFloat("_MaskAlphaCutoff", alphaCutoff);
+                    cs.SetFloat("_MaskAlphaCutoff", maskAlphaCutoff);
                     cs.SetTexture(kMask, "_NativeMask", layer.MaskRt);
                     cs.SetTexture(kMask, "_Compose", layer.ComposeRt);
                     cs.SetTexture(kMask, "_AuxCompose", layer.AuxComposeRt);
@@ -1840,6 +1892,22 @@ namespace PEV.Events.NoiseField
                     cs.SetTexture(kDilate, "_RingInput", (pass & 1) == 0 ? layer.PingRt : layer.PongRt);
                     cs.SetTexture(kDilate, "_RingOutput", (pass & 1) == 0 ? layer.PongRt : layer.PingRt);
                     cs.Dispatch(kDilate, gx, gy, 1);
+                }
+
+                // 5b. ApplyNativeMaskFinal: WarpActive can sample active pixels from inside the
+                // mask back into pixels outside it, DilateRing expands the glow outwards, and
+                // BuildTouch writes the touch channel after the pre-warp pass. Clip _Effect and
+                // _AuxCompose (every channel) with the same keep-mask before ExportMasks so the
+                // final VisibleInsideMask / VisibleOutsideMask output is strictly inside/outside.
+                if (maskApplied)
+                {
+                    int kMaskFinal = cs.FindKernel("ApplyNativeMaskFinal");
+                    cs.SetInt("_MaskMode", layer.Key.MaskMode);
+                    cs.SetFloat("_MaskAlphaCutoff", maskAlphaCutoff);
+                    cs.SetTexture(kMaskFinal, "_NativeMask", layer.MaskRt);
+                    cs.SetTexture(kMaskFinal, "_Effect", layer.EffectRt);
+                    cs.SetTexture(kMaskFinal, "_AuxCompose", layer.AuxComposeRt);
+                    cs.Dispatch(kMaskFinal, gx, gy, 1);
                 }
 
                 // 6. ExportMasks
@@ -1950,8 +2018,10 @@ namespace PEV.Events.NoiseField
                 mat.SetFloat("_TouchPosShine", touchShine);
                 mat.SetInt("_TouchPosCount", contactCount);
                 if (contactCount > 0) mat.SetVectorArray("_TouchPos", layer.TouchPosArray);
-                // When ApplyNativeMask already clipped _Compose/_AuxCompose before WarpActive & DilateRing,
-                // keep stencil open so the recomputed coastline and glow render cleanly across the mask edge.
+                // Masked layers are clipped in compute: ApplyNativeMask before Warp/Dilate lets the
+                // coastline and glow follow the mask boundary, and ApplyNativeMaskFinal clips every
+                // exported channel afterwards. Stencil stays off for them; a fragment stencil would
+                // only chop the recomputed coastline/glow again at the mask edge.
                 ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);
             }
 
@@ -1969,53 +2039,107 @@ namespace PEV.Events.NoiseField
                        CompareSorting(targetLayerId, targetOrder, mask.frontSortingLayerID, mask.frontSortingOrder) < 0;
             }
 
+            /// <summary>
+            /// Native mask providers for one depth layer. r150 has two mutually exclusive paths:
+            /// SpriteAlphaMask (disableV15Features=false) matches providers by the target's own tag
+            /// tokens; any visual with a non-default maskingTarget is such a provider and only
+            /// activeSelf objects count (RefreshMaskCache/UpdateAlphaMaskCache). The legacy
+            /// SpriteMask path requires MaskingType.Mask, sm.enabled, the sorting range and each
+            /// mask's own alphaCutoff.
+            /// Both reduce to one alpha coverage buffer tested at 0.5 by the compute keep-mask.
+            /// </summary>
             private float RenderLayerNativeMask(DepthLayerState layer, Camera cam)
             {
                 _frameMasks.Clear();
-                float cutoff = 0.2f;
-                bool hasCutoff = false;
+                _frameMaskCutoffs.Clear();
                 bool useAlphaMask = !_host.Controller.DisableV15Features;
                 var all = _host.Decorations.All;
                 for (int i = 0; i < all.Count; i++)
                 {
-                    if (!(all[i] is VisualDecorationView visual) || !visual.IsAlive || !visual.IsMask) continue;
+                    if (!(all[i] is VisualDecorationView visual) || !visual.IsAlive) continue;
                     if (useAlphaMask)
                     {
+                        // r150 indexes every SpriteAlphaMask by targetTag; it does not require
+                        // MaskingType.Mask, so any visual with a maskingTarget is a provider.
                         var amSprite = visual.Sprite;
                         if (amSprite == null) continue;
+                        // Match r150 UpdateAlphaMaskCache: keep masks whose GameObject is activeSelf.
+                        GameObject maskObject = visual.GameObject;
+                        if (maskObject == null || !maskObject.activeSelf) continue;
                         string targetTag = visual.AlphaMaskTargetTag;
-                        if (string.IsNullOrEmpty(targetTag) || targetTag == "NO TAG" || !layer.InstanceTags.Contains(targetTag))
-                            continue;
+                        if (string.IsNullOrEmpty(targetTag) || targetTag == "NO TAG") continue;
+                        // Per-target tags, never the union of every instance tag on the layer.
+                        if (!MaskTagSetContains(layer.Key.MaskTagSet, targetTag)) continue;
                         var tr = visual.SpriteRenderer != null ? visual.SpriteRenderer.transform : visual.Transform;
                         if (tr == null) continue;
                         _frameMasks.Add((amSprite, tr));
-                        if (!hasCutoff) { cutoff = 0.5f; hasCutoff = true; }
+                        _frameMaskCutoffs.Add(0.5f);
                     }
                     else
                     {
+                        if (!visual.IsMask) continue;
                         var sm = visual.SpriteMask;
                         if (sm == null || !sm.enabled || !sm.gameObject.activeInHierarchy || sm.sprite == null) continue;
                         if (!SpriteMaskCoversLayer(sm, layer.Key.SortingLayerId, layer.Key.SortingOrder)) continue;
                         _frameMasks.Add((sm.sprite, sm.transform));
-                        float c = Mathf.Clamp01(sm.alphaCutoff);
-                        cutoff = hasCutoff ? Mathf.Min(cutoff, c) : c;
-                        hasCutoff = true;
+                        // Keep each cutoff beside its mask; the old global minimum relaxed strict masks.
+                        _frameMaskCutoffs.Add(Mathf.Clamp01(sm.alphaCutoff));
                     }
                 }
 
                 if (_maskMaterial == null)
                 {
                     Shader spriteShader = Shader.Find("Sprites/Default");
-                    if (spriteShader == null) return cutoff;
+                    if (spriteShader == null) return 0.5f;
                     _maskMaterial = new Material(spriteShader) { hideFlags = HideFlags.HideAndDontSave };
                 }
                 if (_maskCmd == null) _maskCmd = new CommandBuffer { name = "PEV.NF.NativeMask" };
                 if (_maskMpb == null) _maskMpb = new MaterialPropertyBlock();
 
                 _maskCmd.Clear();
+                if (!useAlphaMask)
+                {
+                    // Legacy SpriteMask: render one silhouette at a time into the scratch target,
+                    // threshold it with that mask's own alphaCutoff, then OR its coverage into the
+                    // per-layer mask. This preserves the stencil-mask union without a global cutoff.
+                    _maskCmd.SetRenderTarget(layer.MaskRt);
+                    _maskCmd.ClearRenderTarget(false, true, Color.clear);
+                    if (_frameMasks.Count == 0)
+                    {
+                        Graphics.ExecuteCommandBuffer(_maskCmd);
+                        _maskCmd.Clear();
+                        return 0.5f;
+                    }
+                    var cs = _mod._compute;
+                    int kAccumulate = cs.FindKernel("AccumulateClassicMask");
+                    int gx = (layer.MaskRt.width + 7) / 8;
+                    int gy = (layer.MaskRt.height + 7) / 8;
+                    for (int i = 0; i < _frameMasks.Count; i++)
+                    {
+                        var (sprite, tr) = _frameMasks[i];
+                        if (sprite == null || sprite.texture == null || tr == null) continue;
+                        Mesh mesh = GetOrCreateSpriteMesh(sprite);
+                        if (mesh == null) continue;
+                        _maskCmd.SetRenderTarget(layer.MaskScratchRt);
+                        _maskCmd.ClearRenderTarget(false, true, Color.clear);
+                        _maskCmd.SetViewProjectionMatrices(cam.worldToCameraMatrix, GL.GetGPUProjectionMatrix(cam.projectionMatrix, false));
+                        _maskMpb.Clear();
+                        _maskMpb.SetTexture("_MainTex", sprite.texture);
+                        _maskCmd.DrawMesh(mesh, tr.localToWorldMatrix, _maskMaterial, 0, 0, _maskMpb);
+                        Graphics.ExecuteCommandBuffer(_maskCmd);
+                        _maskCmd.Clear();
+                        cs.SetFloat("_MaskAlphaCutoff", _frameMaskCutoffs[i]);
+                        cs.SetTexture(kAccumulate, "_MaskSource", layer.MaskScratchRt);
+                        cs.SetTexture(kAccumulate, "_MaskCoverage", layer.MaskRt);
+                        cs.Dispatch(kAccumulate, gx, gy, 1);
+                    }
+                    return 0.5f;
+                }
+
+                // SpriteAlphaMask providers are drawn as raw alpha in one pass and thresholded
+                // once at 0.5 by the compute keep-mask (the same threshold the old code used).
                 _maskCmd.SetRenderTarget(layer.MaskRt);
                 _maskCmd.ClearRenderTarget(false, true, Color.clear);
-
                 if (_frameMasks.Count > 0)
                 {
                     _maskCmd.SetViewProjectionMatrices(cam.worldToCameraMatrix, GL.GetGPUProjectionMatrix(cam.projectionMatrix, false));
@@ -2031,7 +2155,8 @@ namespace PEV.Events.NoiseField
                     }
                 }
                 Graphics.ExecuteCommandBuffer(_maskCmd);
-                return cutoff;
+                _maskCmd.Clear();
+                return 0.5f;
             }
 
             private Mesh GetOrCreateSpriteMesh(Sprite sprite)
@@ -2059,8 +2184,9 @@ namespace PEV.Events.NoiseField
 
             /// <summary>
             /// Native AddDecoration maskingType=VisibleInsideMask/VisibleOutsideMask maps to Unity's
-            /// SpriteRenderer.maskInteraction (stencil ref 1). Our GPU quads are MeshRenderers, so
-            /// the equivalent stencil compare is applied to the generated noise shaders directly.
+            /// SpriteRenderer.maskInteraction (stencil ref 1). Masked NoiseField layers are clipped
+            /// in compute (pre-warp + final keep-mask) and pass maskMode 0 here; this helper only
+            /// configures stencil for layers that have no compute keep-mask.
             /// </summary>
             private static void ApplyLayerStencil(Material mat, int maskMode)
             {

@@ -66,6 +66,7 @@ namespace PEV.Core.Tests
             RunObjectTests();
             RunStorageRoundTripTests();
             RunV3CarrierTests();
+            RunNativeFamilyParamTests();
             RunRuntimeLtsTests();
             Test("Editor_RegistrationAndPlacement", Test_EditorRegistrationAndPlacement);
             RunBridgeRegressionTests();
