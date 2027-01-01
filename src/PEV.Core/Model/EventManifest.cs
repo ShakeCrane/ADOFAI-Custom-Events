@@ -45,6 +45,7 @@ namespace PEV.Model
         public string Name;
         public string Type;
         internal string ResolvedType;
+        internal string HostEnumQualifiedName;
         internal string EffectiveType => ResolvedType ?? Type;
         public object Default;
         public double? Min;
@@ -76,6 +77,7 @@ namespace PEV.Model
             // NotAssigned. Keep the public manifest name, translate at the host boundary.
             string hostType = string.Equals(EffectiveType, "LongString", StringComparison.OrdinalIgnoreCase)
                 ? "Text" : EffectiveType;
+            if (!string.IsNullOrEmpty(HostEnumQualifiedName)) hostType = HostEnumQualifiedName;
             var d = new Dictionary<string, object>
             {
                 { "name", Name },
@@ -599,7 +601,7 @@ namespace PEV.Model
                 // Compatibility fallback: an old assembly-qualified enum may be regenerated
                 // from its own option labels when the original type no longer exists.
                 if (enumName.Contains(",") && p.OptionLabels != null && p.OptionLabels.Count > 0 &&
-                    (p.Default is string d && p.Options != null && p.Options.Contains(d)))
+                    Registry.ChoiceEnumFactory.ValidOptions(p))
                     return true;
                 error = $"{ownerId}: '{specName}' enum type '{enumName}' could not be resolved";
                 return false;
@@ -609,21 +611,42 @@ namespace PEV.Model
                 error = $"{ownerId}: '{specName}' type '{enumName}' is not an enum";
                 return false;
             }
-            if (p.Default == null) return true;
+            // Real PropertyInfo calls Type.GetType on the Enum: text. Feed it a canonical
+            // assembly-qualified name for the type we just resolved, not the author's short
+            // name/alias, which the real constructor may not resolve.
+            p.HostEnumQualifiedName = "Enum:" + enumType.AssemblyQualifiedName;
+            if (p.Default == null)
+            {
+                object zero = Enum.ToObject(enumType, 0);
+                if (Enum.IsDefined(enumType, zero))
+                {
+                    p.Default = Enum.GetName(enumType, zero);
+                    return true;
+                }
+                error = $"{ownerId}: '{specName}' requires a defined default for {enumType.Name}";
+                return false;
+            }
             if (p.Default is string text)
             {
-                try { Enum.Parse(enumType, text, false); }
-                catch { error = $"{ownerId}: '{specName}' default '{text}' is not a member of {enumType.Name}"; return false; }
+                // Only an exact defined member name is accepted. Enum.Parse alone would also
+                // admit numeric strings, signs, whitespace and comma combinations.
+                if (!Enum.GetNames(enumType).Contains(text, StringComparer.Ordinal))
+                {
+                    error = $"{ownerId}: '{specName}' default '{text}' is not a defined member of {enumType.Name}";
+                    return false;
+                }
                 return true;
             }
-            if (p.Default is bool || p.Default is char || p.Default is Enum || !(p.Default is IConvertible))
+            bool integral = p.Default is sbyte || p.Default is byte || p.Default is short || p.Default is ushort ||
+                            p.Default is int || p.Default is uint || p.Default is long || p.Default is ulong;
+            if (!integral)
             {
-                error = $"{ownerId}: '{specName}' enum default must be a member name or integer";
+                error = $"{ownerId}: '{specName}' enum default must be an exact member name or integral value";
                 return false;
             }
             long numeric;
             try { numeric = Convert.ToInt64(p.Default, CultureInfo.InvariantCulture); }
-            catch { error = $"{ownerId}: '{specName}' enum default is not a valid integer"; return false; }
+            catch { error = $"{ownerId}: '{specName}' enum default is outside the supported integer range"; return false; }
             foreach (string member in Enum.GetNames(enumType))
             {
                 try

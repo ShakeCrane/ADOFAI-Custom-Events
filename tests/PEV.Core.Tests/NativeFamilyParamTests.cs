@@ -441,6 +441,17 @@ namespace PEV.Core.Tests
                            enumDefs[0].Params[0].Default is string &&
                            (string)enumDefs[0].Params[0].Default == Enum.GetNames(typeof(DecPlacementType))[0],
                         "numeric explicit Enum default was not normalized to its member name: " + enumJsonError);
+                    Assert(string.Equals(enumDefs[0].Params[0].ToPropertyDict()["type"] as string,
+                              "Enum:" + typeof(DecPlacementType).AssemblyQualifiedName, StringComparison.Ordinal),
+                        "explicit Enum did not give the host a canonical assembly-qualified type");
+                    foreach (string badDefaultText in new[] { "\"999\"", "\"-1\"", "\"0,1\"", "1.5" })
+                    {
+                        var rejectedDefault = EventManifest.ParsePackage(
+                            enumJson.Replace("\"default\": 0", "\"default\": " + badDefaultText),
+                            "types.event", out string defaultError);
+                        Assert(rejectedDefault == null && !string.IsNullOrEmpty(defaultError),
+                            "invalid explicit Enum default accepted: " + badDefaultText);
+                    }
                     var badEnum = EventManifest.ParsePackage(enumJson.Replace("Enum:DecPlacementType", "Enum:No.Such.Type, NoSuchAssembly"),
                         "types.event", out string badEnumError);
                     Assert(badEnum == null && !string.IsNullOrEmpty(badEnumError),
