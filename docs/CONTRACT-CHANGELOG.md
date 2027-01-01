@@ -28,3 +28,11 @@
 - 版本映射澄清：Translator Contract 1 是契约文本编号；`ICoreServices.ContractVersion == 2` 是 Contracts ABI v2；Contracts AssemblyVersion `2.0.0.0`/FileVersion `3.0.0.0`、Host `3.0.0.0`、Core Assembly/FileVersion 修正为 `3.0.0.0`；manifest schema 2、事件数据版本 2.0.0、存储 `pev3` 是独立轴。
 - 当前候选门禁数字：Core 无头 **116/116**、Contracts v2 **497** / v3 **621**、Host **762**（含头部摘要）、JS **21+9**、Python **17**、mask **8**、Studio 带游戏 **71/71**（无游戏 69 pass/2 skip）。`tools/build_release.py` 现单入口产出 Core ZIP + Studio ZIP + 7 事件 + `SHA256SUMS.txt`，模板/Studio 内嵌/单根/notices 交叉校验；`--replace` 只允许项目 `dist/release-*` 并采用备份-交换-回滚。`scope.export-only` 三个官方模块修复使实机 all-roundtrip 三条 shader WARN 消失；旧证据日志保留于 Git 历史。
 - 支持环境与公开状态更新：当前实测为 ADOFAI r152（`Assembly-CSharp` 3e8c565, 2026-12-20），历史 r150 基线不再作为候选实测版本；`GitHub Latest lts-2.1.0` 与 `v3.0.0-rc.1` 的旧资产风险仍公开存在，3.0.0 未满足 §6，不发布、不称 LTS。
+
+## 2027-01-02 — 候选 x 的契约澄清／纠正（仍未发布）
+
+- `Enum:<Name>` 运行时解析补齐：短名/全名/AQN 与“类型名, 程序集短名”均按宿主真实 `enumType` 匹配；整数默认值在 manifest 解析期规范化为成员名再交给 `PropertyInfo`（避免真实构造器对 `as string` 抛异常）；不存在枚举、非枚举 CLR 类型、未定义数字/非法成员名在解析期失败；旧式 `Enum:...` 缺失类型带 options 的动态回退仍保留。
+- `scope.export-only` 的“不可声明”从文字规则落为实际校验：`EventLoader` 拒绝 `capabilities.required` 与 `optional` 中的该名称；Studio `validate` 与 `tools/pack_event.py` 同步拒绝；`pack_event` 同时按运行时白名单校验参数类型与四个原生 `nativeType`。不新增公开声明面。
+- AI 规范纠正：动作载体前缀为 `@PEV2 `（不是 `pev2:`）；用户 tag 的尾部空格分隔 `pev3:` token 为保留载体语法；`IExportAssetProvider` 说明明确 `Initialize` 收到非空 `ExportScope`/`ScopedServices`、`CollectExportAssets(instances)` 只接收快照、用 `core.HasCapability("scope.export-only")` 判定导出只读上下文；`llms.txt` 改指发布包名并把 2.x 指南标历史。
+- 构建工具收紧：工作树有改动（含未跟踪文件）默认拒绝构建，`--allow-dirty` 仅用于本地非发布候选且输出标记为非 release-ready；`--replace` 仅允许内容全部为已知 `release-<version>` 构件的项目目录，按路径/类型/大小/SHA-256 校验并发改动；`--sync-templates` 与生成文档失败回滚；空目录 ZIP 拒绝。候选 x 由 `4c7f81a` 干净树重建，Core `5993E18F…`、Studio `B878AE08…`，9 构件 + SHA256SUMS 与证据一致。
+- 当前门禁数字更新：Core **116/116**、Studio 带游戏 **72/72** / 无游戏 **70 pass + 2 skip**、Python **17/17**（构建后）、mask **8/8**、Contracts **497/621**、Host **762**、JS **21+9**；其余未闭合阻断不变，`3.0.0` 仍未发布。
