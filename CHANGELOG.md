@@ -11,24 +11,33 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 ### Added
 
 - Translator Contract 1 (`docs/TRANSLATOR-CONTRACT.md`).
-- Host public API baseline (717 entries) and JS `pev.*` baseline (21 signatures / 9 callbacks).
-- `legacyContentSha256V1` manifest field for old 2.0/2.1/withdrawn-3.0 package locks.
+- Host public API baseline (now **762 entries** with a header SHA-256 check; initially 717 before the Host migration completed) and JS `pev.*` baseline (21 signatures / 9 callbacks).
+- `legacyContentSha256V1` and `legacyAssemblySha256V1` manifest fields for old 2.0/2.1/withdrawn-3.0 package locks, documented in the AI manifest specification and changelogs.
+- Runtime capability `scope.export-only`, advertised only by the read-only export `ExportScope` (not by normal runtime `CoreServices`, not declarable in manifests), so native modules can skip bundle/GPU initialization during export.
 - `.pev3-migration.bak` backup before first v2→v3 save.
 - LICENSE and third-party notices in Core, Studio and event distributions.
 - Deterministic build settings and deterministic ZIP metadata.
 - 5 native-family parameter tests, 8 NoiseField mask contract tests, V3-09 legacy lock test.
+- Complete local release entry `tools/build_release.py`: staged build of Core ZIP + Studio ZIP + 7 events + `SHA256SUMS.txt`, Studio root/templates/notices checks, refusal of non-empty output, restricted transactional `--replace` (dist/release-* only), template rollback on failed `--sync-templates`.
+- Default-deny MCP regression test for `simulate_script`; Core runtime parameter-type boundary test (NF06), 116 headless Core tests total.
 
 ### Fixed
 
 - Studio `simulate_script` disabled by default; no longer marked read-only.
+- MCP server instructions, `design_event`/`audit_event` prompts, AI spec and llms.txt no longer instruct agents to call `simulate_script` by default; only a human may explicitly opt in for self-authored/audited scripts.
 - Windows LF handling for generated AI docs.
+- Build identity no longer embeds Git revision (`IncludeSourceRevisionInInformationalVersion=false`) and all packed text is LF, so clean rebuilds and post-commit rebuilds produce the same hashes; PEV.Core assembly/file version is now 3.0.0.0 instead of 0.0.0.0.
 - NoiseField final mask clipping, per-mask alphaCutoff, per-target-tag alpha masks.
 - Parameter injection for AddParticle / AddText / AddObject families.
+- Native decoration passthrough now compares the manifest declaration with the real `PropertyInfo.type`; `String` color no longer writes into `AddParticle.color` (`MinMaxGradient`), incompatible declarations use a namespaced scope key, and explicit `Enum:<Name>` passthrough checks the host `enumType`.
+- Runtime manifest parameter types are restricted to the documented table plus `Enum:`; `LongString` maps to the real `"Text"` PropertyInfo key, `File` always supplies `fileType` (default Audio), and `MinMaxGradient` cannot be declared to bypass coercion.
+- Export-only scope skips bundle/GPU initialization in BlackHole, ColorGrading and NoiseField, removing the misleading shader/bundle warnings from `all-roundtrip` logs.
+- Studio ZIP is atomic on write, single-root, notices complete; Studio build removes its `dist/build-*` staging directory on success and failure.
 - Documentation dead links and outdated verification/GO labels.
 
 ### Security
 
-- See `docs/KNOWN-ISSUES.md` for residual security limitations (opt-in `node:vm` simulation is still not a real sandbox).
+- See `docs/KNOWN-ISSUES.md` for residual security limitations: opt-in `node:vm` simulation is still a full host escape, Trust is DLL-set-only TOFU, revocation is not an immediate kill switch, scripts/NoiseField/Video have no global resource budgets, and old public `lts-2.1.0` / `v3.0.0-rc.1` assets still carry the old default-on simulation path.
 
 ## [3.0.0] — 2026-12-31 — WITHDRAWN
 

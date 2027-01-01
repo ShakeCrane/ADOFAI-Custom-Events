@@ -130,14 +130,14 @@ export const PARAM_TYPES: readonly ParamTypeSpec[] = [
   { type: 'Rating', defaultFormat: 'finite number (e.g. 4)', notes: 'ADOFAI star/rating slider; supports min, max.' },
   { type: 'Bool', defaultFormat: 'boolean (true / false)', notes: 'Checkbox; in showIf/hideIf compare against "true"/"false" or boolean.' },
   { type: 'String', defaultFormat: 'string (e.g. "")', notes: 'Single-line text. Required type if parameter is named "tag". Optional fileKind marks chart-relative export asset.' },
-  { type: 'LongString', defaultFormat: 'string (e.g. "")', notes: 'Multi-line text box.' },
+  { type: 'LongString', defaultFormat: 'string (e.g. "")', notes: 'Multi-line text box. Runtime translates this to ADOFAI\'s real "Text" PropertyInfo key; legacy manifests may still spell it "Text".' },
   { type: 'Color', defaultFormat: '6- or 8-digit hex string (e.g. "ff5454", optional "#")', notes: 'Native ADOFAI color picker; 8-digit includes alpha.' },
   { type: 'Choice', defaultFormat: 'string matching one option key verbatim', notes: 'Generates a native ADOFAI dropdown enum. Requires 1..64 unique option keys matching /^[A-Za-z_][A-Za-z0-9_]{0,63}$/ (not "value__"). Options may be strings or { value, label: { en, "zh-CN" } }.' },
-  { type: 'Enum:<Name>', defaultFormat: 'enum member name string or int (e.g. "OutQuad")', notes: 'Binds to a native ADOFAI CLR enum such as Enum:Ease.' },
+  { type: 'Enum:<Name>', defaultFormat: 'enum member name string or int (e.g. "OutQuad")', notes: 'Binds to a native ADOFAI CLR enum such as Enum:Ease. For native passthrough the resolved type must equal the host field\'s actual enumType.' },
   { type: 'Tile', defaultFormat: '[intOffset, "Start" | "ThisTile" | "End"]', notes: 'Native ADOFAI tile selector; resolve with resolveTargetFloor(inst.floor, ref[1], ref[0]).' },
   { type: 'Vector2', defaultFormat: '[x, y] finite numbers', notes: '2D vector input.' },
   { type: 'FloatPair', defaultFormat: '[a, b] finite numbers', notes: 'Two-float pair input (e.g. width/height).' },
-  { type: 'File', defaultFormat: 'chart-relative safe path or ""', notes: 'Native file picker; automatically collected during chart export. Pair with fileKind (e.g. "Video", "Image", "Audio").' },
+  { type: 'File', defaultFormat: 'chart-relative safe path or ""', notes: 'Native file picker; automatically collected during chart export. fileKind (e.g. "Video", "Image", "Audio") is optional; omitted defaults to "Audio".' },
   { type: 'Note', defaultFormat: 'none (use "text": { en, "zh-CN" })', notes: 'Read-only localized informational banner inside the inspector; stores no runtime value.' },
 ] as const
 
@@ -438,6 +438,8 @@ Every \`.event\` ZIP archive MUST contain a UTF-8 \`manifest.json\` at the archi
   "schema": 2,
   "packageId": "author.my-pack",
   "version": "1.0.0",
+  "legacyContentSha256V1": ["<optional 64-hex old contentSha256V1>"],
+  "legacyAssemblySha256V1": ["<optional 64-hex old runtime DLL-set sha256>"],
   "name": { "en": "My Pack", "zh-CN": "我的事件包" },
   "icon": "icon.png",
   "capabilities": {
@@ -461,6 +463,7 @@ Every \`.event\` ZIP archive MUST contain a UTF-8 \`manifest.json\` at the archi
   - \`"script"\`: requires \`runtime.script\` (<= 4 MiB). Zero trust prompt.
   - \`"native"\`: requires \`runtime.assembly\` (must be \`runtime/<Name>.dll\`, <= 64 MiB) and \`runtime.entryType\` (full CLR type name implementing \`IPevEventModule\`).
   - \`"hybrid"\`: requires \`runtime.script\`, \`runtime.assembly\`, AND \`runtime.entryType\`. Declare \`"runtime.hybrid"\` in \`capabilities.required\`.
+- **\`legacyContentSha256V1\` / \`legacyAssemblySha256V1\`**: optional package-level arrays of unique 64-hex fingerprints used only so old chart/package locks can still select this provider during migration. \`legacyContentSha256V1\` lists previous package content hashes; \`legacyAssemblySha256V1\` lists pre-content-hash native DLL-set hashes from v2.0.0 locks. They do not relax trust approval for new native binaries and do not change the event data version. Never invent old hashes; only list fingerprints of your own previously published packages.
 - **\`capabilities\`**:
   - \`required\` and \`optional\` arrays of unique capability IDs (case-insensitive, <= 128 total, each 1..128 chars).
   - **CRITICAL**: For \`tier: "script"\`, \`capabilities.required\` may ONLY contain \`storage.*\` or \`runtime.stable-floor-order\`.
@@ -489,6 +492,8 @@ Every \`.event\` ZIP archive MUST contain a UTF-8 \`manifest.json\` at the archi
 |---|---|---|
 ${PARAM_TYPES.map(p => `| \`${p.type}\` | ${p.defaultFormat} | ${p.notes} |`).join('\n')}
 
+Only the types in this table plus \`Enum:<Name>\` are manifest parameter types. The runtime rejects other names (including internal ADOFAI \`PropertyType\` names such as \`MinMaxGradient\`, \`Vector2Range\` or \`Export\`) when parsing the manifest. \`LongString\` is translated to ADOFAI's real \`"Text"\` PropertyInfo dictionary key automatically; the legacy alias \`"Text"\` is still accepted in old manifests. \`File\` always supplies a host \`fileType\` (default \`"Audio"\` when \`fileKind\` is omitted).
+
 ## 4. Parameter Rules, Visibility & Reserved Names
 
 - **Host-bound parameter names**:
@@ -499,6 +504,7 @@ ${PARAM_TYPES.map(p => `| \`${p.type}\` | ${p.defaultFormat} | ${p.notes} |`).jo
   - Decorations additionally reserve: \`decorationImage\`, \`maskingTarget\`.
 - **Decoration native passthrough properties** (already exist on native \`AddDecoration\`; can be referenced in \`showIf\`/\`hideIf\` without redeclaring):
   - ${DECORATION_PASSTHROUGH_PARAMS.map(r => `\`${r}\``).join(', ')}.
+- **Native passthrough type safety**: a declared parameter reuses the bare native field only when its manifest type is strictly compatible with that family's real \`PropertyInfo.type\` (and, for \`Enum:<Name>\`, with the host \`enumType\`). \`String\`/\`LongString\` may feed native \`Color\` for legacy hex colors; a string never feeds \`AddParticle.color\` (\`MinMaxGradient\`). \`Choice\` never reuses a native enum. An incompatible declaration is published under a generated \`__pev_...\` key instead and does not drive or overwrite the native field. Do not declare \`MinMaxGradient\`.
 - **Visibility conditions (\`showIf\` / \`hideIf\`)**:
   - Must be flat arrays of \`[paramName, compareValue, ...]\` pairs (even length).
   - PEV enforces **strict AND** semantics across all pairs on decorations (fixing ADOFAI's built-in OR quirk).
@@ -636,7 +642,7 @@ When building via PEV Studio or MCP with \`build({ name, revision, buildNative: 
 // Signature outline only. See cookbook for a compilable implementation.
 public sealed class MyModule : IPevEventModule /*, IExportAssetProvider, IPackageMigrator */
 {
-    public void Initialize(IPackageContext package, ICoreServices core); // Note: core may be null during offline export!
+    public void Initialize(IPackageContext package, ICoreServices core); // core is always non-null; during offline export it is a restricted ExportScope (see below)
     public IEventRuntime CreateRuntime(IRuntimeSession session);         // Return null when session.IsCompileOnly if no compile work
     public IEditorPreviewSession CreateEditorPreview(IEditorHost editor);// Return null if no custom editor preview
     public IInspectorWidget CreateInspectorWidget(IEditorHost editor);   // Return null to use pure native ADOFAI inspector
@@ -655,7 +661,7 @@ public sealed class MyModule : IPevEventModule /*, IExportAssetProvider, IPackag
   - \`OnPauseChanged(bool paused)\` / \`OnRewind(RewindContext ctx)\` / \`Dispose()\`
 - **\`IExportAssetProvider\`** (optional, capability \`export.asset-provider\`):
   - \`IReadOnlyList<ExportAssetRequest> CollectExportAssets(IReadOnlyList<IParamSnapshot> instances)\`
-  - Runs in an isolated read-only export context (even for disabled instances or sublevels, with \`core == null\`). Return an empty list for no sidecars; returning \`null\` or throwing aborts export! Note: \`File\` params already export automatically.
+  - Runs in an isolated read-only export context (even for disabled instances or sublevels). \`Initialize\` and \`CollectExportAssets\` receive a **non-null** \`IPackageContext\`/\`ICoreServices\`: the \`ExportScope\` wrapped by \`ScopedServices\`. In that context \`core.HasCapability("scope.export-only")\` is \`true\` and \`core.Capabilities\` contains only \`storage.v2\`, \`export.asset-provider\` and \`scope.export-only\`. \`core.Game\` is still a non-null scoped wrapper, so do not test \`core.Game == null\` to detect export; check the capability and skip bundle/shader/GPU loads and runtime registration in \`Initialize\`. Normal runtime scopes do **not** advertise \`scope.export-only\`, and manifests must not list it in \`capabilities\`. Return an empty list for no sidecars; returning \`null\` or throwing aborts export! Note: \`File\` params already export automatically.
 - **\`IPackageMigrator\`** (optional, capability \`migration.v2\`):
   - \`bool CanMigrate(string eventId, string fromVersion, string toVersion)\`
   - \`bool TryMigrate(string eventId, string fromVersion, string toVersion, IDictionary<string, object> parameters, out string error)\`

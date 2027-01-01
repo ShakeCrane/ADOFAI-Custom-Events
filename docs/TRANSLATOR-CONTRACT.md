@@ -8,7 +8,7 @@
 ## 0. 一句话：PEV 是翻译器，不是“永远不变的游戏内核”
 
 ```text
-开发者语言（Contract：稳定、只增不减）  ⇄  PEV 翻译器  ⇄  游戏方言（r150 内部，随更新变化）
+开发者语言（Contract：稳定、只增不减）  ⇄  PEV 翻译器  ⇄  游戏方言（r152 内部，随更新变化；r150 为历史基线）
    manifest · 参数 · 生命周期 · Host API       Core + Host            LevelEvent、scnEditor、scrDecoration…
    pev.* · 存储语法 · 原生语义
 ```
@@ -37,11 +37,13 @@
 | 生命周期 | `PEV.Contracts.Lifecycle` 的 `IPevEventModule`、`IEventRuntime`、事件回调的触发语义与单位；`IParamSnapshot`、`IParamMutation` 的读取/写入语义；`ICoreServices` 的已有成员 |
 | 原生对象语义 | `EventKind.Decoration` 的全局原生互动语义：拖动、缩放、旋转、深度、复制、撤销/重做、导出；已发布的四类载体（AddDecoration / AddParticle / AddText / AddObject）及参数面板承诺；已发布的全局/局部遮罩语义。具体尚未做进代码的条目只能先作为待实现阻塞项，不能在文档里冒充已支持。 |
 | PEV.Contracts ABI | 已发布 `2.0.0.0` 程序集版本与当前 497 项 baseline；旧 2.x 事件依赖的成员**必须**保留。 |
-| Host 公开 API | `PEV.Host.ADOFAI` 中所有已发布 public 类型、成员、枚举及 `Native` 之外的可观察语义（`IAdofaiHost`、`AdofaiHost`、查看类、位枚举）。3.0.0 发布时**必须**生成并锁定 Host 公开 API baseline；旧事件引用 Host 也必须由兼容回归保护。 |
+| Host 公开 API | `PEV.Host.ADOFAI` 中所有已发布 public 类型、成员、枚举及 `Native` 之外的可观察语义（`IAdofaiHost`、`AdofaiHost`、查看类、位枚举）。Host 公开 API baseline 已生成并锁定在 `tools/abi/PEV.Host.ADOFAI-3.0.0.txt`（当前 **762 项**，含头部 SHA-256 校验）；旧事件引用 Host 也必须由兼容回归保护。 |
 | 脚本 `pev.*` | `PEV.Core` 内嵌的顶层命名空间、方法名、参数个数/类型与已发布的回调语义；`onCompile/onStart/onTrigger/onUpdate/onLateUpdate/onPause/onRewind/onEditorPreview` 等回调名字属于契约。 |
 | 存储语法 | `EditorComment(@PEV2 …)` 动作载体；`pev3:<Base64Url>` 统一对象载体；`pev2:` + `pev/<id>` 的**只读**兼容； `pev3` token 只在写盘编码行末尾出现，UI/`IParamSnapshot.Tag` 只给用户标签；UID 与无损保留规则。 |
 | `PEV.EventSDK` / 对象 Contracts 已公开部分 | 已发布的名字、类型和语义同样只增不改；可选的辅助行为不是永久承诺的替代品。 |
 | Studio / MCP 公共工具名 | 已注册的公共 MCP 工具名、必填参数与语义。以后可以新增工具/可选参数；禁止删除或改名已有工具。 |
+
+运行时只读导出握手：`scope.export-only` 是 `ExportScope.Capabilities` 仅向原生模块导出 `Initialize`/`CollectExportAssets` 暴露的追加能力，普通 `CoreServices` 不声明它，manifest 的 `capabilities.required/optional` 不得列出它（否则会因宿主不支持而被拒）。原生模块应使用 `core.HasCapability("scope.export-only")` 判断只读导出上下文；该上下文中 `IPackageContext`/`ICoreServices` 均非空（由 `ScopedServices` 包装）。这是 §2.2 第 2 条允许的“追加新能力”，详见 AI 规范 `IExportAssetProvider`。
 
 ### 2.1 不属于永久兼容承诺的东西
 
@@ -76,7 +78,9 @@
 - **产品版本（SemVer）**：`3.0.0` 是下一个真正的最终发布号，保留给满足本契约后重建的版本。`3.0.0-rc.N` 只用于候选预发布；`3.0.1` 只在 3.0.0 真正常正式发出之后存在。
 - **Contract 版本**：本文件为 Contract 1。以后只能以“新 Contract 版本追加”方式扩展；Contract 1 的旧词永远可查、可用。发布时基线文件是只读历史：`tools/abi/`（现有 Contracts 497 项）+ Host 公开 API + `pev.*`/manifest schema 快照。
 - **数据版本**：事件 manifest 的 `version`（当前官方事件为 `2.0.0`，存储格式为 `pev3`）属于数据/事件体系，不等于产品版本。会改变参数/存储语义的内容变化必须提升数据版本并保留旧版本可迁移路径；纯实现/打包修复可保持版本，条件是 `legacyContentSha256V1` 覆盖旧指纹且没有语义变化。
+- **版本映射**：`Translator Contract 1` 是本文档的开发者契约编号；运行时 `ICoreServices.ContractVersion == 2` 是 **Contracts ABI v2** 的编号，不是 Contract 文本序号。`PEV.Contracts.dll` 的 AssemblyVersion 为 `2.0.0.0`（ABI v2）而 FileVersion 为 `3.0.0.0`（产品）；`PEV.Host.ADOFAI.dll` 为 `3.0.0.0`；`PEV.Core.dll` 的 Assembly/FileVersion 为 `3.0.0.0`。产品版本 3.0.0、manifest schema 2、官方事件数据版本 2.0.0、存储语法 `pev3` 分属不同轴，不能互相比较数字大小。
 - **旧内容锁**：2.0 / 2.1 / 已撤回 3.0.0 的旧包与当前 2.0.0 重新打包内容不同，但其 package lock 里记录了旧 `contentSha256V1`。manifest 可声明 `legacyContentSha256V1`（字符串数组，只允许新增）使这些旧锁仍能选中当前 provider；这也不改变数据版本，前提是没有参数/存储语义变化。
+- **旧程序集锁**：仅带有 `AssemblySha256` 的 v2.0.0 旧锁可用可选的 `legacyAssemblySha256V1`（字符串数组，只允许新增）白名单自己的旧 runtime DLL 集合指纹；它只用于旧锁选择，不替代当前原生包的 TrustGate 审批，也不覆盖脚本/素材。
 - **变更记录**：每次增加使用 `CHANGELOG.md` 的 Added/Changed/Fixed/Security/Deprecated 记录；契约增补另记在 `docs/CONTRACT-CHANGELOG.md`（后续创建）。不删除已有条目。
 - **合并条件**：一个 Contract 变更若会改变以前公开的名字/语义，禁止以“文档更新”合并；必须作为新 Contract 版本并保留旧路径。
 - **契约增补不需要穷举未来**：先实现、验证、追加那一项；未列入 §2 的能力可以以后加，但不能给已发布的词改名或拆掉。
@@ -91,7 +95,7 @@
 
 ## 6. 成立的最低验收门禁（3.0.0 必须全绿）
 
-1. **基线**：`PEV.Contracts` 497 项 ABI、Host 公开 API、JS `pev.*`、manifest schema 要机器检查；任何删除/改名/默认值变化立即失败。
+1. **基线**：`PEV.Contracts` v2 497 项与当前 v3 621 项 ABI、Host 公开 API（当前 762 项，带摘要）、JS `pev.*`（当前 21 signatures / 9 callbacks）、manifest schema 要机器检查；任何删除/改名/默认值变化立即失败。
 2. **旧事件**：已发布 2.0/2.1 事件包与旧谱（v2 载体）在新 Core+Host 下加载/编辑/保存/导出/重开；2.x→3 迁移有备份、可回滚；缺包只读降级。
 3. **当前事件**：全部 7 个官方 3.x 包用**最终 release ZIP** 在隔离实机加载、编辑、保存、导出、重开，有提交内的报告和截图；包括当前 NoiseField mask 路径和四类对象实际路径。
 4. **安全**：Studio/MCP 不得用宿主 `node:vm` 当安全边界执行不可信脚本；信任/撤销、路径穿越、资源预算有回归；P0 全关。
