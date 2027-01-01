@@ -25,6 +25,10 @@ REPO = Path(__file__).resolve().parent.parent
 CORE_PROJECT = REPO / "src" / "PEV.Core" / "PEV.Core.csproj"
 HOST_PROJECT = REPO / "src" / "PEV.Host.ADOFAI" / "PEV.Host.ADOFAI.csproj"
 CORE_VERSION = ET.parse(CORE_PROJECT).findtext("PropertyGroup/Version")
+PINNED_DLL_SHA256 = {
+    "Jint.dll": "A29683EFD3E1FA77BD5B8DFA200E6A53E8A578E8E15BE168BF3CCAF88DC21EA4",
+    "Acornima.dll": "1B8EB7E9A88B29C8CDF88E9F0182851E9724B1D64BA13E1808AFEB01DEAAE2D1",
+}
 
 
 def sha256_file(path: Path) -> str:
@@ -170,31 +174,46 @@ def _publish(staging: Path, out_dir: Path, out_existed: bool, out_was_empty: boo
             print(f"WARNING: new release is in place, but old backup could not be deleted: {backup} ({e})", file=sys.stderr)
 
 
-def _dirty_worktree() -> str | None:
+def _worktree_state() -> tuple[bool, str | None]:
+    # An unpacked archive has no .git of its own. Do not let an enclosing parent Git
+    # repository report an empty status for files that are actually outside its index.
+    if not (REPO / ".git").exists():
+        return False, None
     try:
-        res = subprocess.run(["git", "status", "--porcelain"], cwd=str(REPO),
+        top = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=str(REPO),
                              capture_output=True, text=True)
     except FileNotFoundError:
-        return None
+        return False, None
+    if top.returncode != 0 or Path(top.stdout.strip()).resolve() != REPO:
+        raise RuntimeError("git top-level directory is not this source tree; refusing to treat it as clean")
+    res = subprocess.run(["git", "status", "--porcelain", "--untracked-files=all"], cwd=str(REPO),
+                         capture_output=True, text=True)
     if res.returncode != 0:
         raise RuntimeError("git status failed; cannot verify that the worktree is clean")
-    return res.stdout.strip()
+    return True, res.stdout.strip()
 
 
 def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = False,
                   sync_templates: bool = False, allow_dirty: bool = False) -> None:
     if version != CORE_VERSION:
         raise ValueError(f"release version {version} does not match PEV.Core {CORE_VERSION}")
-    dirty = _dirty_worktree()
-    if dirty is None and not allow_dirty:
-        raise RuntimeError("git is unavailable; cannot verify a clean worktree (pass --allow-dirty for a non-release candidate build)")
-    if dirty and not allow_dirty:
+    has_git, dirty = _worktree_state()
+    if not has_git and not allow_dirty:
+        raise RuntimeError("source tree is not a git checkout; cannot verify a clean worktree "
+                           "(pass --allow-dirty for a non-release candidate build)")
+    if has_git and dirty and not allow_dirty:
         raise RuntimeError("tracked or untracked source changes are present; commit them first "
                            "(or pass --allow-dirty for a non-release candidate build)")
+    if not has_git:
+        dirty = "no-git-archive"
     game_dir = str(Path(game_dir).resolve())
     out_dir = Path(out_dir).resolve()
     if out_dir == REPO or out_dir in REPO.parents:
         raise ValueError("refusing to use the repository or one of its ancestors as --out")
+    dist_dir = (REPO / "dist").resolve()
+    if allow_dirty and (out_dir == dist_dir or dist_dir in out_dir.parents):
+        raise ValueError("--allow-dirty candidate builds cannot write into the project's dist/ directory; "
+                         "use an explicit output path outside dist")
     out_dir.parent.mkdir(parents=True, exist_ok=True)
     out_existed = out_dir.exists()
     out_was_empty = False
@@ -212,9 +231,12 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
                              "directory containing exactly our release artifacts; move extra files out "
                              "or use a fresh --out path")
         initial_inventory = _inventory(out_dir) if not out_was_empty else {}
-    if not ((REPO / "packages" / "jint-lib" / "Jint.dll").is_file() and
-            (REPO / "packages" / "jint-lib" / "Acornima.dll").is_file()):
-        raise RuntimeError("Jint/Acornima dependencies are missing; run `python tools/restore_dependencies.py` first")
+    for assembly, expected in PINNED_DLL_SHA256.items():
+        dependency = REPO / "packages" / "jint-lib" / assembly
+        if not dependency.is_file():
+            raise RuntimeError(f"{assembly} is missing; run `python tools/restore_dependencies.py` first")
+        if sha256_file(dependency) != expected:
+            raise RuntimeError(f"pinned dependency checksum mismatch: {assembly}")
     if not (REPO / "studio" / "node_modules").is_dir():
         raise RuntimeError("Studio dependencies are missing; run `cd studio && npm ci` before building a release")
     npm = shutil.which("npm")
