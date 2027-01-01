@@ -99,7 +99,7 @@ namespace PEV.Storage
             return copy;
         }
 
-        private static string PatchUidInRawJson(string json, string newUid)
+        internal static string PatchUidInRawJson(string json, string newUid)
         {
             try
             {

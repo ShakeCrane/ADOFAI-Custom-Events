@@ -240,6 +240,17 @@ namespace PEV.Core.Tests
                 if ((deco["decorationImage"] as string) != marker) return "valid image cleared on encode";
                 return null;
             });
+            Check("V3-13 copied missing-provider placeholder writes its new UID", () => {
+                var m = V3Manifest(LevelEventType.AddDecoration);
+                string token = "pev3:" + DecorationCarrier.EncodeBase64Url(V3PayloadJson(m, "old-uid", ""));
+                if (!DecorationCarrier.TrySplitTag(token, out _, out var data, out _)) return "parse";
+                data.IsPlaceholder = true;
+                var copy = data.Clone("new-uid");
+                string tagged = DecorationCarrier.SerializedTag(new LevelEvent(1, LevelEventType.AddDecoration), copy);
+                if (!DecorationCarrier.TrySplitTag(tagged, out _, out var reparsed, out _) || reparsed.Uid != "new-uid")
+                    return "placeholder saved old uid: " + reparsed?.Uid;
+                return null;
+            });
         }
     }
 }

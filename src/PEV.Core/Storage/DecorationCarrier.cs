@@ -139,9 +139,18 @@ namespace PEV.Storage
         public static string SerializedTag(LevelEvent ev, EventInstanceData data)
         {
             string token = data != null && data.IsPlaceholder && data.RawCarrierToken != null
-                ? data.RawCarrierToken
+                ? RetargetPlaceholderToken(data.RawCarrierToken, data.Uid)
                 : Pack(data);
             return ComposeSerializedTag(StripTagPayload(ev?.GetString("tag") ?? ""), token);
+        }
+
+        private static string RetargetPlaceholderToken(string rawToken, string newUid)
+        {
+            if (string.IsNullOrEmpty(rawToken) || string.IsNullOrEmpty(newUid) ||
+                !rawToken.StartsWith(PayloadPrefix, StringComparison.Ordinal) ||
+                !TryDecodeBase64Url(rawToken.Substring(PayloadPrefix.Length), out string json, out _)) return rawToken;
+            string patched = EventInstanceData.PatchUidInRawJson(json, newUid);
+            return patched == null ? rawToken : PayloadPrefix + EncodeBase64Url(patched);
         }
 
         public static bool TryRead(LevelEvent ev, out EventInstanceData data, out string error)
