@@ -46,6 +46,9 @@ namespace PEV.Events.ColorGrading
         {
             _pkg = package;
             _core = core;
+            // Export creates a read-only ExportScope on purpose (it must never load a second
+            // live bundle). Only CollectExportAssets runs on this instance, so skip GPU loads.
+            if (core.Game == null) return;
             var bundle = _pkg.Assets.LoadAssetBundle("assets/color-grading.bundle");
             if (bundle != null)
             {
