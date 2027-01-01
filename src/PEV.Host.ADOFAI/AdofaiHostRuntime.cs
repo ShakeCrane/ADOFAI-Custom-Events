@@ -92,6 +92,7 @@ namespace PEV.Host.ADOFAI
         }
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
+        public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);
 
         public bool IsGameplayActive() => GameBridgeImpl.IsGameplayActive(ADOBase.controller);
 

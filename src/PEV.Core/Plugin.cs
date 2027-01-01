@@ -386,7 +386,7 @@ namespace PEV.Core
                 if (!target.EndsWith(".adofai")) target += ".adofai";
                 var blank = new LevelData();
                 blank.Setup();
-                ChartSave.WriteAtomic(target, blank.Encode());
+                HostRuntimeGateway.Runtime.WriteChartAtomic(target, blank.Encode());
                 PreparedPath = target;
                 return path;
             }
