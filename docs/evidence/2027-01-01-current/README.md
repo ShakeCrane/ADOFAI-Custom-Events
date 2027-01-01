@@ -1,0 +1,36 @@
+# 2027-01-01 当前候选隔离实机证据
+
+对象：`D:\Project\ADOFAI-Custom-Events` `main = f2d5126`。  
+游戏：`D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice`，Windows x64、Unity 6000.3.25f1、UMM。  
+本轮用户已明确授权运行隔离游戏探针。所有探针只使用 `%TEMP%\PEV-*` 一次性游戏副本，输出在 `D:\Project\pev-ingame-*`，没有改真实 `Mods\` 或玩家谱面。运行后副本未保留在证据目录；报告与截图来自这些一次性副本。
+
+## 构建
+
+用 `tools/build_release.py --version 3.0.0 --game-dir <game> --out D:\Project\pev-ingame-candidate-20270101` 从当前 `main` 建出候选：
+
+- `PEV.Core-3.0.0.zip` SHA-256 `824E62C2D6A519D2816433D225BE6CF67266CCE1956165B9785855322D785ECF`
+- 构建日志：`candidate-build.log`（包含 Core/Host/7 包实际哈希）
+- 该次构建通过了 Contracts 497、Host 717、JS `pev.*` 21+9 门禁。
+
+## 1. 隔离兼容探针（compat，全量 PASS）
+
+命令：`tools/test_game.ps1 -GameDir <game> -CoreZip <候选> -LegacyDir dist/release-2.0.0 -Output D:\Project\pev-ingame-evidence-20270101`
+
+`test_game.ps1` 退出码 0；模式 `vanilla`, `vanilla-return`, `core`, `return`, `save`, `world`, `create`, `absent`, `restore` 的行尾均为 `DONE`。报告和截图在 `compat/`。这验证了旧 2.0 包/旧谱在这套当前 Core+Host 上的加载、保存、缺包保留和恢复兼容性路径；其中 `save` 的记录包含 WP Writes 失败时保留旧文件、`absent`/`restore` 包含缺提供者与恢复。
+
+## 2. NoiseField 当前遮罩场景（noise-mask）
+
+在同一个一次性游戏副本里安装候选 `PEV.Core-3.0.0.zip` 与当前 `NoiseField.event`，使用 `tests/PEV.NoiseProbe` 在隔离谱面中生成圆形 SpriteMask，然后通过 `Camera.Render()` 取 960×540 RGB 截图：
+
+- `star-mask-inside.png` / `.txt`：`VisibleInsideMask`，`maskingTarget=mask_circle`；报告 `DONE`，`nf_decorationImage=`、`nf_decorationTag=<i>(无标签)</i>`、`nf_gameObject=`。
+- `star-mask-outside.png` / `.txt`：`VisibleOutsideMask`；报告 `DONE`。
+- `noise-mask/level.adofai` 是探针现场生成的测试谱面。
+- 首次尝试因把单 DLL 内容 SHA 当成了 `AssemblySha256`（实际算法为“路径+内容”组合哈希）而 `NoiseField registered` 失败；纠正隔离副本的 `trusted-modules.json` 后两个场景均完成。失败的尝试不计入证据。
+- 探针在 `DONE` 后没有在 55 秒内退出，运行器杀掉进程；截图和报告已写完毕且存在。该退出延迟不是渲染失败。
+
+## 未覆盖 / 不能据此宣称
+
+- **没有**当前 7 个官方包逐一实机加载/编辑/保存/导出的全量产物。
+- **没有**真实编辑器里 AddParticle/AddText/AddObject 自定义 `nativeType` 参数面板的实机 fixture；四类面板目前只有 Core 无头测试中的 `PropertyInfo` 代理验证。
+- NoiseProbe 只跑了星形 + 圆形 mask 的 inside/outside；没有重跑 text mask、多实例 per-target-tag、多 mask cutoff 图形对照或位移/glow 外漏的像素断言。
+- 这些剩余项仍属于 `docs/KNOWN-ISSUES.md` 的发布阻断项；本证据只关闭“当前候选至少能在隔离游戏中走通兼容路径、并跑通两个遮罩场景”。

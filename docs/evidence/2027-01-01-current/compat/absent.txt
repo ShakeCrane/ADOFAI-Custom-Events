@@ -1,0 +1,7 @@
+START absent
+PASS editor initialized
+PASS no event carriers
+PASS provider not installed
+PASS missing provider byte-identical save
+PASS archive contains object dependency
+DONE

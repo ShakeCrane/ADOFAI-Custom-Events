@@ -17,7 +17,7 @@
 
 ## 仍未闭合的发布阻断项
 
-- 当前 HEAD 的隔离实机/截图证据（尤其 NoiseField 新遮罩与四类面板真实编辑器行为）。
+- **新增当前候选实机证据（部分闭合）**：`docs/evidence/2027-01-01-current/`。`test_game.ps1` 在一次性游戏副本上全模式 PASS（旧 2.0 包/旧谱兼容、save、world、absent、restore）；`PEV.NoiseProbe` 跑通 `star-mask-inside` / `star-mask-outside` 并产出截图/报告（DONE）。**仍缺**：当前 7 个官方包逐一实机全链路、AddParticle/AddText/AddObject 的真实 `nativeType` 参数面板 fixture、text/multi-tag/cutoff/glow 外漏的图形断言。
 - `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
 - 文档中仍有少量历史措辞；Core 测试/固定 GameDir 哈希尚未接入托管 CI（当前 CI 只覆盖 Studio）。

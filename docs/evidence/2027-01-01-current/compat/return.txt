@@ -1,0 +1,20 @@
+START return
+PASS editor initialized
+PASS three script types restored with disabled action
+PASS export includes scripts
+scripts events=4;decos=0;catalog=61;audio=0.5;time=1;orthographic=6.25
+scripts hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+PASS new script applied camera zoom
+PASS native comment retained
+PASS native undo
+PASS no extra root inserted
+files=main.adofai
+edit events=1;decos=0;catalog=57;audio=0.5;time=0;orthographic=5
+edit hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+PASS play mode entered
+play events=1;decos=0;catalog=57;audio=0.5;time=1;orthographic=5
+play hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+PASS play mode exited
+back events=1;decos=0;catalog=57;audio=0.5;time=0;orthographic=5
+back hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+DONE

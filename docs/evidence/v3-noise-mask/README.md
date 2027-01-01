@@ -1,4 +1,7 @@
-# NoiseField 3.0 隔离实机证据（最终 bundle）
+# NoiseField 3.0 隔离实机证据（旧 Stencil 构建；历史，已被后续证据取代）
+
+> **2027-01-01：** 本目录对应旧 Stencil 实现（`1a38a20` 时代），不代表当前 `19b53b3` 之后的
+> 原生遮罩合成实现。当前候选的新证据在 [../2027-01-01-current/README.md](../2027-01-01-current/README.md)。
 
 全部 PNG 未修改，来自 `tests/PEV.NoiseProbe` 在一次性 `%TEMP%\PEV-Probe-*` 荒岛游戏副本中通过
 `Camera.Render()` 写入 RT 后 `ReadPixels`。测试使用 **3.0.0 正式构建** 的
