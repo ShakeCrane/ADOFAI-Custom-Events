@@ -18,7 +18,7 @@
 ## 仍未闭合的发布阻断项
 
 - **新增当前候选实机证据（部分闭合）**：`docs/evidence/2027-01-01-current/`。`test_game.ps1` 在一次性游戏副本上全模式 PASS（旧 2.0 包/旧谱兼容、save、world、absent、restore）；`PEV.NoiseProbe` 跑通 `star-mask-inside` / `star-mask-outside` 并产出截图/报告（DONE）。**仍缺**：当前 7 个官方包逐一实机全链路、AddParticle/AddText/AddObject 的真实 `nativeType` 参数面板 fixture、text/multi-tag/cutoff/glow 外漏的图形断言。
-- `test_game.ps1 -Diagnostics` 在当前源码失败：`IncludeDiagnostics=true` 的旧 `Diagnostics/BridgeProbes.cs` 与 `V2Harness.cs` 仍引用已迁走的 `PEV.Bridge`/`PEV.Output` 命名空间（CS0234 ×3），所以当前 7 包 diagnostics suite 还跑不出来；需要把诊断源码迁到 Host 或清理。
+- `test_game.ps1 -Diagnostics` 在当前源码失败：`IncludeDiagnostics=true` 的旧 `Diagnostics/BridgeProbes.cs` 与 `V2Harness.cs` 仍引用已迁走的 `PEV.Bridge`/`PEV.Output` 命名空间（CS0234 ×3）。而且 [V2Harness.cs](../src/PEV.Core/Diagnostics/V2Harness.cs) 的 `V2-BOOT-PURE` 断言还把 `CoreVersion == "2.1.0"` 写死，说明它是 2.1 时代考试台，不只是编译坏了。**当前 7 包实机 suite 需要新写一个小型 3.0 探针，不要修旧套件。**
 - `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
 - 文档中仍有少量历史措辞；Core 测试/固定 GameDir 哈希尚未接入托管 CI（当前 CI 只覆盖 Studio）。
