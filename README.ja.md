@@ -42,7 +42,7 @@
 
 ## 公式 `.event` パッケージ
 
-このビルドの 7 パッケージは `dist/release-3.0.0/` に生成されます。既存の譜面では元のパッケージを保持してください。
+このビルドは `dist/release-3.0.0/` に Core ZIP、Studio ZIP、7 パッケージ、`SHA256SUMS.txt` を生成します。既存の譜面では元のパッケージを保持してください。
 
 | パッケージ | 階層 | 概要 |
 |---|---|---|
@@ -59,7 +59,7 @@
 ## 導入と使い方
 
 1. *A Dance of Fire and Ice* に [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21) を導入します。
-2. ビルドした `dist/release-3.0.0/PEV.Core-3.0.0.zip` を UMM の **Mods** タブにドラッグ＆ドロップします。
+2. **新しくローカルビルドした** `dist/release-3.0.0/PEV.Core-3.0.0.zip` を UMM の **Mods** タブにドラッグ＆ドロップします。`v3.0.0` 正式版は未発表です。古いキャッシュや撤回済みの 3.0.0 アーカイブは使わないでください。公開済み版は [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases) を参照してください。
 3. 使用したい `.event` ファイルを `level.adofai` と同じ譜面フォルダに配置し、エディタで譜面を開きます。
 4. ライト層 `.event` はそのまま自動読み込みされます。ネイティブ層 `.event` を初めて読み込む際は、表示されるイベント名と SHA-256 を確認して一度承認すれば次回以降は確認なしで動作します。
 
@@ -83,18 +83,25 @@ docs/                     # アーキテクチャ基準・開発ガイド・サ�
 
 ## ビルドとテスト
 
-必要環境：.NET SDK（`net48`）、Python 3.10 以上、UMM 導入済み ADOFAI r150。
+必要環境：.NET SDK（`net48`）、Python 3.10 以上、Node.js 22.18 以上と npm、UMM 導入済み ADOFAI r150。
 
 ```powershell
 # 1. Jint / Acornima 依存ライブラリを復元
 python tools/restore_dependencies.py
 
-# 2. PEV.Core 3.0.0 リリース ZIP と全 7 種の .event をビルド
+# 2. Studio のビルド/テスト依存をインストール（チェックアウトごとに 1 回）
+cd studio
+npm ci
+cd ..
+
+# 3. 新しいディレクトリに Core + Studio + 全 7 種 .event + SHA256SUMS.txt をビルド
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
-# 3. コア純粋性ゲート（業務語彙 0 件）とパッケージ検証テストを実行
+# 4. コア純粋性ゲート（業務語彙 0 件）とパッケージ検証テストを実行
 python tools/test_v2_suite.py
 ```
+
+`build_release.py` はステージングディレクトリでビルドし、Studio ZIP に今回ビルドした 7 パッケージが埋め込まれていることを検証します。`--out` が空でない場合は古い成果物との混在を防ぐため拒否します。新しいパスを指定するか、`--replace` で全体を再構築してください。イベントパッケージを変更した後は `--sync-templates` で更新し、`template-events/` をコミットしてからクリーンチェックアウトでリリースしてください。
 
 ---
 

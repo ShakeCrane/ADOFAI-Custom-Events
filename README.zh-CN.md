@@ -47,7 +47,7 @@
 
 ## 官方 `.event` 事件包
 
-本次构建生成的七个事件在 `dist/release-3.0.0/`，与核心 ZIP 分开。旧谱应保留原版包和内容指纹。[开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)说明旧调色包的外部素材如何补交。
+本次构建在 `dist/release-3.0.0/` 产出核心 ZIP、Studio ZIP、七个事件包与 `SHA256SUMS.txt`，事件包与核心分开存放。旧谱应保留原版包和内容指纹。[开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md)说明旧调色包的外部素材如何补交。
 
 | 事件包 | 档位 | 说明 |
 |---|---|---|
@@ -64,7 +64,7 @@
 ## 安装与使用
 
 1. 为《冰与火之舞》安装 [Unity Mod Manager（UMM）](https://www.nexusmods.com/site/mods/21)。
-2. 将下方构建产生的 `dist/release-3.0.0/PEV.Core-3.0.0.zip` 拖入 UMM 的 **Mods** 标签页。已上线的版本见 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)。
+2. 将一份**全新本地构建**产生的 `dist/release-3.0.0/PEV.Core-3.0.0.zip` 拖入 UMM 的 **Mods** 标签页。`v3.0.0` 正式版尚未发布，请勿使用旧缓存或已撤回的 3.0.0 压缩包。已上线版本见 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)。
 3. 将谱面所需的 `.event` 文件放到 `level.adofai` 同级目录下，用编辑器打开谱面即可。
 4. 轻量档 `.event` 直接静默加载；首次遇到新的原生档 `.event` 时，核对事件名与 SHA-256 指纹并同意一次即可永久放行。
 
@@ -88,18 +88,25 @@ docs/                     # 架构基线报告、2.0 开发指南与第三方许
 
 ## 从源码构建与测试
 
-环境要求：.NET SDK（`net48`）、Python 3.10+、本地已安装 UMM 的 ADOFAI r150。
+环境要求：.NET SDK（`net48`）、Python 3.10+、Node.js 22.18+ 与 npm、本地已安装 UMM 的 ADOFAI r150。
 
 ```powershell
 # 1. 还原 Jint / Acornima 依赖
 python tools/restore_dependencies.py
 
-# 2. 构建 PEV.Core 3.0.0 安装包及七个独立 .event 包
+# 2. 安装 Studio 构建/测试依赖（每个检出一次）
+cd studio
+npm ci
+cd ..
+
+# 3. 在全新目录中构建 Core + Studio + 七个 .event 包 + SHA256SUMS.txt
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
-# 3. 运行纯净度门禁（核心/契约零业务词）与事件包校验测试
+# 4. 运行纯净度门禁（核心/契约零业务词）与事件包校验测试
 python tools/test_v2_suite.py
 ```
+
+`build_release.py` 先在暂存目录构建，并校验 Studio ZIP 内嵌的是刚构建出的七个包；若 `--out` 目录非空会拒绝构建，避免新旧混装。请换新路径，或显式加 `--replace` 整体重建。改动事件包后，先用 `--sync-templates` 重建并提交更新后的 `template-events/`，再从干净检出发布。
 
 ---
 

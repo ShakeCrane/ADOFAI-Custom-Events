@@ -47,7 +47,7 @@
 
 ## Official `.event` Packages
 
-The build outputs seven packages alongside the host ZIP in `dist/release-3.0.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
+The build outputs the host ZIP, the Studio ZIP, seven packages and `SHA256SUMS.txt` in `dist/release-3.0.0/`. Keep existing chart packages pinned. For old packages with undeclared external files see the [attachment example](./examples/ChartAttachment.event).
 
 | Package | Tier | Description |
 |---|---|---|
@@ -64,7 +64,7 @@ The build outputs seven packages alongside the host ZIP in `dist/release-3.0.0/`
 ## Installation & Usage
 
 1. Install [Unity Mod Manager (UMM)](https://www.nexusmods.com/site/mods/21) for *A Dance of Fire and Ice*.
-2. Drag the locally built `dist/release-3.0.0/PEV.Core-3.0.0.zip` into UMM’s **Mods** tab. See [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases) for published versions.
+2. Drag the `dist/release-3.0.0/PEV.Core-3.0.0.zip` produced by a fresh local build into UMM’s **Mods** tab. The official `v3.0.0` release is not published yet; do not use cached/withdrawn 3.0.0 archives. Published versions are under [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases).
 3. Place the `.event` files your chart uses next to `level.adofai` in the chart folder, then open the chart in the editor.
 4. Light Tier `.event` packages load immediately. The first time a Native Tier `.event` is encountered, confirm its event name and SHA-256 fingerprint once—thereafter it loads automatically.
 
@@ -88,18 +88,25 @@ docs/                     # Architecture baseline, development guide, and third-
 
 ## Building & Testing
 
-Prerequisites: .NET SDK (net48), Python 3.10+, and a local ADOFAI r150 installation with UMM.
+Prerequisites: .NET SDK (net48), Python 3.10+, Node.js 22.18+ with npm, and a local ADOFAI r150 installation with UMM.
 
 ```powershell
 # 1. Restore Jint / Acornima dependencies
 python tools/restore_dependencies.py
 
-# 2. Build PEV.Core 3.0.0 release ZIP and all 7 .event packages
+# 2. Install the Studio build/test dependencies (once per checkout)
+cd studio
+npm ci
+cd ..
+
+# 3. Build Core + Studio + 7 .event packages + SHA256SUMS.txt into a fresh directory
 python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
 
-# 3. Run purity lint (0 business terms in Core/Contracts) and package validation tests
+# 4. Run purity lint (0 business terms in Core/Contracts) and package validation tests
 python tools/test_v2_suite.py
 ```
+
+`build_release.py` builds in a staging directory and verifies that the Studio ZIP embeds the freshly built packages. It refuses a non-empty `--out` directory instead of mixing old artifacts; pass `--out` a new path or `--replace` to rebuild from scratch. After changing an event package, run with `--sync-templates` and commit the updated `template-events/` before releasing from a clean checkout.
 
 ---
 
