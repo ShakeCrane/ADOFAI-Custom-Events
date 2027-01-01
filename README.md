@@ -27,7 +27,7 @@
 - **Chart-local packages**: Keep the required `.event` files next to each chart. Declare external assets explicitly for export. Missing packages leave read-only records.
 - **Dual-tier `.event` architecture**:
   - **Light Tier (`JSON + JS`)**: Zero compilation, a few KB, runs silently in a hardened Jint sandbox with zero trust prompts.
-  - **Native Tier (embedded C# `.dll`)**: Only approve fingerprints from authors you trust. Approved modules execute inside the game process. Rejected modules stay inactive.
+- **Native Tier (embedded C# `.dll`)**: Only approve fingerprints from authors you trust. Approved modules execute inside the game process. Rejected modules stay inactive. **The current trust is a local SHA-256 fingerprint allowlist (TOFU), not a publisher signature, and it does not cover scripts/assets/entry declarations**; see [SECURITY.md](./SECURITY.md) and the independent audit.
 
 ---
 
