@@ -1,0 +1,4 @@
+# Generated specification text is compared byte-for-byte by Studio parity tests.
+# Pin LF on Windows checkouts even when core.autocrlf=true.
+docs/AI-EVENT-SPEC.md text eol=lf
+llms.txt text eol=lf

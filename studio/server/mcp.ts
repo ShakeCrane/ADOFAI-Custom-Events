@@ -284,7 +284,7 @@ server.registerTool('compile_graph', {
 })
 
 server.registerTool('simulate_script', {
-  description: 'Explicitly dry-run an event\'s JavaScript (handwritten source or compiled graph) inside an isolated Node vm sandbox mimicking frozen PEV.Core 3.0.0 pev.* APIs. Tests onCompile, onStart, onTrigger, onUpdate, onLateUpdate, onPause, onRewind state cleanup, isStartReplay guard, and onEditorPreview. Only invoke on scripts you authored or trust.',
+  description: 'UNSAFE ONLY WITH TRUSTED SOURCES: executes the event\'s JavaScript in-process through Node vm, which is NOT a security boundary. Default disabled. Set PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1 for a human who authored/audited the script to opt in. Tests onCompile/onStart/onTrigger/onUpdate/onLateUpdate/onPause/onRewind/isStartReplay/onEditorPreview.',
   inputSchema: {
     ...event,
     params: z.record(z.string(), z.unknown()).optional().describe('Optional parameter overrides merged over manifest defaults'),
@@ -298,8 +298,10 @@ server.registerTool('simulate_script', {
     testPause: z.boolean().optional().describe('Exercise onPause(true/false) (default true)'),
     testEditorPreview: z.boolean().optional().describe('Exercise onEditorPreview in a separate sandbox (default true)'),
   },
-  annotations: readOnly,
+  annotations: { readOnlyHint: false, destructiveHint: true, openWorldHint: true },
 }, async ({ name, id, ...opts }) => {
+  if (process.env.PEV_STUDIO_ALLOW_UNSAFE_SIMULATION !== '1')
+    throw Error('simulate_script is disabled: Node vm is not a sandbox for untrusted code. Use the static validator, or a human must set PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1 for self-authored/audited scripts only.')
   const { revision, project } = await workspace.open(name)
   const ev = eventsOf(project).find(e => e.id === id)
   if (!ev) throw Error('Unknown event: ' + id)

@@ -20,7 +20,7 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   })
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: process.env.STUDIO_MCP ? [process.env.STUDIO_MCP] : ['--import', 'tsx', 'server/mcp.ts'],
-    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root,
+    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root, PEV_STUDIO_ALLOW_UNSAFE_SIMULATION: '1',
       ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
   }))
 
