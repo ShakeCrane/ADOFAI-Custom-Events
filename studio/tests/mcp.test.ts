@@ -166,3 +166,38 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
     }
   }
 })
+
+test('Studio over MCP stdio: simulate_script is refused by default and prompts do not require it', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pev-mcp-default-'))
+  const client = new Client({ name: 'studio-default-test', version: '1' })
+  t.after(async () => {
+    await client.close()
+    await rm(root, { recursive: true, force: true })
+  })
+  await client.connect(new StdioClientTransport({
+    command: process.execPath,
+    args: process.env.STUDIO_MCP ? [process.env.STUDIO_MCP] : ['--import', 'tsx', 'server/mcp.ts'],
+    cwd: join(import.meta.dirname, '..'),
+    // Deliberately no PEV_STUDIO_ALLOW_UNSAFE_SIMULATION: default deployment.
+    env: { PEV_STUDIO_HOME: root, ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
+  }))
+
+  const { tools } = await client.listTools()
+  const simulate = tools.find(tool => tool.name === 'simulate_script')
+  assert.ok(simulate)
+  assert.equal(simulate.annotations?.readOnlyHint, false)
+  assert.equal(simulate.annotations?.destructiveHint, true)
+  assert.match(String(simulate.description), /disabled by default|not a security boundary/i)
+  const refused = await client.callTool({ name: 'simulate_script', arguments: { name: 'NoSuchProject', id: 'no.such.event' } })
+  assert.equal(refused.isError, true)
+  assert.match(JSON.stringify(refused.content), /simulate_script is disabled|not a sandbox/i)
+
+  const design = await client.getPrompt({ name: 'design_event', arguments: { idea: 'A short pulse' } })
+  const audit = await client.getPrompt({ name: 'audit_event', arguments: { projectName: 'NoSuchProject' } })
+  for (const prompt of [design, audit]) {
+    const body = JSON.stringify(prompt.messages)
+    assert.match(body, /Do NOT call `simulate_script` by default/)
+    assert.match(body, /PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1/)
+    assert.match(body, /not a security boundary/i)
+  }
+})
