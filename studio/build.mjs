@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readdir, readFile } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const toolsOnly = process.argv.includes('--tools-only')
@@ -8,6 +8,7 @@ if (!toolsOnly) execFileSync('dotnet', ['build', 'mod/PEV.Studio.csproj', '-c', 
 await mkdir('dist', { recursive: true })
 const staging = await mkdtemp(resolve('dist', 'build-'))
 const root = join(staging, 'PEV.Studio')
+try {
 const server = join(root, 'studio/server')
 for (const dir of [server, join(root, 'tools'), join(root, 'template-events')]) await mkdir(dir, { recursive: true })
 const contracts = (await readdir('../src/PEV.Contracts', { recursive: true }))
@@ -38,17 +39,20 @@ if (toolsOnly) {
   execFileSync(process.execPath, ['--import', 'tsx', '--test', 'tests/bridge.test.ts', 'tests/mcp.test.ts'], {
     stdio: 'inherit', env: { ...process.env, STUDIO_BRIDGE: join(server, 'bridge.mjs'), STUDIO_MCP: join(server, 'mcp.mjs') },
   })
-  process.exit(0)
+} else {
+  for (const [src, target] of [
+    ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
+    ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
+    ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
+  ]) await copyFile(src, join(root, target))
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+    [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), root, 'PEV.Studio'],
+    { stdio: 'inherit' })
+  execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c',
+    "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); names=z.namelist(); assert 'PEV.Studio/Info.json' in names and all(n.startswith('PEV.Studio/') for n in names), 'Studio ZIP root layout is wrong'; print('Studio ZIP layout OK:', len(names), 'entries')",
+    resolve('dist/PEV.Studio.zip')], { stdio: 'inherit' })
+  console.log('Built dist/PEV.Studio.zip from', root)
 }
-for (const [src, target] of [
-  ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
-  ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
-  ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
-]) await copyFile(src, join(root, target))
-execFileSync(process.platform === 'win32' ? 'python' : 'python3',
-  [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), root, 'PEV.Studio'],
-  { stdio: 'inherit' })
-execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c',
-  "import sys, zipfile; z=zipfile.ZipFile(sys.argv[1]); names=z.namelist(); assert 'PEV.Studio/Info.json' in names and all(n.startswith('PEV.Studio/') for n in names), 'Studio ZIP root layout is wrong'; print('Studio ZIP layout OK:', len(names), 'entries')",
-  resolve('dist/PEV.Studio.zip')], { stdio: 'inherit' })
-console.log('Built dist/PEV.Studio.zip from', root)
+} finally {
+  await rm(staging, { recursive: true, force: true })
+}
