@@ -37,6 +37,8 @@ namespace PEV.Core
         void ReportSchedule();
         System.Collections.Generic.IEnumerable<string> ReportDetails();
         void ReportShowIfNeeded();
+        void PalettePublishCurrentEditor();
+        void PaletteClearCurrentEditor();
         bool IsGameplayActive();
         void EnsureCameraPassRunners();
         void SyncActiveFrame();

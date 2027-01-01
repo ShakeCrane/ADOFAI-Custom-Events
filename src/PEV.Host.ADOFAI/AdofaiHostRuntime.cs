@@ -82,6 +82,14 @@ namespace PEV.Host.ADOFAI
         public void ReportSchedule() => PEV.Editor.EditorReport.Schedule();
         public System.Collections.Generic.IEnumerable<string> ReportDetails() => PEV.Editor.EditorReport.Details();
         public void ReportShowIfNeeded() => PEV.Editor.EditorReport.ShowIfNeeded();
+        public void PalettePublishCurrentEditor()
+        {
+            if (global::ADOBase.editor != null) PEV.Editor.ChartEventPalette.Publish(global::ADOBase.editor);
+        }
+        public void PaletteClearCurrentEditor()
+        {
+            if (global::ADOBase.editor != null) PEV.Editor.ChartEventPalette.Clear(global::ADOBase.editor);
+        }
 
         public bool IsGameplayActive() => GameBridgeImpl.IsGameplayActive(ADOBase.controller);
 

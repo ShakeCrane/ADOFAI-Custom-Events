@@ -321,7 +321,7 @@ namespace PEV.Loading
             definitions.Insert(0, PlaceholderEvent.Build());
             EventRegistry.RegisterAll(definitions, Plugin.Log);
             EventRegistry.PublishToGame(Plugin.Log);
-            if (chart.Editor) ChartEventPalette.Publish(ADOBase.editor);
+            if (chart.Editor) HostRuntimeGateway.Runtime.PalettePublishCurrentEditor();
         }
 
         private static bool StartPackage(PackageSnapshot package, ChartState chart)
@@ -476,8 +476,8 @@ namespace PEV.Loading
             foreach (var m in package.Events) m.IsPlaceholder = true;
             if (chart.Editor)
             {
-                Safe(() => ChartEventPalette.Clear(ADOBase.editor));
-                Safe(() => ChartEventPalette.Publish(ADOBase.editor));
+                Safe(() => HostRuntimeGateway.Runtime.PaletteClearCurrentEditor());
+                Safe(() => HostRuntimeGateway.Runtime.PalettePublishCurrentEditor());
             }
         }
 
@@ -567,7 +567,7 @@ namespace PEV.Loading
             Safe(ResourceScopeRegistry.ClearAll);
             // Host clears the seven services in the same order and isolates each failure.
             Safe(() => HostRuntimeGateway.Runtime.ClearAll());
-            Safe(() => ChartEventPalette.Clear(ADOBase.editor));
+            Safe(() => HostRuntimeGateway.Runtime.PaletteClearCurrentEditor());
             Safe(EventRegistry.ClearChart);
         }
     }
