@@ -81,6 +81,7 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
         run([sys.executable, "-B", str(REPO / "tools" / "check_host_abi.py"),
              str(host_dll), "--game-dir", game_dir])
     run([sys.executable, "-B", str(REPO / "tools" / "check_script_api.py")])
+    run([sys.executable, "-B", str(REPO / "tools" / "check_core_boundary.py")])
 
     info_json = json.dumps({
         "Id": "PEV.Core",
