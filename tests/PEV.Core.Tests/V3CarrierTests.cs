@@ -212,6 +212,34 @@ namespace PEV.Core.Tests
                 if (!entry.Matches(m)) return "declared legacy AssemblySha was not accepted";
                 return null;
             });
+            Check("V3-11 multiple trailing pev3 tokens are hidden and not resurrected on save", () => {
+                var m = V3Manifest(LevelEventType.AddDecoration); EnsureNativeCarrierInfo(LevelEventType.AddDecoration, m);
+                string tokenA = "pev3:" + DecorationCarrier.EncodeBase64Url(V3PayloadJson(m, "uid-a", ""));
+                string tokenB = "pev3:" + DecorationCarrier.EncodeBase64Url(V3PayloadJson(m, "uid-b", ""));
+                var ev = new LevelEvent(1, LevelEventType.AddDecoration);
+                ev["tag"] = "note " + tokenA + " " + tokenB;
+                var level = CreateMinimalLevelData(); ((List<LevelEvent>)level.decorations).Add(ev);
+                var summary = LevelStorage.Restore(level);
+                if (summary.Restored != 1) return "restore " + string.Join(";", summary.Problems);
+                if (ev.GetString("tag") != "note") return "live tag leaked: " + ev.GetString("tag");
+                if (!LevelStorage.TryGetData(ev, out var data) || data.Uid != "uid-b") return "wrong token selected";
+                var root = V3Encode(level);
+                var deco = (Dictionary<string, object>)((List<Dictionary<string, object>>)root["decorations"])[0];
+                if ((deco["tag"] as string) != "note " + DecorationCarrier.Pack(data)) return "encoded tag leaked: " + deco["tag"];
+                return null;
+            });
+            Check("V3-12 valid v3 row keeps a real decorationImage named pev/<eventId>", () => {
+                var level = V3NewCarrier(LevelEventType.AddDecoration, out var m, out var row, "mine", "uid-img");
+                string marker = DecorationCarrier.MarkerPrefix + m.Id;
+                row["decorationImage"] = marker;
+                var summary = LevelStorage.Restore(level);
+                if (summary.Restored != 1) return "restore " + string.Join(";", summary.Problems);
+                if (row.GetString("decorationImage") != marker) return "valid image cleared on restore";
+                var root = V3Encode(level);
+                var deco = (Dictionary<string, object>)((List<Dictionary<string, object>>)root["decorations"])[0];
+                if ((deco["decorationImage"] as string) != marker) return "valid image cleared on encode";
+                return null;
+            });
         }
     }
 }

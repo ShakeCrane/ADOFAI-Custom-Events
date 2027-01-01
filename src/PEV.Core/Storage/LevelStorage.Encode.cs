@@ -37,7 +37,8 @@ namespace PEV.Storage
             if (ev.eventType == LevelEventType.AddDecoration)
             {
                 // Only remove the exact legacy virtual marker. A real user image path is sacred.
-                if (image == DecorationCarrier.MarkerPrefix + (data.Id ?? string.Empty))
+                if (image == DecorationCarrier.MarkerPrefix + (data.Id ?? string.Empty) &&
+                    string.Equals(data.DecorationImage, image, StringComparison.Ordinal))
                     ev["decorationImage"] = string.Empty;
                 var legacy = DecorationCarrier.ReadLegacy(image, mask, out _);
                 if (legacy != null && legacy.UnparsedPayload == null && image == DecorationCarrier.MarkerPrefix + (legacy.Id ?? string.Empty))

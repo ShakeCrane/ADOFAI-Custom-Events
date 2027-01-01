@@ -95,7 +95,7 @@ namespace PEV.Storage
             int sep = trimmed.LastIndexOf(' ');
             string token = sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
             if (!token.StartsWith(PayloadPrefix, StringComparison.Ordinal)) return false;
-            userTag = sep >= 0 ? trimmed.Substring(0, sep).TrimEnd(' ') : string.Empty;
+            userTag = StripTrailingProtocolTokens(sep >= 0 ? trimmed.Substring(0, sep) : string.Empty);
             if (!TryDecodeBase64Url(token.Substring(PayloadPrefix.Length), out string json, out error) ||
                 (data = EventInstanceData.ParseBody(json, out error)) == null)
             {
@@ -116,9 +116,23 @@ namespace PEV.Storage
             return TrySplitTag(rawTag, out string user, out _, out _) ? user : (rawTag ?? string.Empty);
         }
 
+        private static string StripTrailingProtocolTokens(string text)
+        {
+            string current = text ?? string.Empty;
+            while (true)
+            {
+                string trimmed = current.TrimEnd(' ');
+                int sep = trimmed.LastIndexOf(' ');
+                string token = sep >= 0 ? trimmed.Substring(sep + 1) : trimmed;
+                if (!token.StartsWith(PayloadPrefix, StringComparison.Ordinal))
+                    return current.TrimEnd(' ');
+                current = sep >= 0 ? trimmed.Substring(0, sep) : string.Empty;
+            }
+        }
+
         public static string ComposeSerializedTag(string userTag, string token)
         {
-            string user = (userTag ?? string.Empty).TrimEnd();
+            string user = (userTag ?? string.Empty).TrimEnd(' ');
             return user.Length == 0 ? token ?? string.Empty : user + " " + token;
         }
 
