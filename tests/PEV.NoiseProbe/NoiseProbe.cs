@@ -252,13 +252,6 @@ namespace PEV.Tests
                     Write("nf_decorationImage=" + (nfRow.GetString("decorationImage") ?? ""));
                     Require(string.IsNullOrEmpty(nfRow.GetString("decorationImage")), "NoiseField decorationImage is empty");
                     Require((nfRow.GetString("tag") ?? "").IndexOf("pev3:", StringComparison.Ordinal) < 0, "NoiseField live tag has no token");
-                    if (GCS.levelEventTypeString.TryGetValue(LevelEventType.AddDecoration, out var familyName) &&
-                        GCS.levelEventsInfo.TryGetValue(familyName, out var familyInfo) && familyInfo.propertiesInfo != null)
-                    {
-                        foreach (string playerField in new[] { "maskingTarget", "decorationImage" })
-                            if (familyInfo.propertiesInfo.TryGetValue(playerField, out var playerProperty))
-                                Write("native_" + playerField + "_shown=" + playerProperty.CheckIfShown(nfRow, null));
-                    }
                     Write("PASS NoiseField params updated");
                 }
                 if (masked)
@@ -292,6 +285,27 @@ namespace PEV.Tests
                     nfDeco.SetMaskingType(outside ? MaskingType.VisibleOutsideMask : MaskingType.VisibleInsideMask);
                     nfDeco.SetMaskingTarget("mask_circle");
                     Write("nf_maskingType=" + nfRow["maskingType"] + " nf_maskingTarget=" + nfRow["maskingTarget"]);
+                    // Check after maskingType is set: native ADOFAI itself hides maskingTarget
+                    // while maskingType is None. This proves PEV no longer force-hides it.
+                    if (GCS.levelEventTypeString.TryGetValue(LevelEventType.AddDecoration, out var familyName) &&
+                        GCS.levelEventsInfo.TryGetValue(familyName, out var familyInfo) && familyInfo.propertiesInfo != null)
+                    {
+                        foreach (string playerField in new[] { "maskingTarget", "decorationImage" })
+                            if (familyInfo.propertiesInfo.TryGetValue(playerField, out var playerProperty))
+                            {
+                                Write("native_" + playerField + "_shown=" + playerProperty.CheckIfShown(nfRow, playerProperty.groupName));
+                                if (playerField == "maskingTarget")
+                                {
+                                    // Native ADOFAI only shows maskingTarget when maskingType == Mask.
+                                    // Temporarily satisfy that native condition on this PEV carrier:
+                                    // before removing the host hide, this was still forced false.
+                                    object actualMaskingType = nfRow["maskingType"];
+                                    nfRow["maskingType"] = MaskingType.Mask;
+                                    Write("native_maskingTarget_shown_when_Mask=" + playerProperty.CheckIfShown(nfRow, playerProperty.groupName));
+                                    nfRow["maskingType"] = actualMaskingType;
+                                }
+                            }
+                    }
                     Write("nf_decorationTag=" + nfDeco.decorationTag + " nf_gameObject=" + nfDeco.gameObject.name);
                     Require(nfDeco.decorationTag.IndexOf("pev3:", StringComparison.Ordinal) < 0, "decorationTag has no token");
                 }
