@@ -261,7 +261,7 @@ namespace PEV.Runtime
         }
 
         private static bool Playing() => HostRuntimeGateway.Runtime.IsGameplayActive() &&
-            (ADOBase.editor == null || Editor.EditorHostImpl.IsEditorPlayMode(ADOBase.editor));
+            (ADOBase.editor == null || HostRuntimeGateway.Runtime.EditorIsPlayMode(ADOBase.editor));
 
         private void Update()
         {

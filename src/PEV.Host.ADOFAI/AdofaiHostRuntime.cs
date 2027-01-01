@@ -38,6 +38,7 @@ namespace PEV.Host.ADOFAI
         public IAudioHost Audio => _audio;
         public IOverlayHost Overlays => _overlays;
         public IControlArbitrator Controls => _controls;
+        public PEV.Contracts.Editor.IEditorHost Editor => PEV.Editor.EditorHostImpl.Instance;
 
         public void ClearOwner(string ownerId)
         {
@@ -93,6 +94,17 @@ namespace PEV.Host.ADOFAI
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
         public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);
+        public bool EditorHasUnsavedChanges(object editor) =>
+            PEV.Editor.EditorHostImpl.HasUnsavedChanges(editor as global::scnEditor);
+        public bool EditorIsPlayMode(object editor) =>
+            PEV.Editor.EditorHostImpl.IsEditorPlayMode(editor as global::scnEditor);
+        public bool EditorIsEditing(object editor) =>
+            PEV.Editor.EditorHostImpl.IsEditing(editor as global::scnEditor);
+        public bool EditorCanPlace(object editor, PEV.Model.EventManifest manifest, int floor) =>
+            PEV.Editor.EditorHostImpl.CanPlace(editor as global::scnEditor, manifest, floor);
+        public PEV.Contracts.Storage.EventUid? EditorPlace(object editor, PEV.Model.EventManifest manifest,
+            int? floor, System.Collections.Generic.IReadOnlyDictionary<string, object> initialParams) =>
+            PEV.Editor.EditorHostImpl.Place(editor as global::scnEditor, manifest, floor, initialParams);
 
         public bool IsGameplayActive() => GameBridgeImpl.IsGameplayActive(ADOBase.controller);
 

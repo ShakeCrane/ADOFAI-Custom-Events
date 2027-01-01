@@ -106,6 +106,6 @@ namespace PEV.Core
         public IAudioHost Audio => HostRuntimeGateway.Runtime.Audio;
         public IOverlayHost Overlays => HostRuntimeGateway.Runtime.Overlays;
         public IControlArbitrator Controls => HostRuntimeGateway.Runtime.Controls;
-        public IEditorHost Editor => EditorHostImpl.Instance;
+        public IEditorHost Editor => HostRuntimeGateway.Runtime.Editor;
     }
 }

@@ -301,7 +301,7 @@ namespace PEV.Core
             if (gate == null || gate.Pending.Count == 0) return;
             var req = gate.Pending[0];
 
-            bool hasUnsaved = Editor.EditorHostImpl.HasUnsavedChanges(ADOBase.editor);
+            bool hasUnsaved = HostRuntimeGateway.Runtime.EditorHasUnsavedChanges(ADOBase.editor);
 
             GUILayout.Space(6);
             GUILayout.Label($"原生 DLL 授权（剩余 {gate.Pending.Count} 组） · " +

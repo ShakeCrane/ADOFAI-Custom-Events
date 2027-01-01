@@ -37,17 +37,17 @@ namespace PEV.Editor
             {
                 if (!EventRegistry.TryGetByType(eventType, out var manifest)) return true;
                 var editor = ADOBase.editor;
-                if (manifest.IsPlaceholder || !EditorHostImpl.IsEditing(editor)) return false;
+                if (manifest.IsPlaceholder || !HostRuntimeGateway.Runtime.EditorIsEditing(editor)) return false;
                 int? floor = null;
                 if (editor.selectedFloors?.Count == 1)
                 {
                     var selected = editor.selectedFloors[0];
-                    if (selected == null || !EditorHostImpl.CanPlace(editor, manifest, selected.seqID)) return false;
+                    if (selected == null || !HostRuntimeGateway.Runtime.EditorCanPlace(editor, manifest, selected.seqID)) return false;
                     floor = selected.seqID;
                 }
                 if (!manifest.DecorationBacked) return floor.HasValue;
                 // A decoration without a selected tile uses the editor's camera-centred placement.
-                EditorHostImpl.Place(editor, manifest, floor, null);
+                HostRuntimeGateway.Runtime.EditorPlace(editor, manifest, floor, null);
                 return false;
             }
         }

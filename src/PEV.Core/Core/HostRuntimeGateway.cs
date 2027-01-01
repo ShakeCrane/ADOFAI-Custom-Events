@@ -2,6 +2,7 @@ using System;
 using System.Reflection;
 using System.Threading;
 using PEV.Contracts.Arbitration;
+using PEV.Contracts.Editor;
 using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
 using PEV.Contracts.Output;
@@ -22,6 +23,7 @@ namespace PEV.Core
         IAudioHost Audio { get; }
         IOverlayHost Overlays { get; }
         IControlArbitrator Controls { get; }
+        IEditorHost Editor { get; }
 
         /// <summary>Revokes one owner from every service in the historical order; each step is isolated.</summary>
         void ClearOwner(string ownerId);
@@ -41,6 +43,12 @@ namespace PEV.Core
         void PaletteClearCurrentEditor();
         bool ExportManifestHasExtension(object level);
         void WriteChartAtomic(string path, string text);
+        bool EditorHasUnsavedChanges(object editor);
+        bool EditorIsPlayMode(object editor);
+        bool EditorIsEditing(object editor);
+        bool EditorCanPlace(object editor, PEV.Model.EventManifest manifest, int floor);
+        PEV.Contracts.Storage.EventUid? EditorPlace(object editor, PEV.Model.EventManifest manifest,
+            int? floor, System.Collections.Generic.IReadOnlyDictionary<string, object> initialParams);
         bool IsGameplayActive();
         void EnsureCameraPassRunners();
         void SyncActiveFrame();

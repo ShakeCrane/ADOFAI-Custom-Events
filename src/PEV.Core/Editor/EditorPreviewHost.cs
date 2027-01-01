@@ -80,7 +80,7 @@ namespace PEV.Editor
             {
                 if (pkg.NativeModule != null)
                 {
-                    var session = pkg.NativeModule.CreateEditorPreview(EditorHostImpl.Instance);
+                    var session = pkg.NativeModule.CreateEditorPreview(CoreServices.Instance.Editor);
                     if (session != null)
                         Previews.Add(new ActivePreview { Package = pkg, Session = session });
                 }
@@ -160,7 +160,7 @@ namespace PEV.Editor
             var editor = ADOBase.editor;
             if (editor == null) return;
 
-            bool playing = EditorHostImpl.IsEditorPlayMode(editor);
+            bool playing = HostRuntimeGateway.Runtime.EditorIsPlayMode(editor);
             if (playing)
             {
                 if (!_wasPlaying)
@@ -207,7 +207,7 @@ namespace PEV.Editor
 
         private static void SyncSelectionToPreviews()
         {
-            var selected = EditorHostImpl.Instance.SelectedInstances;
+            var selected = CoreServices.Instance.Editor.SelectedInstances;
             string fp = selected.Count == 0
                 ? ""
                 : string.Join("|", selected.Select(s => s.Uid.Value));
@@ -258,7 +258,7 @@ namespace PEV.Editor
         {
             if (Previews.Count == 0) return;
             var editor = ADOBase.editor;
-            if (!EditorHostImpl.IsEditing(editor)) return;
+            if (!HostRuntimeGateway.Runtime.EditorIsEditing(editor)) return;
 
             float dt = Time.unscaledDeltaTime;
             foreach (var p in Previews)

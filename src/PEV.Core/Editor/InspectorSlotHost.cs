@@ -63,7 +63,7 @@ namespace PEV.Editor
             foreach (var pkg in ChartPackages.Active)
             {
                 if (pkg.NativeModule == null) continue;
-                var widget = pkg.NativeModule.CreateInspectorWidget(EditorHostImpl.Instance);
+                    var widget = pkg.NativeModule.CreateInspectorWidget(CoreServices.Instance.Editor);
                 if (widget == null) continue;
                 Widgets.Add(new MountedWidget { PackageId = pkg.PackageId, Widget = widget });
             }
@@ -86,7 +86,7 @@ namespace PEV.Editor
         {
             if (Widgets.Count == 0) return;
             var editor = ADOBase.editor;
-            bool active = EditorHostImpl.IsEditing(editor);
+                bool active = HostRuntimeGateway.Runtime.EditorIsEditing(editor);
             if (!active)
             {
                 if (_lastSelectionFingerprint.Length > 0)
@@ -234,7 +234,7 @@ namespace PEV.Editor
         {
             if (Widgets.Count == 0) return;
             var editor = ADOBase.editor;
-            if (!EditorHostImpl.IsEditing(editor)) return;
+                if (!HostRuntimeGateway.Runtime.EditorIsEditing(editor)) return;
 
             var safeArea = new Rect(16f, 64f, Mathf.Max(200f, Screen.width - 32f), Mathf.Max(200f, Screen.height - 128f));
             foreach (var w in Widgets)

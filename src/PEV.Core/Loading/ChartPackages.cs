@@ -152,7 +152,7 @@ namespace PEV.Loading
         internal static void FlushEditorChanges(scnEditor editor)
         {
             if (_current?.EditorDirty != true || _loading != null || Exporting || _refreshing ||
-                !IsCurrent(editor.levelData) || !EditorHostImpl.IsEditing(editor)) return;
+            !IsCurrent(editor.levelData) || !HostRuntimeGateway.Runtime.EditorIsEditing(editor)) return;
             RefreshActive(_current.Level);
         }
 
