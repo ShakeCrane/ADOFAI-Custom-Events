@@ -1,5 +1,8 @@
 # ADOFAI Custom Events（`PEV.Core 3.0.0`）
 
+> **Status (2027-01-02):** the previous `v3.0.0` Release has been withdrawn; `3.0.0` is reserved for the next release that satisfies the [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md). The old `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md` are historical snapshots, not current promises. `v3.0.0-rc.1` is a historical pre-release and is not supported for new charts.
+
+
 <p align="center">
   <a href="./README.md">English</a> |
   <a href="./README.zh-CN.md">简体中文</a> |

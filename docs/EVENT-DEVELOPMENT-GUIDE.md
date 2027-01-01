@@ -1,5 +1,8 @@
 # PEV 3.0.0 开发指南：`.event` 协议 v2
 
+> **历史开发指南（2027-01-02）**：本文是 pev2 时代内容，仍把装饰写成只用 AddDecoration、把 decorationImage/maskingTarget 当作内核隐藏载体；这些已不符合 pev3/四类载体。当前唯一开发者契约是 [TRANSLATOR-CONTRACT.md](./TRANSLATOR-CONTRACT.md)。
+
+
 > 事件的图标、参数、运行逻辑与专属面板由包提供。需要脱离事件独立保存和运行的数据，见[平级对象模块](./LTS-DECISION.md#4-以后加非事件对象只留三个接点)。
 
 ---

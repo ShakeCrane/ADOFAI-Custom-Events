@@ -6,6 +6,8 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 
 `3.0.0` is **reserved** for the next release that passes the Contract gates. The 2026-12-31 `v3.0.0` Release was withdrawn on 2027-01-01.
 
+`v3.0.0-rc.1` is a historical pre-release and is **not supported** for charts; its old event locks are not part of the current compatibility list.
+
 ### Added
 
 - Translator Contract 1 (`docs/TRANSLATOR-CONTRACT.md`).
