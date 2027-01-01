@@ -377,7 +377,8 @@ namespace PEV.Core
 
         private static string PrepareFile(string path)
         {
-            if (string.IsNullOrEmpty(path) || _creating == null || !Editor.ExportManifest.HasExtension(_creating.levelData))
+                if (string.IsNullOrEmpty(path) || _creating == null ||
+                    !HostRuntimeGateway.Runtime.ExportManifestHasExtension(_creating.levelData))
                 return path;
             try
             {

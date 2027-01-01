@@ -39,6 +39,7 @@ namespace PEV.Core
         void ReportShowIfNeeded();
         void PalettePublishCurrentEditor();
         void PaletteClearCurrentEditor();
+        bool ExportManifestHasExtension(object level);
         bool IsGameplayActive();
         void EnsureCameraPassRunners();
         void SyncActiveFrame();

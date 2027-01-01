@@ -85,7 +85,7 @@ namespace PEV.Loading
                 // Keep the host's normal path, notification and dirty-state handling.
                 if (RDFile.ReadAllText(path, encoding) != text) WriteAtomic(path, text, encoding);
             }
-            else if (current && ExportManifest.HasExtension(attempt.Level))
+            else if (current && HostRuntimeGateway.Runtime.ExportManifestHasExtension(attempt.Level))
                 WriteAtomic(path, text, encoding);
             else RDFile.WriteAllText(path, text, encoding);
             if (current) attempt.Written = true;
