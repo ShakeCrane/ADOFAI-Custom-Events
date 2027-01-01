@@ -41,6 +41,8 @@ namespace PEV.Core
         void ReportShowIfNeeded();
         void PalettePublishCurrentEditor();
         void PaletteClearCurrentEditor();
+        void InspectorSlotClear();
+        void InspectorSlotRebuild();
         bool ExportManifestHasExtension(object level);
         void WriteChartAtomic(string path, string text);
         bool EditorHasUnsavedChanges(object editor);

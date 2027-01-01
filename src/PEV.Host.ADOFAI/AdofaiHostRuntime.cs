@@ -91,6 +91,8 @@ namespace PEV.Host.ADOFAI
         {
             if (global::ADOBase.editor != null) PEV.Editor.ChartEventPalette.Clear(global::ADOBase.editor);
         }
+        public void InspectorSlotClear() => PEV.Editor.InspectorSlotHost.Clear();
+        public void InspectorSlotRebuild() => PEV.Editor.InspectorSlotHost.RebuildFromActivePackages();
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
         public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);
