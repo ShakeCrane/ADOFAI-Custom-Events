@@ -13,7 +13,7 @@
 - v2→v3 首次保存前：原谱一包含 `pev2:` 就在原文件旁写入 `.pev3-migration.bak`（即使新文本仍有混合残留也不漏），已有备份不覆盖；先写临时副本、校验长度、再 Move，失败则中止写谱。此路径尚无独立自动测试。
 - 本地可复现构建：Core ZIP/Studio ZIP 固定时间戳；所有 Core/Host/事件 csproj 显式 `<Deterministic>true</Deterministic>`；**强制全量重建两次**后 `PEV.Core-3.0.0.zip` 与 7 个事件包逐字节一致，已同步模板。尚无固定 GameDir 程序集哈希记录。
 - Host 公开 API 3.0.0 baseline 已加入：`tools/check_host_abi.py` + `tools/abi/PEV.Host.ADOFAI-3.0.0.txt`（717 entries），并接入 `build_release.py`；当前构建通过 `PEV.Host.ADOFAI public ABI OK`。JS `pev.*` 3.0.0 baseline 已加入：`tools/abi/PEV.Script-3.0.0.json`（21 signatures / 9 callbacks），由 Studio parity 测试强制只增不减；测试 70/70。
-- 新增 `.github/workflows/studio-ci.yml`：Windows runner 上 `npm ci` → `npm test` → `check_script_api.py`。**Core/Host ABI、Unity/实机与 Core 测试仍未接入托管 CI**（runner 没有 ADOFAI 程序集）。
+- 新增 `.github/workflows/studio-ci.yml`：Windows runner 上 `npm ci` → `npm test` → `check_script_api.py`。GitHub Actions 已实际运行并成功（`c87a521`、`baa37c2`、`d9a35ce` 等；最新 `f1d38a9` 触发）。**Core/Host ABI、Unity/实机与 Core 测试仍未接入托管 CI**（runner 没有 ADOFAI 程序集）。
 
 ## 仍未闭合的发布阻断项
 
@@ -21,7 +21,7 @@
 - `test_game.ps1 -Diagnostics` 在当前源码失败：`IncludeDiagnostics=true` 的旧 `Diagnostics/BridgeProbes.cs` 与 `V2Harness.cs` 仍引用已迁走的 `PEV.Bridge`/`PEV.Output` 命名空间（CS0234 ×3）。而且 [V2Harness.cs](../src/PEV.Core/Diagnostics/V2Harness.cs) 的 `V2-BOOT-PURE` 断言还把 `CoreVersion == "2.1.0"` 写死，说明它是 2.1 时代考试台，不只是编译坏了。**当前 7 包实机 suite 需要新写一个小型 3.0 探针，不要修旧套件。**
 - `Native` 逃生口的公开承诺边界；`pev.*` 基线目前由 Studio test 与 `tools/check_script_api.py`（`build_release.py` 调用）校验，尚未接入 MCP 的运行时读取。
 - 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
-- 文档中仍有少量历史措辞；Core 测试/固定 GameDir 哈希尚未接入托管 CI（当前 CI 只覆盖 Studio）。
+- 文档中仍有少量历史措辞；Core 测试/固定 GameDir 哈希尚未接入托管 CI。
 - 真实的新 `3.0.0` Release/标签尚未重建；在以上闭合前只保留 `v3.0.0-rc.1`。
 
 ## 已撤销
