@@ -10,12 +10,13 @@
 - 7 个 manifest 增加 `legacyContentSha256V1`（2.0/2.1/撤回 3.0 旧内容指纹）；ChartDependencies 的锁选择接受白名单旧指纹。V3-09 测试通过。
 - NoiseField 增加最终 keep-mask、per-mask alphaCutoff 阈值化、per-target-tag alpha mask；bundle 已由 Unity 重建并核对 10 个 kernel。新增 8 个静态/CPU 合约测试通过。
 - 四类原生参数面板按 manifest.NativeDecorationType 泛化；新增 NF01–NF05 五个无头测试（111/111 通过）。
+- v2→v3 首次保存前：若原谱包含 `pev2:` 且新文本已清除，Core 在原文件旁写入 `.pev3-migration.bak`，已有备份不覆盖；如果备份失败则中止写入。此路径尚无独立自动测试。
 
 ## 仍未闭合的发布阻断项
 
 - 当前 HEAD 的隔离实机/截图证据（尤其 NoiseField 新遮罩与四类面板真实编辑器行为）。
 - Host 公开 API/JS `pev.*` ABI 基线与版本身份冻结；`Native` 逃生口的公开承诺边界。
-- 旧 `pev2:` 自动迁移有备份/回滚；信任模型（只按 DLL 集合哈希）；全局资源压力。
+- 旧 `pev2:` 自动迁移备份已落代码，仍需真实旧谱实机验证；信任模型（只按 DLL 集合哈希）；全局资源压力。
 - 文档中没有同步的新旧结论/哈希/坏链接、旧报告横幅、发布构建重演与 CI。
 - 真实的新 `3.0.0` Release/标签尚未重建；在以上闭合前只保留 `v3.0.0-rc.1`。
 

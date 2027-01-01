@@ -49,6 +49,31 @@ namespace PEV.Loading
         {
             var attempt = _attempt;
             bool current = attempt != null && ChartPackages.SamePath(attempt.Target, path);
+            if (current && File.Exists(path))
+            {
+                // The v2 decoration carrier is erased from the live document during its first
+                // v3 save. Keep the untouched pre-migration chart next to it so a user can
+                // always reopen the old binding; never overwrite an existing backup.
+                string before = RDFile.ReadAllText(path, encoding);
+                if (before.IndexOf("pev2:", StringComparison.Ordinal) >= 0 &&
+                    text.IndexOf("pev2:", StringComparison.Ordinal) < 0)
+                {
+                    string backup = path + ".pev3-migration.bak";
+                    if (!File.Exists(backup))
+                    {
+                        try
+                        {
+                            File.Copy(path, backup, false);
+                            Plugin.Log("Saved pre-migration chart backup: " + backup);
+                        }
+                        catch (IOException) when (File.Exists(backup)) { }
+                        catch (Exception e)
+                        {
+                            throw new IOException("PEV migration backup failed; chart was not written: " + e.Message, e);
+                        }
+                    }
+                }
+            }
             if (current && ChartPackages.SamePath(EditorNewLevelPatch.PreparedPath, path))
             {
                 // Keep the host's normal path, notification and dirty-state handling.
