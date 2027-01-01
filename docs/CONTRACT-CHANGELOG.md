@@ -36,3 +36,10 @@
 - AI 规范纠正：动作载体前缀为 `@PEV2 `（不是 `pev2:`）；用户 tag 的尾部空格分隔 `pev3:` token 为保留载体语法；`IExportAssetProvider` 说明明确 `Initialize` 收到非空 `ExportScope`/`ScopedServices`、`CollectExportAssets(instances)` 只接收快照、用 `core.HasCapability("scope.export-only")` 判定导出只读上下文；`llms.txt` 改指发布包名并把 2.x 指南标历史。
 - 构建工具收紧：工作树有改动（含未跟踪文件）默认拒绝构建，`--allow-dirty` 仅用于本地非发布候选且输出标记为非 release-ready；`--replace` 仅允许内容全部为已知 `release-<version>` 构件的项目目录，按路径/类型/大小/SHA-256 校验并发改动；`--sync-templates` 与生成文档失败回滚；空目录 ZIP 拒绝。候选 x 由 `4c7f81a` 干净树重建，Core `5993E18F…`、Studio `B878AE08…`，9 构件 + SHA256SUMS 与证据一致。
 - 当前门禁数字更新：Core **116/116**、Studio 带游戏 **72/72** / 无游戏 **70 pass + 2 skip**、Python **17/17**（构建后）、mask **8/8**、Contracts **497/621**、Host **762**、JS **21+9**；其余未闭合阻断不变，`3.0.0` 仍未发布。
+
+## 2027-01-02 — 候选 y 的纠正与补强（仍未发布）
+
+- 显式 `Enum:` 的宿主规范化：解析器把可解析的显式枚举规范化为 `Enum:<AssemblyQualifiedName>`（`ParamSpec.HostEnumQualifiedName`）再交给真实 `PropertyInfo`，短名/别名/部分程序集限定不再停留在 Core 接受域；无法解析、非枚举、未定义成员/整型、浮点/数字字符串/组合字符串默认值在解析期拒绝；缺失默认仅在枚举值 0 已定义时规范化为其成员名；旧式 AQN + options 回退在解析期用 `ValidOptions` 校验。真实 `PropertyInfo` 构造器仍未被 headless 116 项测试直接调用，官方 r152 实机日志只证明既有 `Choice`/`Enum:Ease`/`File(fileKind=Video)` 发布可用。
+- 工具一致性：`pack_event` 的 runtime-only 能力比较改为 bytes↔bytes（此前 required/optional 均被放行）；Studio `validate` 将未知参数类型从 warning 升级为 error 并接受旧 `Text` 别名；`build_release` 在 git 不可用/异常时 fail-closed，`--replace` 要求顶层恰好为本版本全部已知构件（仍只按名称/类型确认，不做旧内容哈希认证），脏树/生成文档覆盖边界与空根 ZIP 仍按 KNOWN-ISSUES 披露。
+- 实机：候选 y（`3751a5d` 干净构建，Core `50592FF2…`、Studio `BD3FA94F…`）第 2 次 `test_game` 9 模式通过、NoiseProbe 5 场景通过；第 1 次 `test_game` 在 `create` 报告 DONE 后发生 UnityPlayer 退出期崩溃（非零退出码），该事实已记入当前证据 README，未隐瞒。Core 116、Studio 72、Python 17、mask 8 在 y 源码上通过；计时测试仍有偶发超时，72/72 不是稳定门禁。
+- 新确认的需主创决策/残余：NoiseField 官方 manifest `hideNative:["blendMode"]`；旧锁 legacy 白名单由包自报可被同 `packageId` 包复制；LTS 支持窗口仍 provisional；四类原生实机 UI、NoiseField GPU/像素、真实旧 2.0/2.1 锁与 `.pev3-migration.bak`、公开旧 Latest/rc.1 资产、TrustGate 撤销、opt-in 宿主逃逸、全局资源预算、Host API/HOWTO/buildNative、CI/SBOM/签名/provenance 均未闭合，`3.0.0` 不发布、不称 LTS。

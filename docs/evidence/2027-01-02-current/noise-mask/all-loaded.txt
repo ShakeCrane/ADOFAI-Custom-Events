@@ -22,5 +22,5 @@ PASS NoiseField params updated
 decoration_rows=1
 alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
 PASS camera available
-screenshot=D:\Project\pev-noise-evidence-20270106x\all-loaded.png
+screenshot=D:\Project\pev-noise-evidence-20270106y\all-loaded.png
 DONE
