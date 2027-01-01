@@ -506,6 +506,7 @@ namespace PEV.Model
             { error = $"{owner.Id}: '{name}' requires unique Choice options and a matching default"; return null; }
             if (type.StartsWith("Enum:", StringComparison.Ordinal) && !NormalizeEnum(specName: name, ownerId: owner.Id, p: p, out error))
                 return null;
+            if (!ValidateDefaultValue(name, owner.Id, p, out error)) return null;
             if (string.Equals(type, "Note", StringComparison.OrdinalIgnoreCase))
             {
                 string key = $"pev.note.{owner.Id}.{name}";
@@ -544,18 +545,8 @@ namespace PEV.Model
             }
             catch { }
             var assemblies = AppDomain.CurrentDomain.GetAssemblies();
-            foreach (var assembly in assemblies)
-            {
-                if (assembly.IsDynamic) continue;
-                if (!string.IsNullOrEmpty(assemblyName) &&
-                    !string.Equals(assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase)) continue;
-                try
-                {
-                    Type direct = assembly.GetType(typeName, false);
-                    if (direct != null) return direct;
-                }
-                catch { }
-            }
+            // Built-in aliases are resolved before any global type scan: a third-party
+            // assembly defining a global `enum Ease` must not hijack the game's alias.
             string aliasName = typeName == "Ease" ? "DG.Tweening.Ease"
                 : typeName == "ParticleArcMode" ? "UnityEngine.ParticleSystemShapeMultiModeValue" : null;
             if (aliasName != null)
@@ -572,6 +563,18 @@ namespace PEV.Model
                     }
                     catch { }
                 }
+            }
+            foreach (var assembly in assemblies)
+            {
+                if (assembly.IsDynamic) continue;
+                if (!string.IsNullOrEmpty(assemblyName) &&
+                    !string.Equals(assembly.GetName().Name, assemblyName, StringComparison.OrdinalIgnoreCase)) continue;
+                try
+                {
+                    Type direct = assembly.GetType(typeName, false);
+                    if (direct != null) return direct;
+                }
+                catch { }
             }
             if (!typeName.Contains("."))
             {
@@ -611,10 +614,13 @@ namespace PEV.Model
                 error = $"{ownerId}: '{specName}' type '{enumName}' is not an enum";
                 return false;
             }
-            // Real PropertyInfo calls Type.GetType on the Enum: text. Feed it a canonical
-            // assembly-qualified name for the type we just resolved, not the author's short
-            // name/alias, which the real constructor may not resolve.
-            p.HostEnumQualifiedName = "Enum:" + enumType.AssemblyQualifiedName;
+            // Real PropertyInfo calls Type.GetType on the Enum: text and special-cases the
+            // exact strings "Ease"/"ParticleArcMode" for its native dropdown prefab and
+            // localization keys. Preserve declarations the host itself resolves; only
+            // rewrite names the host could not resolve (for example a cross-assembly full
+            // name without an assembly suffix) to a canonical AQN.
+            if (!HostResolvesRawEnum(enumName, enumType))
+                p.HostEnumQualifiedName = "Enum:" + enumType.AssemblyQualifiedName;
             if (p.Default == null)
             {
                 object zero = Enum.ToObject(enumType, 0);
@@ -658,6 +664,107 @@ namespace PEV.Model
             }
             error = $"{ownerId}: '{specName}' enum default {numeric} is not defined for {enumType.Name}";
             return false;
+        }
+
+        private static bool HostResolvesRawEnum(string raw, Type enumType)
+        {
+            string text = (raw ?? string.Empty).Trim();
+            if (text == "Ease" || text == "ParticleArcMode") return true;
+            if (text.Contains(","))
+            {
+                try { return ReferenceEquals(Type.GetType(text, false), enumType); }
+                catch { return false; }
+            }
+            string assemblyName = enumType.Assembly.GetName().Name;
+            if (assemblyName == "Assembly-CSharp")
+                return string.Equals(text, enumType.FullName, StringComparison.Ordinal);
+            // Type.GetType searches the calling assembly (Assembly-CSharp) and mscorlib/System.Private.CoreLib.
+            if (assemblyName == "mscorlib" || assemblyName == "System.Private.CoreLib")
+                return string.Equals(text, enumType.FullName, StringComparison.Ordinal) ||
+                       string.Equals(text, enumType.Name, StringComparison.Ordinal);
+            return false;
+        }
+
+        private static bool ValidateDefaultValue(string specName, string ownerId, ParamSpec p, out string error)
+        {
+            error = null;
+            if (p.Type == "Choice" || p.Type.StartsWith("Enum:", StringComparison.Ordinal)) return true;
+            if (p.Default == null) return true;
+            switch (p.Type)
+            {
+                case "Float":
+                case "Rating":
+                    if (!TryFiniteSingle(p.Default, out _))
+                    { error = $"{ownerId}: '{specName}' default must be a finite number"; return false; }
+                    return true;
+                case "Int":
+                    if (!(p.Default is sbyte || p.Default is byte || p.Default is short || p.Default is ushort ||
+                          p.Default is int || p.Default is uint || p.Default is long))
+                    { error = $"{ownerId}: '{specName}' Int default must be a JSON integer"; return false; }
+                    try
+                    {
+                        long iv = Convert.ToInt64(p.Default, CultureInfo.InvariantCulture);
+                        if (iv < int.MinValue || iv > int.MaxValue)
+                        { error = $"{ownerId}: '{specName}' Int default is outside Int32 range"; return false; }
+                    }
+                    catch { error = $"{ownerId}: '{specName}' Int default is outside Int32 range"; return false; }
+                    return true;
+                case "Bool":
+                    if (!(p.Default is bool))
+                    { error = $"{ownerId}: '{specName}' Bool default must be true or false"; return false; }
+                    return true;
+                case "String":
+                case "LongString":
+                case "Color":
+                case "File":
+                    if (!(p.Default is string))
+                    { error = $"{ownerId}: '{specName}' {p.Type} default must be a string"; return false; }
+                    return true;
+                case "Vector2":
+                case "FloatPair":
+                    if (!(p.Default is List<object> pair) || pair.Count != 2 ||
+                        !TryFiniteSingle(pair[0], out _) || !TryFiniteSingle(pair[1], out _))
+                    { error = $"{ownerId}: '{specName}' {p.Type} default must be two finite numbers"; return false; }
+                    return true;
+                case "Tile":
+                    if (!(p.Default is List<object> tile) || tile.Count != 2 ||
+                        !(tile[0] is sbyte || tile[0] is byte || tile[0] is short || tile[0] is ushort ||
+                          tile[0] is int || tile[0] is uint || tile[0] is long) ||
+                        !(tile[1] is string direction) ||
+                        !Enum.GetNames(typeof(TileRelativeTo)).Contains(direction, StringComparer.Ordinal))
+                    { error = $"{ownerId}: '{specName}' Tile default must be [int, Start|ThisTile|End]"; return false; }
+                    try
+                    {
+                        long offset = Convert.ToInt64(tile[0], CultureInfo.InvariantCulture);
+                        if (offset < int.MinValue || offset > int.MaxValue)
+                        { error = $"{ownerId}: '{specName}' Tile default offset is outside Int32 range"; return false; }
+                    }
+                    catch { error = $"{ownerId}: '{specName}' Tile default offset is outside Int32 range"; return false; }
+                    return true;
+                case "Note":
+                    return true;
+                default:
+                    error = $"{ownerId}: '{specName}' has unsupported default type";
+                    return false;
+            }
+        }
+
+        private static bool TryFiniteSingle(object value, out float result)
+        {
+            result = 0f;
+            double number;
+            try
+            {
+                if (value is sbyte || value is byte || value is short || value is ushort || value is int ||
+                    value is uint || value is long || value is ulong || value is float || value is double || value is decimal)
+                    number = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+                else return false;
+                if (double.IsNaN(number) || double.IsInfinity(number) ||
+                    number < -float.MaxValue || number > float.MaxValue) return false;
+                result = (float)number;
+                return !float.IsNaN(result) && !float.IsInfinity(result);
+            }
+            catch { return false; }
         }
 
         private static List<GlobalSettingSpec> ParseSettings(JArray arr)

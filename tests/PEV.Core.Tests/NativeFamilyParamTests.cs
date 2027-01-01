@@ -442,8 +442,21 @@ namespace PEV.Core.Tests
                            (string)enumDefs[0].Params[0].Default == Enum.GetNames(typeof(DecPlacementType))[0],
                         "numeric explicit Enum default was not normalized to its member name: " + enumJsonError);
                     Assert(string.Equals(enumDefs[0].Params[0].ToPropertyDict()["type"] as string,
-                              "Enum:" + typeof(DecPlacementType).AssemblyQualifiedName, StringComparison.Ordinal),
-                        "explicit Enum did not give the host a canonical assembly-qualified type");
+                              "Enum:DecPlacementType", StringComparison.Ordinal),
+                        "host-native global enum name should be preserved for the real PropertyInfo constructor");
+                    string levelMember = Enum.GetNames(typeof(ADOFAI.LevelEventType))[0];
+                    string shortNamespaced = enumJson.Replace("Enum:DecPlacementType", "Enum:LevelEventType")
+                        .Replace("\"default\": 0", "\"default\": \"" + levelMember + "\"");
+                    var shortDefs = EventManifest.ParsePackage(shortNamespaced, "types.event", out string shortError);
+                    Assert(shortDefs != null && string.Equals(shortDefs[0].Params[0].ToPropertyDict()["type"] as string,
+                              "Enum:" + typeof(ADOFAI.LevelEventType).AssemblyQualifiedName, StringComparison.Ordinal),
+                        "short name the real host cannot resolve was not rewritten to AQN: " + shortError);
+                    string easeJson = enumJson.Replace("Enum:DecPlacementType", "Enum:Ease")
+                        .Replace("\"default\": 0", "\"default\": \"OutQuad\"");
+                    var easeDefs = EventManifest.ParsePackage(easeJson, "types.event", out string easeError);
+                    Assert(easeDefs != null && string.Equals(easeDefs[0].Params[0].ToPropertyDict()["type"] as string,
+                              "Enum:Ease", StringComparison.Ordinal),
+                        "built-in Ease alias was rewritten and would lose native dropdown/localization: " + easeError);
                     foreach (string badDefaultText in new[] { "\"999\"", "\"-1\"", "\"0,1\"", "1.5" })
                     {
                         var rejectedDefault = EventManifest.ParsePackage(
@@ -464,6 +477,25 @@ namespace PEV.Core.Tests
                         "types.event", out string badDefaultError);
                     Assert(badDefault == null && !string.IsNullOrEmpty(badDefaultError),
                         "undefined numeric Enum default was accepted");
+                    string defaultJson(string paramType, string paramDefault) =>
+                        @"{ ""schema"": 2, ""packageId"": ""com.test.defaults"", ""version"": ""1.0.0"",
+                          ""runtime"": { ""tier"": ""script"", ""script"": ""main.js"" },
+                          ""events"": [{ ""id"": ""com.test.defaults.ev"", ""kind"": ""decoration"", ""name"": { ""en"": ""Defaults"" },
+                            ""params"": [{ ""name"": ""v"", ""type"": """ + paramType + @""", ""default"": " + paramDefault + @" }] }] }";
+                    foreach (var badShape in new[] {
+                        new[] { "Float", "\"abc\"" }, new[] { "Int", "\"abc\"" }, new[] { "Int", "1.5" },
+                        new[] { "Bool", "\"true\"" }, new[] { "Bool", "1" }, new[] { "Vector2", "[1]" },
+                        new[] { "Vector2", "[\"x\",0]" }, new[] { "FloatPair", "[1,\"x\"]" },
+                        new[] { "Tile", "[0,\"Nope\"]" }, new[] { "String", "[]" }, new[] { "File", "1" }, new[] { "Color", "123" } })
+                    {
+                        var parsedDefault = EventManifest.ParsePackage(defaultJson(badShape[0], badShape[1]),
+                            "defaults.event", out string shapeError);
+                        Assert(parsedDefault == null && !string.IsNullOrEmpty(shapeError),
+                            "malformed " + badShape[0] + " default accepted: " + badShape[1]);
+                    }
+                    var validDefaults = EventManifest.ParsePackage(defaultJson("Tile", "[0, \"ThisTile\"]"),
+                        "defaults.event", out string validDefaultError);
+                    Assert(validDefaults != null, "valid Tile default rejected: " + validDefaultError);
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();
