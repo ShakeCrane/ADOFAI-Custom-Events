@@ -28,6 +28,17 @@
 - 首次尝试因把单 DLL 内容 SHA 当成了 `AssemblySha256`（实际算法为“路径+内容”组合哈希）而 `NoiseField registered` 失败；纠正隔离副本的 `trusted-modules.json` 后两个场景均完成。失败的尝试不计入证据。
 - 探针在 `DONE` 后没有在 55 秒内退出，运行器杀掉进程；截图和报告已写完毕且存在。该退出延迟不是渲染失败。
 
+## 3. 7 包同时在场的加载验收（all-loaded）
+
+在同一个隔离副本 `scenario/` 放入候选的**全部 7 个 `.event`**，为 4 个 native 包预置对应的
+`AssemblySha256` 信任，再运行 NoiseProbe 的 `all-loaded` 模式。报告
+`noise-mask/all-loaded.txt` 逐项 `PASS registered`：`pev.black-hole`, `pev.camera-warp`,
+`pev.color-grading`, `pev.noise-field`, `pev.noise-field-state`, `pev.pulse`,
+`pev.screen-shake`, `pev.video`（7 包共 8 个官方事件），并在同一编辑器里完成
+`NoiseField row added` / `params updated` 和截图 `all-loaded.png`，结尾 `DONE`。
+
+这只证明“当前 7 包能同时被真实编辑器加载并注册”，**不等于**逐一完成了编辑/保存/导出/重开全链路。
+
 ## 未覆盖 / 不能据此宣称
 
 - **没有**当前 7 个官方包逐一实机加载/编辑/保存/导出的全量产物。

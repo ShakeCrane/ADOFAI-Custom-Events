@@ -131,6 +131,12 @@ namespace PEV.Tests
             while (!EventRegistry.TryGetById("pev.noise-field", out _) &&
                    Time.realtimeSinceStartup - wait < 8f) yield return null;
             Require(EventRegistry.TryGetById("pev.noise-field", out _), "NoiseField registered");
+            if (string.Equals(_mode, "all-loaded", StringComparison.Ordinal))
+            {
+                foreach (var id in new[] { "pev.black-hole", "pev.camera-warp", "pev.color-grading",
+                    "pev.noise-field", "pev.noise-field-state", "pev.pulse", "pev.screen-shake", "pev.video" })
+                    Require(EventRegistry.TryGetById(id, out _), "registered " + id);
+            }
 
             _editor.SelectFloor(_editor.floors[Math.Min(1, _editor.floors.Count - 1)], false);
             bool textMode = _mode.StartsWith("text", StringComparison.Ordinal);
