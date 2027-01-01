@@ -84,6 +84,70 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
     print(f"Studio ZIP cross-check OK: {len(names)} entries, {len(expected_templates)} templates match fresh packages")
 
 
+def _inventory(directory: Path) -> dict[str, int]:
+    return {p.relative_to(directory).as_posix(): p.stat().st_size
+            for p in sorted(directory.rglob("*")) if p.is_file()}
+
+
+def _replace_allowed(out_dir: Path) -> bool:
+    # Only the project's own generated release directories may be replaced. An arbitrary
+    # --out path (user documents, another project, the repository itself) is never deleted.
+    dist = (REPO / "dist").resolve()
+    return out_dir.parent == dist and out_dir.name.startswith("release-")
+
+
+def _restore_templates(backup: dict[Path, bytes | None]) -> None:
+    for path, original in backup.items():
+        try:
+            if original is None:
+                if path.exists(): path.unlink()
+            else:
+                path.write_bytes(original)
+        except Exception as e:
+            print(f"WARNING: could not restore template {path}: {e}", file=sys.stderr)
+
+
+def _publish(staging: Path, out_dir: Path, out_existed: bool, out_was_empty: bool,
+             initial_inventory: dict[str, int] | None) -> None:
+    backup = None
+    created_empty = False
+    if out_existed and not out_was_empty:
+        if not out_dir.is_dir() or _inventory(out_dir) != initial_inventory:
+            raise RuntimeError("output directory changed during build; refusing to replace it")
+        # Reserve a unique backup name in the same directory, then atomically rename the old
+        # release aside. Nothing is deleted until the new release is in place.
+        holder = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.backup-", dir=str(out_dir.parent)))
+        holder.rmdir()
+        backup = holder
+        os.replace(out_dir, backup)
+    elif out_existed and out_was_empty:
+        if not out_dir.is_dir() or any(out_dir.iterdir()):
+            raise RuntimeError("output directory changed during build; refusing to replace it")
+        out_dir.rmdir()
+        created_empty = True
+    elif out_dir.exists():
+        raise RuntimeError("output directory appeared during build; refusing to overwrite it")
+
+    try:
+        os.replace(staging, out_dir)
+    except BaseException:
+        if backup is not None and backup.exists() and not out_dir.exists():
+            try:
+                os.replace(backup, out_dir)
+                backup = None
+            except Exception as rollback_error:
+                raise RuntimeError(f"publishing failed and rollback failed; previous release is preserved at {backup}") from rollback_error
+        elif created_empty and not out_dir.exists():
+            try: out_dir.mkdir()
+            except Exception: pass
+        raise
+    if backup is not None:
+        try:
+            shutil.rmtree(backup)
+        except Exception as e:
+            print(f"WARNING: new release is in place, but old backup could not be deleted: {backup} ({e})", file=sys.stderr)
+
+
 def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = False,
                   sync_templates: bool = False) -> None:
     if version != CORE_VERSION:
@@ -93,32 +157,47 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
     if out_dir == REPO or out_dir in REPO.parents:
         raise ValueError("refusing to use the repository or one of its ancestors as --out")
     out_dir.parent.mkdir(parents=True, exist_ok=True)
+    out_existed = out_dir.exists()
+    out_was_empty = False
+    initial_inventory = None
     if out_dir.exists():
         if not out_dir.is_dir():
             raise ValueError(f"--out is not a directory: {out_dir}")
-        if any(out_dir.iterdir()) and not replace:
+        initial_inventory = _inventory(out_dir)
+        out_was_empty = not initial_inventory
+        if not out_was_empty and not replace:
             raise RuntimeError(f"output directory is not empty: {out_dir}; refusing to mix artifacts. "
                                "Use a fresh directory or pass --replace to rebuild it from scratch.")
+        if not out_was_empty and replace and not _replace_allowed(out_dir):
+            raise ValueError("--replace is only allowed for the project's dist/release-* directories; "
+                             "use a fresh --out path for any other directory")
+    if not ((REPO / "packages" / "jint-lib" / "Jint.dll").is_file() and
+            (REPO / "packages" / "jint-lib" / "Acornima.dll").is_file()):
+        raise RuntimeError("Jint/Acornima dependencies are missing; run `python tools/restore_dependencies.py` first")
     if not (REPO / "studio" / "node_modules").is_dir():
         raise RuntimeError("Studio dependencies are missing; run `cd studio && npm ci` before building a release")
     npm = shutil.which("npm")
     if not npm:
         raise RuntimeError("npm was not found on PATH; Node.js >= 22.18 and npm are required for a full release")
     staging = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.staging-", dir=str(out_dir.parent)))
+    template_backup: dict[Path, bytes | None] = {}
     try:
-        _build_into(version, game_dir, staging, replace, sync_templates, npm)
-        if out_dir.exists():
-            shutil.rmtree(out_dir)
-        os.replace(staging, out_dir)
+        _build_into(version, game_dir, staging, sync_templates, npm, template_backup)
+        _publish(staging, out_dir, out_existed, out_was_empty, initial_inventory)
         staging = None
+    except BaseException:
+        _restore_templates(template_backup)
+        raise
     finally:
         if staging is not None and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
+    if template_backup:
+        print("TEMPLATE SYNC: template-events was updated; commit it and rebuild from a clean checkout before releasing")
     print(f"RELEASE DIR READY: {out_dir}")
 
 
-def _build_into(version: str, game_dir: str, out_dir: Path, replace: bool,
-                sync_templates: bool, npm: str) -> None:
+def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool, npm: str,
+                template_backup: dict[Path, bytes | None]) -> None:
 
     run([
         "dotnet", "build", str(CORE_PROJECT),
@@ -198,7 +277,9 @@ def _build_into(version: str, game_dir: str, out_dir: Path, replace: bool,
         template = REPO / "template-events" / event_dir.name
         if sync_templates:
             template.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(fresh, template)
+            if template not in template_backup:
+                template_backup[template] = template.read_bytes() if template.is_file() else None
+            template.write_bytes(fresh.read_bytes())
         elif not template.is_file() or template.read_bytes() != fresh.read_bytes():
             raise RuntimeError(f"template-events/{event_dir.name} is stale; run with --sync-templates "
                                "and commit the updated templates, then rebuild")
