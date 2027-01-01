@@ -21,7 +21,7 @@ namespace PEV.Registry
     /// manifest's type literal minus the "Enum:" prefix — assembly qualification included,
     /// because that is exactly what the panel passes through. Keying on our own reverse-domain
     /// type name keeps the entry from colliding with any of the game's enums; the shared
-    /// "enum.common.<value>" fallback is deliberately not written.
+    /// "enum.common.*" fallback is deliberately not written.
     ///
     /// The table is filled once, at RDString.Setup, and never rebuilt afterwards, so an entry
     /// added here survives a language switch for the rest of the session.

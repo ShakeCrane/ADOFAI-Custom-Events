@@ -49,6 +49,8 @@ namespace PEV.Core
         void ObjectHostInstall();
         void ObjectHostOpen(object level, string directory, object editor);
         void ObjectHostClose();
+        void EnumLabelsClearChart();
+        void EnumLabelsRegister(PEV.Model.ParamSpec spec, Action<string> log);
         bool ExportManifestHasExtension(object level);
         void WriteChartAtomic(string path, string text);
         bool EditorHasUnsavedChanges(object editor);

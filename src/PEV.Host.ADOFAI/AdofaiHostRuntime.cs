@@ -100,6 +100,9 @@ namespace PEV.Host.ADOFAI
         public void ObjectHostOpen(object level, string directory, object editor) =>
             PEV.Objects.ObjectHost.Open(level as global::ADOFAI.LevelData, directory, editor as global::scnEditor);
         public void ObjectHostClose() => PEV.Objects.ObjectHost.Close();
+        public void EnumLabelsClearChart() => PEV.Registry.EnumLabels.ClearChart();
+        public void EnumLabelsRegister(PEV.Model.ParamSpec spec, global::System.Action<string> log) =>
+            PEV.Registry.EnumLabels.Register(spec, log);
         public bool ExportManifestHasExtension(object level) =>
             PEV.Editor.ExportManifest.HasExtension(level as global::ADOFAI.LevelData);
         public void WriteChartAtomic(string path, string text) => PEV.Loading.ChartSave.WriteAtomic(path, text);

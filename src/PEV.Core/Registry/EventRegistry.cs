@@ -76,7 +76,7 @@ namespace PEV.Registry
                 if (texture != null) UnityEngine.Object.Destroy(texture);
             }
             OwnedIcons.Clear(); ById.Clear(); TypeById.Clear(); ByType.Clear(); InfoByType.Clear();
-            EnumLabels.ClearChart();
+            PEV.Core.HostRuntimeGateway.Runtime.EnumLabelsClearChart();
         }
 
         /// <summary>
@@ -152,7 +152,7 @@ namespace PEV.Registry
             if (ById.Values.Any(m => m.DecorationBacked)) DecorationParams.Publish(log);
             EnsureAllIcons(log);
             foreach (var m in ById.Values)
-                foreach (var spec in m.Params) EnumLabels.Register(spec, log);
+                foreach (var spec in m.Params) PEV.Core.HostRuntimeGateway.Runtime.EnumLabelsRegister(spec, log);
             log?.Invoke($"published {ByType.Count} event types to the editor");
         }
 
