@@ -241,21 +241,21 @@ namespace PEV.Core
                 const string message = "PEV 无法完整恢复当前谱面。已阻止写入，请重新打开原文件。";
                 ChartDependencies.Get(level).WriteBlockReason = message;
                 Plugin.Log(message + " " + e);
-                Editor.EditorReport.Add("Restore", message);
-                Editor.EditorReport.Schedule();
+                HostRuntimeGateway.Runtime.ReportAdd("Restore", message);
+                HostRuntimeGateway.Runtime.ReportSchedule();
             }
         }
 
         private static void Restore(LevelData level)
         {
             LevelStorage.Clear();
-            Editor.EditorReport.Reset();
+            HostRuntimeGateway.Runtime.ReportReset();
             var summary = LevelStorage.Restore(level);
             ChartPackages.RefreshActive(level);
             foreach (var p in summary.Problems) Plugin.Log("  " + p);
-            Editor.EditorReport.AddFrom(summary);
+            HostRuntimeGateway.Runtime.ReportAddFrom(summary);
             ChartPackages.AddProblems(level);
-            Editor.EditorReport.Schedule();
+            HostRuntimeGateway.Runtime.ReportSchedule();
             ObjectHost.Open(level, ChartPackages.CurrentChartDirectory, ADOBase.editor);
             if (EventRegistry.All.Count == 0) return;
             RuntimeHost.RebuildForLevel(level);
@@ -440,8 +440,8 @@ namespace PEV.Core
                     ChartPackages.NewDocument(level);
                     DecodePatch.Activate(level);
                 }
-                foreach (var line in Editor.EditorReport.Details()) Plugin.Log("  " + line);
-                Editor.EditorReport.ShowIfNeeded();
+                foreach (var line in HostRuntimeGateway.Runtime.ReportDetails()) Plugin.Log("  " + line);
+                HostRuntimeGateway.Runtime.ReportShowIfNeeded();
             }
             catch (Exception e) { Plugin.Log("report failed: " + e); }
         }

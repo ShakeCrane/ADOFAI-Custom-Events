@@ -76,6 +76,13 @@ namespace PEV.Host.ADOFAI
         public void SetOrReplaceControlOverride(string ownerId, string key, object value, int priority) =>
             GameControlArbitratorHost.Instance.SetOrReplaceOverride(ownerId, key, value, priority);
 
+        public void ReportReset() => PEV.Editor.EditorReport.Reset();
+        public void ReportAdd(string kind, string detail) => PEV.Editor.EditorReport.Add(kind, detail);
+        public void ReportAddFrom(PEV.Storage.RestoreSummary summary) => PEV.Editor.EditorReport.AddFrom(summary);
+        public void ReportSchedule() => PEV.Editor.EditorReport.Schedule();
+        public System.Collections.Generic.IEnumerable<string> ReportDetails() => PEV.Editor.EditorReport.Details();
+        public void ReportShowIfNeeded() => PEV.Editor.EditorReport.ShowIfNeeded();
+
         public bool IsGameplayActive() => GameBridgeImpl.IsGameplayActive(ADOBase.controller);
 
         public void EnsureCameraPassRunners() => CameraPassHost.EnsureRunners();

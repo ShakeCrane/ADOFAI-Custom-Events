@@ -178,8 +178,8 @@ namespace PEV.Editor
         private static bool RejectPaste(Exception e)
         {
             Plugin.Log("Paste cancelled: " + e.Message);
-            EditorReport.Add("Event", "未粘贴事件：" + e.Message);
-            EditorReport.Schedule();
+            PEV.Core.HostRuntimeGateway.Runtime.ReportAdd("Event", "未粘贴事件：" + e.Message);
+            PEV.Core.HostRuntimeGateway.Runtime.ReportSchedule();
             return false;
         }
 

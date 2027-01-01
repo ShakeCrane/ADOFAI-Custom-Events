@@ -31,6 +31,12 @@ namespace PEV.Core
         void RewindOwner(string ownerId);
         void ClearOverlayOwner(string ownerId);
         void SetOrReplaceControlOverride(string ownerId, string key, object value, int priority);
+        void ReportReset();
+        void ReportAdd(string kind, string detail);
+        void ReportAddFrom(PEV.Storage.RestoreSummary summary);
+        void ReportSchedule();
+        System.Collections.Generic.IEnumerable<string> ReportDetails();
+        void ReportShowIfNeeded();
         bool IsGameplayActive();
         void EnsureCameraPassRunners();
         void SyncActiveFrame();

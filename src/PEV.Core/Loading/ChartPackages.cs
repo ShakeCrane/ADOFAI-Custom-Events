@@ -393,8 +393,8 @@ namespace PEV.Loading
                 if (dirty != false)
                 {
                     Plugin.Log("Trust updated; save could not be confirmed. Keeping the current edits.");
-                    EditorReport.Add("ChartPackage", "无法确认谱面保存成功；已保留当前编辑。请手动保存后重新打开谱面。");
-                    EditorReport.Schedule();
+            PEV.Core.HostRuntimeGateway.Runtime.ReportAdd("ChartPackage", "无法确认谱面保存成功；已保留当前编辑。请手动保存后重新打开谱面。");
+            PEV.Core.HostRuntimeGateway.Runtime.ReportSchedule();
                     return;
                 }
                 editor.OpenLevel(path);
@@ -405,7 +405,7 @@ namespace PEV.Loading
         internal static void AddProblems(LevelData level)
         {
             if (_current == null || !ReferenceEquals(_current.Level, level)) return;
-            foreach (string p in _current.Problems) EditorReport.Add("ChartPackage", p);
+                foreach (string p in _current.Problems) PEV.Core.HostRuntimeGateway.Runtime.ReportAdd("ChartPackage", p);
         }
 
         // Re-evaluate after Restore and after editor changes. Only bound, enabled rows may
@@ -535,7 +535,7 @@ namespace PEV.Loading
             if (next.Problems.Count > 0)
             {
                 Safe(() => AddProblems(next.Level));
-                Safe(EditorReport.Schedule);
+            Safe(PEV.Core.HostRuntimeGateway.Runtime.ReportSchedule);
             }
         }
 

@@ -108,8 +108,8 @@ namespace PEV.Editor
             Plugin.Log($"[Editor:{level}] {message}");
             if (level >= DiagnosticLevel.Warning)
             {
-                EditorReport.Add("Event", message);
-                EditorReport.Schedule();
+                PEV.Core.HostRuntimeGateway.Runtime.ReportAdd("Event", message);
+                PEV.Core.HostRuntimeGateway.Runtime.ReportSchedule();
             }
         }
 
