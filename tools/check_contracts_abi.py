@@ -28,7 +28,7 @@ PACKAGE_INTERFACES = {
 }
 
 
-def surface(dll: Path, game_dir: Path) -> list[str]:
+def surface(dll: Path, game_dir: Path, extra_dirs: tuple = ()) -> list[str]:
     managed = game_dir / "A Dance of Fire and Ice_Data" / "Managed"
     if not dll.is_file():
         raise FileNotFoundError(f"contracts assembly not found: {dll}")
@@ -44,7 +44,8 @@ def surface(dll: Path, game_dir: Path) -> list[str]:
         output = Path(tmp) / "surface.txt"
         subprocess.run([csc, "/nologo", "/utf8output", "/target:exe", f"/out:{reader}",
                         ABI / "ContractsSurface.cs"], check=True)
-        subprocess.run([reader, dll.resolve(), managed.resolve(), output], check=True)
+        resolve_dirs = [str(managed.resolve())] + [str(Path(d).resolve()) for d in extra_dirs]
+        subprocess.run([reader, dll.resolve(), ";".join(resolve_dirs), output], check=True)
         return output.read_text(encoding="utf-8").splitlines()
 
 

@@ -5,6 +5,7 @@
     <AssemblyName>PEV.Core</AssemblyName>
     <RootNamespace>PEV</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
     <Nullable>disable</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>

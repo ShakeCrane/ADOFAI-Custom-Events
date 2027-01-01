@@ -4,6 +4,7 @@
     <AssemblyName>BlackHole.Module</AssemblyName>
     <RootNamespace>PEV.Events.BlackHole</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
     <Nullable>disable</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>runtime\</OutputPath>

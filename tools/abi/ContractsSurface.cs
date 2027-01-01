@@ -99,8 +99,12 @@ internal static class ContractsSurface
     static void Main(string[] args)
     {
         AppDomain.CurrentDomain.AssemblyResolve += (sender, ev) => {
-            string file = Path.Combine(args[1], new AssemblyName(ev.Name).Name + ".dll");
-            return File.Exists(file) ? Assembly.LoadFrom(file) : null;
+            foreach (string dir in args[1].Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string file = Path.Combine(dir, new AssemblyName(ev.Name).Name + ".dll");
+                if (File.Exists(file)) return Assembly.LoadFrom(file);
+            }
+            return null;
         };
         var assembly = Assembly.LoadFrom(args[0]);
         var entries = assembly.GetExportedTypes().OrderBy(t => t.FullName, StringComparer.Ordinal)

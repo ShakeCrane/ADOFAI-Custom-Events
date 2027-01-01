@@ -78,6 +78,8 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
     if os.name == "nt":
         run([sys.executable, "-B", str(REPO / "tools" / "check_contracts_abi.py"),
              str(contracts_dll), "--game-dir", game_dir])
+        run([sys.executable, "-B", str(REPO / "tools" / "check_host_abi.py"),
+             str(host_dll), "--game-dir", game_dir])
 
     info_json = json.dumps({
         "Id": "PEV.Core",

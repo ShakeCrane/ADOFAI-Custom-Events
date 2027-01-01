@@ -4,6 +4,7 @@
     <AssemblyName>Video.Module</AssemblyName>
     <RootNamespace>PEV.Events.Video</RootNamespace>
     <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
     <Nullable>disable</Nullable>
     <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
     <OutputPath>runtime\</OutputPath>
