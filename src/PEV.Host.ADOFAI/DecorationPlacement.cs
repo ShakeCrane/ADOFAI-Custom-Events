@@ -179,7 +179,10 @@ namespace PEV.Editor
         // Defaults apply only when placing a new row; existing native values remain intact.
         internal static void ApplyDecorationDefaults(LevelEvent row, PEV.Model.EventManifest manifest)
         {
-            if (row != null && !string.IsNullOrEmpty(manifest?.DecorationDefaultColor))
+            // AddParticle.color is a MinMaxGradient in ADOFAI (not a Color/hex string);
+            // writing a string there makes LevelEvent.Decode fail on the next chart load.
+            if (row != null && !string.IsNullOrEmpty(manifest?.DecorationDefaultColor) &&
+                (row.eventType == LevelEventType.AddDecoration || row.eventType == LevelEventType.AddText))
                 row["color"] = manifest.DecorationDefaultColor;
         }
 
