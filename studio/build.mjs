@@ -31,6 +31,9 @@ await mkdir(join(root, 'THIRD-PARTY-NOTICES'), { recursive: true })
 for (const file of await readdir('../docs/third-party')) {
   await copyFile('../docs/third-party/' + file, join(root, 'THIRD-PARTY-NOTICES', file))
 }
+execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+  [resolve('../tools/collect_npm_licenses.py'), process.cwd(), join(root, 'THIRD-PARTY-NOTICES', 'npm')],
+  { stdio: 'inherit' })
 if (toolsOnly) {
   execFileSync(process.execPath, ['--import', 'tsx', '--test', 'tests/bridge.test.ts', 'tests/mcp.test.ts'], {
     stdio: 'inherit', env: { ...process.env, STUDIO_BRIDGE: join(server, 'bridge.mjs'), STUDIO_MCP: join(server, 'mcp.mjs') },
