@@ -42,7 +42,7 @@ for (const [src, target] of [
   ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
   ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
 ]) await copyFile(src, join(root, target))
-execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c',
-  "import sys, shutil; shutil.make_archive(sys.argv[1], 'zip', sys.argv[2], 'PEV.Studio')",
-  resolve('dist/PEV.Studio'), staging], { stdio: 'inherit' })
+execFileSync(process.platform === 'win32' ? 'python' : 'python3',
+  [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), staging, 'PEV.Studio'],
+  { stdio: 'inherit' })
 console.log('Built dist/PEV.Studio.zip from', root)

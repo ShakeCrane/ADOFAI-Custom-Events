@@ -27,6 +27,18 @@ def sha256_file(path: Path) -> str:
     return h.hexdigest().upper()
 
 
+def write_zip_entry(zf: zipfile.ZipFile, name: str, data: bytes) -> None:
+    """Fixed metadata makes repeated builds of identical bytes byte-identical."""
+    zi = zipfile.ZipInfo(name, date_time=(2026, 1, 1, 0, 0, 0))
+    zi.compress_type = zipfile.ZIP_DEFLATED
+    zi.external_attr = 0o100644 << 16
+    zf.writestr(zi, data)
+
+
+def write_zip_file(zf: zipfile.ZipFile, source: Path, name: str) -> None:
+    write_zip_entry(zf, name, source.read_bytes())
+
+
 def run(cmd: list[str]) -> None:
     res = subprocess.run(cmd, cwd=str(REPO))
     if res.returncode != 0:
@@ -79,16 +91,16 @@ def build_release(version: str, game_dir: str, out_dir: Path) -> None:
 
     zip_path = out_dir / f"PEV.Core-{version}.zip"
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("PEV.Core/Info.json", info_json.encode("utf-8"))
-        zf.write(REPO / "LICENSE", "PEV.Core/LICENSE")
+        write_zip_entry(zf, "PEV.Core/Info.json", info_json.encode("utf-8"))
+        write_zip_file(zf, REPO / "LICENSE", "PEV.Core/LICENSE")
         for notice in sorted((REPO / "docs" / "third-party").glob("*")):
             if notice.is_file():
-                zf.write(notice, f"PEV.Core/THIRD-PARTY-NOTICES/{notice.name}")
+                write_zip_file(zf, notice, f"PEV.Core/THIRD-PARTY-NOTICES/{notice.name}")
         for f in (core_dll, contracts_dll, jint_dll, acornima_dll):
-            zf.write(f, f"PEV.Core/{f.name}")
-        zf.write(host_dll, f"PEV.Core/{host_dll.name}")
+            write_zip_file(zf, f, f"PEV.Core/{f.name}")
+        write_zip_file(zf, host_dll, f"PEV.Core/{host_dll.name}")
         if host_xml.is_file():
-            zf.write(host_xml, f"PEV.Core/{host_xml.name}")
+            write_zip_file(zf, host_xml, f"PEV.Core/{host_xml.name}")
 
     print(f"RELEASE ZIP: {zip_path} ({zip_path.stat().st_size} bytes)")
     print(f"  PEV.Core.dll      SHA-256: {sha256_file(core_dll)}")
