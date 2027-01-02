@@ -26,7 +26,7 @@ Begin MonoManager ReloadAssembly
 [Manager] IsSupportOnSessionStop: False.
 [Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.523 seconds
+- Loaded All Assemblies, in  0.517 seconds
 - Finished resetting the current domain, in  0.002 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
@@ -36,7 +36,7 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.482500 ms
+UnloadTime: 0.526500 ms
 [Manager] Starting.
 [Manager] Parsing mods.
 [Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods\PEV.Core\Info.json'.
@@ -49,7 +49,7 @@ UnloadTime: 0.482500 ms
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.65 s.
+[PEV.Core] Loading time 0.61 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
 [PEV.NoiseProbe] Loading time 0.01 s.
@@ -67,10 +67,7 @@ Startup: LoadSaveData
 Startup: SetupSystems
 setting language to: English
 Startup: Initialize Steam SDK
-Failed to initialize steamworks: System.Exception: SteamApi_Init failed with NoSteamClient - error: Cannot create IPC pipe to Steam client process.  Steam is probably not running.
-  at Steamworks.SteamClient.Init (System.UInt32 appid, System.Boolean asyncCallbacks) [0x00110] in <89c79af9c9654818bc4a92ffff82cee5>:0 
-  at ADOFAI.SteamIntegration.SteamController.Init () [0x00000] in <162256db7a5c4444800322fe606d4c38>:0 
-Has license for 1977570: False
+Has license for 1977570: True
 Has license for 2016430: False
 Has license for 0: False
 Startup: FixResolution
@@ -104,21 +101,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.573300 ms
+UnloadTime: 2.760400 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70571.
-Total: 23.118000 ms (FindLiveObjects: 3.082800 ms CreateObjectMapping: 1.637000 ms MarkObjects: 15.697200 ms  DeleteObjects: 2.700700 ms)
+Total: 22.035500 ms (FindLiveObjects: 2.746700 ms CreateObjectMapping: 1.669200 ms MarkObjects: 15.437500 ms  DeleteObjects: 2.181400 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.154s
-Skipping audio break checking. Detected delta time: 1.043296
+Shader warmup: 125 shaders 1373 combinations 0.148s
+Skipping audio break checking. Detected delta time: 1.133337
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 32.327200 ms
+UnloadTime: 31.551900 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19024.
-Total: 54.100600 ms (FindLiveObjects: 0.903900 ms CreateObjectMapping: 0.616900 ms MarkObjects: 50.524300 ms  DeleteObjects: 2.055000 ms)
+Total: 65.432500 ms (FindLiveObjects: 0.715100 ms CreateObjectMapping: 0.409700 ms MarkObjects: 62.037200 ms  DeleteObjects: 2.270100 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49189.
-Total: 27.774800 ms (FindLiveObjects: 2.942400 ms CreateObjectMapping: 1.347200 ms MarkObjects: 19.067000 ms  DeleteObjects: 4.417900 ms)
+Total: 27.261100 ms (FindLiveObjects: 1.947500 ms CreateObjectMapping: 1.182000 ms MarkObjects: 19.775500 ms  DeleteObjects: 4.355600 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -127,5 +124,5 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 1 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 180853.
-Total: 65.370900 ms (FindLiveObjects: 12.067300 ms CreateObjectMapping: 3.385000 ms MarkObjects: 49.653000 ms  DeleteObjects: 0.265000 ms)
+Total: 67.005900 ms (FindLiveObjects: 12.364400 ms CreateObjectMapping: 3.620100 ms MarkObjects: 50.780700 ms  DeleteObjects: 0.240200 ms)
 
