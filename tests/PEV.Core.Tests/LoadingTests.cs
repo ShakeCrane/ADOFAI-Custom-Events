@@ -143,6 +143,62 @@ namespace PEV.Core.Tests
                 }
                 finally { dir.Delete(true); }
             });
+
+            Test("Loading_ChoiceBudget_IsolatesOversizedPackageBeforePublish", () =>
+            {
+                ParamSpec Choice(string name, string option) => new ParamSpec
+                {
+                    Name = name,
+                    Type = "Choice",
+                    Options = new List<string> { option },
+                    Default = option
+                };
+                int start = ChoiceEnumFactory.EmittedTypeCount;
+                Assert(start <= 4090, "test suite already consumed unexpected Choice budget: " + start);
+
+                var huge = new EventManifest { Id = "pkg.huge", PackageId = "pkg.huge" };
+                for (int i = 0; i < 4097; i++) huge.Params.Add(Choice("p" + i, "H" + i));
+                var planned = new HashSet<string>(StringComparer.Ordinal);
+                Assert(!ChoiceEnumFactory.TryReservePackage(new[] { huge }, planned, out string hugeError) &&
+                       planned.Count == 0 && ChoiceEnumFactory.EmittedTypeCount == start &&
+                       !string.IsNullOrEmpty(hugeError), "4097-Choice package was not rejected before emission");
+
+                // Leave room for exactly two new dropdown types.
+                int fill = 4094 - ChoiceEnumFactory.EmittedTypeCount;
+                for (int i = 0; i < fill; i++)
+                {
+                    var spec = Choice("fill", "Z" + start + "F" + i);
+                    ChoiceEnumFactory.Prepare(new EventManifest { Id = "pkg.fill" }, spec);
+                }
+                Assert(ChoiceEnumFactory.EmittedTypeCount == 4094, "failed to fill Choice budget fixture");
+
+                var good = new EventManifest { Id = "pkg.good", PackageId = "pkg.good" };
+                good.Params.Add(Choice("one", "G" + start + "One"));
+                good.Params.Add(Choice("two", "G" + start + "Two"));
+                var bad = new EventManifest { Id = "pkg.bad", PackageId = "pkg.bad" };
+                bad.Params.Add(Choice("overflow", "B" + start + "Overflow"));
+                Assert(ChoiceEnumFactory.TryReservePackage(new[] { good }, planned, out string goodError),
+                    "fitting package was rejected: " + goodError);
+                Assert(!ChoiceEnumFactory.TryReservePackage(new[] { bad }, planned, out string badError) &&
+                       planned.Count == 2 && ChoiceEnumFactory.EmittedTypeCount == 4094 &&
+                       !string.IsNullOrEmpty(badError), "over-budget package was not isolated without consuming slots");
+
+                foreach (var spec in good.Params) ChoiceEnumFactory.Prepare(good, spec);
+                Assert(ChoiceEnumFactory.EmittedTypeCount == 4096 && good.Params.All(p => !string.IsNullOrEmpty(p.ResolvedType)),
+                    "reserved package did not publish within budget");
+                bool limited = false;
+                try { ChoiceEnumFactory.Prepare(bad, bad.Params[0]); }
+                catch (ChoiceTypeLimitException) { limited = true; }
+                Assert(limited && ChoiceEnumFactory.EmittedTypeCount == 4096,
+                    "exhausted budget did not fail with the typed per-session limit");
+                // A fitting dropdown that already exists is still reusable at the limit
+                // (sharing is cache-only and must not fail once all slots are occupied).
+                var reused = Choice("again", "G" + start + "One");
+                ChoiceEnumFactory.Prepare(good, reused);
+                Assert(reused.ResolvedType == good.Params[0].ResolvedType &&
+                       ChoiceEnumFactory.EmittedTypeCount == 4096,
+                    "existing cached Choice type became unusable or emitted again at limit");
+            });
         }
     }
 }

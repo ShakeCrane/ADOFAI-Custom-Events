@@ -247,6 +247,7 @@ namespace PEV.Loading
             var enabled = EnabledRows(next.Level, previous != null).ToLookup(d => d.Id, StringComparer.Ordinal);
             var references = rows.ToLookup(d => d.Id, StringComparer.Ordinal);
             var native = new List<PackageSnapshot>();
+            var plannedChoices = new HashSet<string>(StringComparer.Ordinal);
             foreach (var package in chosen)
             {
                 var entry = state.Find(package.PackageId);
@@ -266,6 +267,11 @@ namespace PEV.Loading
                 {
                     if (next.Editor || run) next.Pending.Add((package.Events[0], used));
                     if (used) next.Problems.Add("原生事件包未获信任，已只读保留：" + package.PackageId);
+                    continue;
+                }
+                if (!ChoiceEnumFactory.TryReservePackage(package.Events, plannedChoices, out string choiceProblem))
+                {
+                    next.Problems.Add($"{package.PackageId}：{choiceProblem}");
                     continue;
                 }
                 next.Catalog.Add(package);
