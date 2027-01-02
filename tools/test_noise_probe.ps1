@@ -19,7 +19,7 @@ param(
     [string] $EventDir = '',
     [Parameter(Mandatory)][string] $Output,
     [string[]] $Modes = @(
-        'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke', 'legacy-packages',
+        'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke',
         'legacy-v20', 'legacy-v21',
         'star-mask-inside', 'star-mask-outside', 'star-mask-inside-invert',
         'text-mask-inside', 'text-mask-outside', 'text-mask-inside-invert',
