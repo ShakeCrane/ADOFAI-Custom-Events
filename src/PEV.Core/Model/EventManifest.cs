@@ -785,11 +785,12 @@ namespace PEV.Model
             if (p == null) { error = "parameter metadata is missing"; return false; }
             string name = p.Name ?? string.Empty;
             if (string.IsNullOrEmpty(p.Type)) { error = $"'{name}' missing type"; return false; }
+            if (string.Equals(p.Type, "Text", StringComparison.Ordinal)) p.Type = "LongString";
             if (p.Type == "Choice")
             {
                 if (!Registry.ChoiceEnumFactory.ValidOptions(p))
                 { error = $"'{name}' requires unique Choice options and a matching default"; return false; }
-                return true;
+                return ValidateBounds(name, p, out error);
             }
             if (p.Type.StartsWith("Enum:", StringComparison.Ordinal))
             {

@@ -545,6 +545,18 @@ namespace PEV.Core.Tests
                     Assert(directEnum.Default is string && (string)directEnum.Default == Enum.GetNames(typeof(DecPlacementType))[0] &&
                            string.Equals(directDict["type"] as string, "Enum:DecPlacementType", StringComparison.Ordinal),
                         "direct ParamSpec enum was not normalized/validated at ToPropertyDict");
+                    var directText = new ParamSpec { Name = "notes", Type = "Text", Default = "line1\nline2" };
+                    var directTextDict = directText.ToPropertyDict();
+                    Assert(string.Equals(directTextDict["type"] as string, "Text", StringComparison.Ordinal) &&
+                           directText.Type == "LongString", "direct legacy Text ParamSpec was not normalized");
+                    bool choiceBoundsRejected = false;
+                    try
+                    {
+                        new ParamSpec { Name = "c", Type = "Choice", Options = new List<string> { "A" }, Default = "A", Min = 0, Max = 1 }
+                            .ToPropertyDict();
+                    }
+                    catch (ArgumentException) { choiceBoundsRejected = true; }
+                    Assert(choiceBoundsRejected, "Choice min/max bounds were not rejected by ToPropertyDict");
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();
