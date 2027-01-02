@@ -259,7 +259,7 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
     if template_backup or dirty or allow_dirty:
         print(f"DIRTY/CANDIDATE OUTPUT WRITTEN (not a release-ready build): {out_dir}")
     else:
-    print(f"RELEASE DIR READY: {out_dir}")
+        print(f"RELEASE DIR READY: {out_dir}")
 
 
 def _clean_build_outputs() -> None:
