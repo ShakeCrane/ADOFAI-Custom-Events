@@ -11,6 +11,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -24,6 +25,7 @@ import pack_event
 REPO = Path(__file__).resolve().parent.parent
 CORE_PROJECT = REPO / "src" / "PEV.Core" / "PEV.Core.csproj"
 HOST_PROJECT = REPO / "src" / "PEV.Host.ADOFAI" / "PEV.Host.ADOFAI.csproj"
+HOST_ENUMS_PROJECT = REPO / "tools" / "HostEnumCatalog" / "HostEnumCatalog.csproj"
 CORE_VERSION = ET.parse(CORE_PROJECT).findtext("PropertyGroup/Version")
 PINNED_DLL_SHA256 = {
     "Jint.dll": "A29683EFD3E1FA77BD5B8DFA200E6A53E8A578E8E15BE168BF3CCAF88DC21EA4",
@@ -41,6 +43,31 @@ SKILL_FILES = (
     "pev-event-creator/references/review-checklist.md",
     "pev-event-creator/references/script-and-native.md",
 )
+# Game/Unity-derived enum data is local-only: no release artifact may contain the
+# catalog file, an embedded copy (raw or JSON-string-escaped), or a bundle that still
+# references a shipped host-enums.json.
+HOST_ENUMS_EMBED_MARKER = re.compile(
+    rb'PEV_HOST_ENUMS_TEXT|\\?"format\\?"\s*:\s*\\?"pev-host-enums-v1\\?"')
+
+
+def assert_no_host_enums(label: str, entries) -> None:
+    """Fail the build if any archive entry carries host enum catalog data or a marker."""
+    for name, data in entries:
+        base = str(name).replace("\\", "/").rsplit("/", 1)[-1].lower()
+        if base == "host-enums.json" or (base.startswith("host-enums.") and base.endswith(".json")):
+            raise RuntimeError(f"{label} contains a host enum catalog file: {name}")
+        if isinstance(data, str):
+            data = data.encode("utf-8")
+        if HOST_ENUMS_EMBED_MARKER.search(data):
+            raise RuntimeError(f"{label} entry {name!r} contains embedded host enum data or marker")
+        if str(name).lower().endswith((".mjs", ".js", ".cjs")) and b"host-enums.json" in data:
+            raise RuntimeError(f"{label} bundle {name!r} references host-enums.json")
+
+
+def _check_zip_has_no_host_enums(label: str, archive: Path) -> None:
+    with zipfile.ZipFile(archive) as zf:
+        assert_no_host_enums(label, ((info.filename, zf.read(info)) for info in zf.infolist()
+                                     if not info.is_dir()))
 
 
 def _third_party_notices() -> list[Path]:
@@ -93,16 +120,15 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
             raise RuntimeError("Studio ZIP root layout is wrong (expected single PEV.Studio/ root)")
         if any(n.endswith("/") for n in names):
             raise RuntimeError("Studio ZIP contains directory entries; expected files only")
+        assert_no_host_enums("Studio ZIP", ((n, zf.read(n)) for n in names if not n.endswith("/")))
         info = json.loads(zf.read("PEV.Studio/Info.json").decode("utf-8"))
         if info.get("Version") != version:
             raise RuntimeError(f"Studio Info.json Version {info.get('Version')!r} != release {version}")
         for required in ("AI-EVENT-SPEC.md", "LICENSE", "README.md", "SHOWCASE.md",
-                         "host-enums.json", "PEV.Studio.dll", "tools/pack_event.py", "studio/server/pack.py",
+                         "PEV.Studio.dll", "tools/pack_event.py", "studio/server/pack.py",
                          "skills/pev-event-creator/SKILL.md", "skills/pev-event-creator/scripts/install.py"):
             if "PEV.Studio/" + required not in names:
                 raise RuntimeError(f"Studio ZIP is missing {required}")
-        if zf.read("PEV.Studio/host-enums.json") != (REPO / "docs" / "host-enums.json").read_bytes():
-            raise RuntimeError("Studio ZIP embeds a stale host-enums.json")
         spec = (REPO / "docs" / "AI-EVENT-SPEC.md").read_bytes()
         if zf.read("PEV.Studio/AI-EVENT-SPEC.md") != spec:
             raise RuntimeError("Studio ZIP embeds a stale AI-EVENT-SPEC.md")
@@ -295,14 +321,36 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
         raise RuntimeError("npm was not found on PATH; Node.js >= 22.18 and npm are required for a full release")
     staging = Path(tempfile.mkdtemp(prefix=f".{out_dir.name}.staging-", dir=str(out_dir.parent)))
     template_backup: dict[Path, bytes | None] = {}
+    previous_host_enums = pack_event.get_host_enums_path()
+    host_enum_temp = None
     try:
-        _build_into(version, game_dir, staging, sync_templates, npm, template_backup)
+        # Official Enum: parameters are validated against a catalog generated locally from
+        # this machine's game install into a temporary directory OUTSIDE the repository.
+        # It is passed explicitly to pack_event and Studio's build environment, then
+        # removed; it never enters the staging tree, release directory or any archive.
+        host_enum_temp = tempfile.TemporaryDirectory(prefix="pev-host-enums-")
+        host_enum_root = Path(host_enum_temp.name).resolve()
+        if host_enum_root == REPO or REPO in host_enum_root.parents:
+            raise RuntimeError(f"temporary host enum catalog must live outside the repository: {host_enum_root}")
+        managed = Path(game_dir) / "A Dance of Fire and Ice_Data" / "Managed"
+        if not managed.is_dir():
+            raise RuntimeError(f"ADOFAI Managed directory not found: {managed}")
+        host_enums_path = host_enum_root / "host-enums.json"
+        run(["dotnet", "run", "--project", str(HOST_ENUMS_PROJECT), "-c", "Release", "--",
+             str(managed), str(host_enums_path)])
+        if not host_enums_path.is_file():
+            raise RuntimeError("HostEnumCatalog did not produce the temporary local enum catalog")
+        pack_event.set_host_enums_path(str(host_enums_path))
+        _build_into(version, game_dir, staging, sync_templates, npm, template_backup, str(host_enums_path))
         _publish(staging, out_dir, out_existed, out_was_empty, initial_inventory)
         staging = None
     except BaseException:
         _restore_templates(template_backup)
         raise
     finally:
+        pack_event.set_host_enums_path(previous_host_enums)
+        if host_enum_temp is not None:
+            host_enum_temp.cleanup()
         if staging is not None and staging.exists():
             shutil.rmtree(staging, ignore_errors=True)
     if template_backup:
@@ -333,7 +381,7 @@ def _clean_build_outputs() -> None:
 
 
 def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool, npm: str,
-                template_backup: dict[Path, bytes | None]) -> None:
+                template_backup: dict[Path, bytes | None], host_enums_path: str) -> None:
 
     _clean_build_outputs()
     # Reinstall Studio dependencies from package-lock before every build. node_modules is
@@ -377,6 +425,8 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
     run([sys.executable, "-B", str(REPO / "tools" / "check_script_api.py")])
     run([sys.executable, "-B", str(REPO / "tools" / "check_core_boundary.py")])
     run([sys.executable, "-B", str(REPO / "tools" / "check_official_events.py")])
+    run([sys.executable, "-B", str(REPO / "tools" / "check_manifest_contract.py")])
+    run([sys.executable, "-B", str(REPO / "tools" / "check_storage_contract.py")])
 
     info_json = json.dumps({
         "Id": "PEV.Core",
@@ -409,6 +459,8 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
         for path in _third_party_notices():
             if zf.read(f"PEV.Core/THIRD-PARTY-NOTICES/{path.name}") != path.read_bytes():
                 raise RuntimeError(f"Core ZIP has a stale third-party notice: {path.name}")
+        assert_no_host_enums("Core ZIP", ((info.filename, zf.read(info)) for info in zf.infolist()
+                                         if not info.is_dir()))
 
     print(f"RELEASE ZIP: {zip_path} ({zip_path.stat().st_size} bytes)")
     print(f"  PEV.Core.dll      SHA-256: {sha256_file(core_dll)}")
@@ -424,7 +476,9 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
 
     event_dirs = sorted((REPO / "src" / "Events").glob("*.event"))
     for event_dir in event_dirs:
-        pack_event.pack(str(event_dir), str(out_dir / event_dir.name))
+        event_archive = out_dir / event_dir.name
+        pack_event.pack(str(event_dir), str(event_archive))
+        _check_zip_has_no_host_enums(f"event package {event_dir.name}", event_archive)
 
     # Studio embeds the committed templates, so they must be byte-identical to
     # the packages built from this tree before Studio is packed.
@@ -444,6 +498,7 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
 
     env = dict(os.environ)
     env["ADOFAI_GAME_DIR"] = game_dir
+    env["PEV_HOST_ENUMS_PATH"] = host_enums_path
     for generated in (REPO / "docs" / "AI-EVENT-SPEC.md", REPO / "llms.txt"):
         if generated not in template_backup:
             template_backup[generated] = generated.read_bytes() if generated.is_file() else None

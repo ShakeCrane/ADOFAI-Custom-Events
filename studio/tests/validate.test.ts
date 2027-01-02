@@ -1,11 +1,12 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { test } from 'node:test'
+import { dirname, join } from 'node:path'
+import { test, type TestContext } from 'node:test'
 import { unpack } from '../server/packages.js'
 import type { Diagnostic, Project } from '../shared/model.js'
 import { validate } from '../shared/validate.js'
+import { withHostEnumFixture, writeHostEnumFixture } from './host-enums-fixture.js'
 
 function project(fields: Record<string, unknown> = {}): Project {
   return {
@@ -14,8 +15,8 @@ function project(fields: Record<string, unknown> = {}): Project {
   }
 }
 
-function errors(p: Project) {
-  return validate(p).filter(d => d.severity === 'error').map(d => d.path).sort()
+function errors(p: Project, options?: { hostEnumsPath?: string }) {
+  return validate(p, options).filter(d => d.severity === 'error').map(d => d.path).sort()
 }
 
 function at(ds: Diagnostic[], path: string, severity: Diagnostic['severity'] = 'error') {
@@ -25,18 +26,27 @@ function at(ds: Diagnostic[], path: string, severity: Diagnostic['severity'] = '
   assert.match(found.message, /\p{Script=Han}/u)
 }
 
+async function enumOptions(t: TestContext) {
+  const root = await mkdtemp(join(tmpdir(), 'pev-enum-fixture-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  return { hostEnumsPath: await writeHostEnumFixture(root) }
+}
+
 test('all seven shipped archives validate without changing imported data', async t => {
   const root = await mkdtemp(join(tmpdir(), 'pev-validate-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const dir = join(import.meta.dirname, '../../template-events')
   const names = (await readdir(dir)).filter(name => name.endsWith('.event'))
   assert.equal(names.length, 7)
-  for (const name of names) {
-    const p = await unpack(await readFile(join(dir, name)), join(root, name))
-    const before = structuredClone(p)
-    assert.deepEqual(validate(p), [], name)
-    assert.deepEqual(p, before)
-  }
+  // unpack() shells out to Python pack.py, which reads PEV_HOST_ENUMS_PATH from its env.
+  await withHostEnumFixture(async hostEnumsPath => {
+    for (const name of names) {
+      const p = await unpack(await readFile(join(dir, name)), join(root, name))
+      const before = structuredClone(p)
+      assert.deepEqual(validate(p, { hostEnumsPath }), [], name)
+      assert.deepEqual(p, before)
+    }
+  })
 })
 
 test('schema, fallback package ID and normalized paths for single-event imports without params', () => {
@@ -171,7 +181,8 @@ test('conditions resolve forward references, scalar pairs, choices and native de
     .map(path => '/events/0/params/' + path))
 })
 
-test('parameter defaults are type checked and numeric bounds are inclusive', () => {
+test('parameter defaults are type checked and numeric bounds are inclusive', async t => {
+  const { hostEnumsPath } = await enumOptions(t)
   const params = [
     { name: 'power', type: 'Float', default: 1, min: -1, max: 1 },
     { name: 'count', type: 'Int', default: 0, min: 0 },
@@ -183,22 +194,23 @@ test('parameter defaults are type checked and numeric bounds are inclusive', () 
     { name: 'note', type: 'LongString', default: '' },
     { name: 'ease', type: 'Enum:Ease', default: 'OutQuad' },
   ]
-  assert.deepEqual(validate(project({ params })), [])
+  assert.deepEqual(validate(project({ params }), { hostEnumsPath }), [])
   const bad = [2, 1.1, [1, 'Nowhere'], [0, Infinity], [1], 1, 'orange', false, {}]
-  assert.deepEqual(errors(project({ params: params.map((p, i) => ({ ...p, default: bad[i] })) })),
+  assert.deepEqual(errors(project({ params: params.map((p, i) => ({ ...p, default: bad[i] })) }), { hostEnumsPath }),
     params.map((_, i) => `/events/0/params/${i}/default`))
   const ds = validate(project({ params: [
     { name: 'x', type: 'Float', min: 4, max: 2 },
     { name: 'y', type: 'Int', min: '2', max: NaN, default: 2147483648 },
     { name: 'z', type: 'Float', default: Infinity },
     { name: 'badBound', type: 'Float', default: 2, min: { toString: null }, max: 1 },
-  ] }))
+  ] }), { hostEnumsPath })
   for (const path of ['0/min', '1/min', '1/max', '1/default', '2/default', '3/min', '3/default']) {
     at(ds, '/events/0/params/' + path)
   }
 })
 
-test('strict host-contract parity: enum, rating, bounds, tile direction and missing FloatPair default', () => {
+test('strict host-contract parity: enum, rating, bounds, tile direction and missing FloatPair default', async t => {
+  const { hostEnumsPath } = await enumOptions(t)
   const invalid = [
     { name: 'choiceBound', type: 'Choice', options: ['A'], default: 'A', min: 0 },
     { name: 'boolBound', type: 'Bool', default: false, max: 1 },
@@ -221,7 +233,7 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'badFileKind', type: 'File', default: '', fileKind: { k: 1 } },
   ]
   for (const param of invalid) {
-    assert.ok(errors(project({ params: [param] })).length > 0, 'invalid parameter passed validate: ' + JSON.stringify(param))
+    assert.ok(errors(project({ params: [param] }), { hostEnumsPath }).length > 0, 'invalid parameter passed validate: ' + JSON.stringify(param))
   }
   const valid = [
     { name: 'rating', type: 'Rating', default: 2.5, min: 0, max: 5 },
@@ -237,7 +249,81 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'exceptionResource', type: 'Enum:System.ExceptionResource, mscorlib', default: 'Arg_ArrayPlusOffTooSmall' },
     { name: 'pair', type: 'FloatPair', default: [1, 2], min: -4, max: 4 },
   ]
-  assert.deepEqual(validate(project({ params: valid })), [])
+  assert.deepEqual(validate(project({ params: valid }), { hostEnumsPath }), [])
+})
+
+test('Enum validation fails closed without an explicit local catalog while non-Enum checks continue', () => {
+  const previous = process.env.PEV_HOST_ENUMS_PATH
+  delete process.env.PEV_HOST_ENUMS_PATH
+  try {
+    assert.deepEqual(validate(project({ params: [
+      { name: 'count', type: 'Int', default: 1, min: 0, max: 3 },
+      { name: 'mode', type: 'Choice', options: ['A', 'B'], default: 'A' },
+      { name: 'flag', type: 'Bool', default: true },
+    ] })), [])
+    const ds = validate(project({ params: [
+      { name: 'ease', type: 'Enum:Ease', default: 'OutQuad' },
+      { name: 'broken', type: 'Int', default: 'not-an-int' },
+      { name: 'easeNumeric', type: 'Enum:Ease', default: 6 },
+    ] }))
+    const unavailable = ds.filter(d => d.code === 'param.enumUnavailable')
+    assert.equal(unavailable.length, 2)
+    for (const diagnostic of unavailable) {
+      assert.equal(diagnostic.severity, 'error')
+      assert.match(diagnostic.path, /^\/events\/0\/params\/(0|2)\/type$/)
+      assert.match(diagnostic.message, /PEV_HOST_ENUMS_PATH/)
+      assert.match(diagnostic.message, /\p{Script=Han}/u)
+    }
+    // Without a catalog, no member/default verdict is invented for Enum parameters.
+    assert.ok(!ds.some(d => d.path === '/events/0/params/0/default' || d.path === '/events/0/params/2/default'))
+    at(ds, '/events/0/params/1/default')
+  } finally {
+    if (previous === undefined) delete process.env.PEV_HOST_ENUMS_PATH
+    else process.env.PEV_HOST_ENUMS_PATH = previous
+  }
+})
+
+test('a missing, unreadable or malformed explicit catalog only blocks Enum parameters', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pev-enum-bad-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const nonEnum = project({ params: [{ name: 'count', type: 'Int', default: 1 }] })
+  const enumProject = project({ params: [{ name: 'ease', type: 'Enum:Ease', default: 'OutQuad' }] })
+  const missing = join(root, 'missing.json')
+  assert.deepEqual(validate(nonEnum, { hostEnumsPath: missing }), [])
+  for (const [path, content] of [
+    [missing, undefined],
+    [join(root, 'broken.json'), '{'],
+    [join(root, 'wrong-format.json'), JSON.stringify({ format: 'not-a-catalog', enums: {} })],
+    [join(root, 'wrong-count.json'), JSON.stringify({ format: 'pev-host-enums-v1', enums: {}, source: { enumCount: 1, assembliesScanned: 1 } })],
+  ] as const) {
+    if (content !== undefined) await writeFile(path, content, 'utf8')
+    const ds = validate(enumProject, { hostEnumsPath: path })
+    const diagnostic = ds.find(d => d.code === 'param.enumUnavailable')
+    assert.ok(diagnostic, `expected enum-unavailable diagnostic for ${path}: ${JSON.stringify(ds)}`)
+    assert.equal(diagnostic.path, '/events/0/params/0/type')
+    assert.equal(diagnostic.severity, 'error')
+  }
+})
+
+test('PEV_HOST_ENUMS_PATH enables Enum validation explicitly and is never auto-discovered', async t => {
+  const { hostEnumsPath } = await enumOptions(t)
+  const previous = process.env.PEV_HOST_ENUMS_PATH
+  try {
+    process.env.PEV_HOST_ENUMS_PATH = hostEnumsPath
+    assert.deepEqual(validate(project({ params: [{ name: 'ease', type: 'Enum:Ease', default: 'OutQuad' }] })), [])
+    const bad = validate(project({ params: [{ name: 'ease', type: 'Enum:Ease', default: 'DefinitelyNotEase' }] }))
+    at(bad, '/events/0/params/0/default')
+    assert.ok(!bad.some(d => d.code === 'param.enumUnavailable'))
+    // An explicit option wins over the environment; a missing env path fails closed only for Enum.
+    process.env.PEV_HOST_ENUMS_PATH = join(dirname(hostEnumsPath), 'missing.json')
+    assert.deepEqual(validate(project({ params: [{ name: 'ease', type: 'Enum:Ease', default: 'OutQuad' }] }),
+      { hostEnumsPath }), [])
+    const missing = validate(project({ params: [{ name: 'ease', type: 'Enum:Ease', default: 'OutQuad' }] }))
+    assert.ok(missing.some(d => d.code === 'param.enumUnavailable'))
+  } finally {
+    if (previous === undefined) delete process.env.PEV_HOST_ENUMS_PATH
+    else process.env.PEV_HOST_ENUMS_PATH = previous
+  }
 })
 
 test('visibility comparison values match host Int/Float/Bool conversion rules', () => {

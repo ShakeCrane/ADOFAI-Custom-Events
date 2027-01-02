@@ -1,6 +1,6 @@
 {
   "Id": "PEV.NoiseProbe",
-  "DisplayName": "PEV isolated NoiseField shape-mask probe",
+  "DisplayName": "PEV isolated native/roundtrip/NoiseField/migration/trust acceptance probe",
   "Author": "PEV.Tests",
   "Version": "1.0.0",
   "AssemblyName": "PEV.NoiseProbe.dll",

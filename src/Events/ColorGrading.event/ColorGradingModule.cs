@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using PEV.Contracts.Editor;
 using PEV.Contracts.Game;
 using PEV.Contracts.Lifecycle;
@@ -23,6 +24,12 @@ namespace PEV.Events.ColorGrading
     /// </summary>
     public sealed class ColorGradingModule : IPevEventModule, IExportAssetProvider
     {
+        // Resource limits: LUT input is capped before (and while) reading, cached LUT textures
+        // have an entry/estimated-byte budget with LRU eviction, and each module keeps at most
+        // MaxActiveLayers grade layers (material + two curve textures each) alive.
+        internal const int MaxLutFileBytes = 16 * 1024 * 1024;
+        internal const int MaxActiveLayers = 8;
+
         private static readonly Dictionary<string, string> BundledLuts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase)
         {
             ["BundledTealOrange"] = "assets/luts/teal-orange.cube",
@@ -36,8 +43,10 @@ namespace PEV.Events.ColorGrading
         private IPackageContext _pkg;
         private ICoreServices _core;
         private Shader _shader;
-        private readonly Dictionary<string, (ParsedCubeLut Lut, long StampTicks)> _lutCache =
-            new Dictionary<string, (ParsedCubeLut, long)>(StringComparer.OrdinalIgnoreCase);
+        private LutCachePolicy _lutCache;
+        private int _activeLayerCount;
+
+        internal int ActiveLayerCount => _activeLayerCount;
 
         internal RenderTexture EditorScopeRt;
         internal bool ScopeCaptureRequested;
@@ -77,14 +86,28 @@ namespace PEV.Events.ColorGrading
         }
         internal ICoreServices Core => _core;
 
+        private void Warn(string message)
+        {
+            try { _pkg?.Log?.Warn(message); } catch { }
+        }
+
         internal ParsedCubeLut LoadLut(string preset, string customFile)
         {
+            if (_lutCache == null) _lutCache = new LutCachePolicy();
             if (!string.IsNullOrEmpty(preset) && BundledLuts.TryGetValue(preset, out var assetPath))
             {
                 string key = "bundle:" + assetPath;
-                if (_lutCache.TryGetValue(key, out var cached)) return cached.Lut;
-                var parsed = ParsedCubeLut.Parse(_pkg.Assets.ReadAllText(assetPath));
-                _lutCache[key] = (parsed, 0L);
+                if (_lutCache.TryGet(key, out var cached, out _)) return cached;
+                string assetText = _pkg.Assets.ReadAllText(assetPath);
+                if (string.IsNullOrEmpty(assetText)) return null;
+                if (Encoding.UTF8.GetByteCount(assetText) > MaxLutFileBytes)
+                {
+                    Warn($"ColorGrading: bundled LUT '{assetPath}' exceeds the {MaxLutFileBytes} byte read limit; skipped");
+                    return null;
+                }
+                var parsed = ParsedCubeLut.Parse(assetText);
+                if (parsed == null) return null;
+                CacheLut(key, parsed, 0L);
                 return parsed;
             }
 
@@ -94,13 +117,166 @@ namespace PEV.Events.ColorGrading
 
             long stamp = File.GetLastWriteTimeUtc(full).Ticks;
             string fkey = "file:" + full;
-            if (_lutCache.TryGetValue(fkey, out var existing) && existing.StampTicks == stamp)
-                return existing.Lut;
+            if (_lutCache.TryGet(fkey, out var existing, out long cachedStamp) && cachedStamp == stamp)
+                return existing;
 
-            existing.Lut?.Dispose();
-            var fresh = ParsedCubeLut.Parse(File.ReadAllText(full));
-            _lutCache[fkey] = (fresh, stamp);
+            // Drop the stale entry before re-reading so a changed file frees its old GPU memory
+            // and a file that now violates a limit cannot keep an outdated texture alive.
+            _lutCache.Remove(fkey, out var stale);
+            stale?.Dispose();
+
+            long fileLength;
+            try { fileLength = new FileInfo(full).Length; } catch { return null; }
+            if (fileLength > MaxLutFileBytes)
+            {
+                Warn($"ColorGrading: LUT file '{Path.GetFileName(full)}' is {fileLength} bytes, above the {MaxLutFileBytes} byte read limit; skipped");
+                return null;
+            }
+            if (!TryReadLutTextCapped(full, MaxLutFileBytes, out string text))
+            {
+                Warn($"ColorGrading: LUT file '{Path.GetFileName(full)}' could not be read within the {MaxLutFileBytes} byte limit; skipped");
+                return null;
+            }
+            var fresh = ParsedCubeLut.Parse(text);
+            if (fresh == null) return null;
+            CacheLut(fkey, fresh, stamp);
             return fresh;
+        }
+
+        private void CacheLut(string key, ParsedCubeLut lut, long stampTicks)
+        {
+            long bytes = LutCachePolicy.EstimateBytes(lut.Is3D, lut.Size);
+            var evicted = new List<string>();
+            if (!_lutCache.Store(key, lut, stampTicks, bytes, evicted))
+            {
+                Warn($"ColorGrading: LUT '{key}' estimated at {bytes} bytes exceeds the LUT cache budget ({LutCachePolicy.MaxEstimatedBytes} bytes); not cached");
+                return;
+            }
+            if (evicted.Count > 0)
+                Warn($"ColorGrading: LUT cache limit reached ({LutCachePolicy.MaxEntries} entries / {LutCachePolicy.MaxEstimatedBytes} estimated bytes); evicted {string.Join(", ", evicted)}");
+        }
+
+        // Bounded read: the file length is checked before allocating the buffer and the stream is
+        // probed for growth afterwards, so a growing or swapped file can never exceed the cap.
+        private static bool TryReadLutTextCapped(string path, int maxBytes, out string text)
+        {
+            text = null;
+            try
+            {
+                using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    if (fs.Length > maxBytes) return false;
+                    int capacity = (int)Math.Min(fs.Length, maxBytes);
+                    var buffer = new byte[capacity];
+                    int total = 0;
+                    while (total < capacity)
+                    {
+                        int read = fs.Read(buffer, total, capacity - total);
+                        if (read <= 0) break;
+                        total += read;
+                    }
+                    if (fs.ReadByte() >= 0) return false;
+                    text = Encoding.UTF8.GetString(buffer, 0, total);
+                    return true;
+                }
+            }
+            catch { return false; }
+        }
+
+        /// <summary>
+        /// LRU cache for parsed LUT textures. The budget is charged with the estimated GPU texture
+        /// bytes (RGBAHalf: 8 bytes per texel) so a chart cannot pin unbounded VRAM through
+        /// hot-reloaded custom .cube files.
+        /// </summary>
+        internal sealed class LutCachePolicy
+        {
+            internal const int MaxEntries = 8;
+            internal const long MaxEstimatedBytes = 12L * 1024 * 1024;
+
+            private sealed class Entry
+            {
+                internal ParsedCubeLut Lut;
+                internal long StampTicks;
+                internal long Bytes;
+                internal long LastUse;
+            }
+
+            private readonly Dictionary<string, Entry> _entries = new Dictionary<string, Entry>(StringComparer.OrdinalIgnoreCase);
+            private long _useSequence;
+            private long _estimatedBytes;
+
+            internal int Count => _entries.Count;
+            internal long EstimatedBytes => _estimatedBytes;
+
+            internal static long EstimateBytes(bool is3D, int size)
+            {
+                if (size <= 0) return 0;
+                long texels = is3D ? (long)size * size * size : size;
+                return texels * 8L;
+            }
+
+            internal bool TryGet(string key, out ParsedCubeLut lut, out long stampTicks)
+            {
+                if (key != null && _entries.TryGetValue(key, out var entry))
+                {
+                    entry.LastUse = ++_useSequence;
+                    lut = entry.Lut;
+                    stampTicks = entry.StampTicks;
+                    return true;
+                }
+                lut = null;
+                stampTicks = 0L;
+                return false;
+            }
+
+            internal void Remove(string key, out ParsedCubeLut removed)
+            {
+                removed = null;
+                if (key == null || !_entries.TryGetValue(key, out var entry)) return;
+                _entries.Remove(key);
+                _estimatedBytes -= entry.Bytes;
+                removed = entry.Lut;
+            }
+
+            internal bool Store(string key, ParsedCubeLut lut, long stampTicks, long estimatedBytes, List<string> evictedKeys)
+            {
+                // lut may be null only in headless accounting tests that never create GPU textures.
+                if (key == null) return false;
+                if (estimatedBytes < 0) estimatedBytes = 0;
+                if (estimatedBytes > MaxEstimatedBytes) return false;
+
+                if (_entries.TryGetValue(key, out var previous))
+                {
+                    _entries.Remove(key);
+                    _estimatedBytes -= previous.Bytes;
+                    previous.Lut?.Dispose();
+                }
+                while (_entries.Count >= MaxEntries || _estimatedBytes + estimatedBytes > MaxEstimatedBytes)
+                {
+                    string oldestKey = null;
+                    long oldestUse = long.MaxValue;
+                    foreach (var kv in _entries)
+                    {
+                        if (kv.Value.LastUse < oldestUse) { oldestUse = kv.Value.LastUse; oldestKey = kv.Key; }
+                    }
+                    if (oldestKey == null) break;
+                    var victim = _entries[oldestKey];
+                    _entries.Remove(oldestKey);
+                    _estimatedBytes -= victim.Bytes;
+                    victim.Lut?.Dispose();
+                    evictedKeys?.Add(oldestKey);
+                }
+                _entries[key] = new Entry { Lut = lut, StampTicks = stampTicks, Bytes = estimatedBytes, LastUse = ++_useSequence };
+                _estimatedBytes += estimatedBytes;
+                return true;
+            }
+
+            internal void Clear()
+            {
+                foreach (var entry in _entries.Values) entry.Lut?.Dispose();
+                _entries.Clear();
+                _estimatedBytes = 0;
+            }
         }
 
         internal void CaptureScope(RenderTexture graded)
@@ -126,8 +302,8 @@ namespace PEV.Events.ColorGrading
 
         public void Dispose()
         {
-            foreach (var entry in _lutCache.Values) entry.Lut?.Dispose();
-            _lutCache.Clear();
+            _lutCache?.Clear();
+            _lutCache = null;
             if (EditorScopeRt != null) { EditorScopeRt.Release(); UnityEngine.Object.Destroy(EditorScopeRt); EditorScopeRt = null; }
             _shader = null;
         }
@@ -210,6 +386,7 @@ namespace PEV.Events.ColorGrading
             private readonly Texture2D _hueTex;
             private string _curveStamp = "";
             private string _hueStamp = "";
+            private bool _disposed;
 
             internal bool Active;
             internal float Weight = 1f;
@@ -229,6 +406,7 @@ namespace PEV.Events.ColorGrading
                 { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
                 _hueTex = new Texture2D(256, 1, TextureFormat.RGBAHalf, false, true)
                 { wrapMode = TextureWrapMode.Clamp, filterMode = FilterMode.Bilinear };
+                mod._activeLayerCount++;
             }
 
             internal void Configure(IParamSnapshot snap, float weight)
@@ -346,7 +524,10 @@ namespace PEV.Events.ColorGrading
 
             public void Dispose()
             {
+                if (_disposed) return;
+                _disposed = true;
                 Active = false;
+                _mod._activeLayerCount = Math.Max(0, _mod._activeLayerCount - 1);
                 if (Mat != null) UnityEngine.Object.Destroy(Mat);
                 if (_curveTex != null) UnityEngine.Object.Destroy(_curveTex);
                 if (_hueTex != null) UnityEngine.Object.Destroy(_hueTex);
@@ -401,6 +582,11 @@ namespace PEV.Events.ColorGrading
                     }
                 }
 
+                if (!EnsureLayerCapacity())
+                {
+                    _mod.Warn($"ColorGrading: active layer limit ({ColorGradingModule.MaxActiveLayers}) reached; new grade layer rejected");
+                    return;
+                }
                 var layer = new GradeLayer(_mod)
                 {
                     StartTime = eventTime,
@@ -413,6 +599,28 @@ namespace PEV.Events.ColorGrading
                 layer.Configure(instance, initialW);
                 if (layer.Active) _layers.Add(layer);
                 else layer.Dispose();
+            }
+
+            // Keep the module-wide active layer count bounded: fade-outs and stacked events can
+            // otherwise accumulate layers (each owns a Material and two curve textures) forever.
+            private bool EnsureLayerCapacity()
+            {
+                while (_mod.ActiveLayerCount >= ColorGradingModule.MaxActiveLayers && _layers.Count > 0)
+                {
+                    int oldest = 0;
+                    for (int i = 1; i < _layers.Count; i++)
+                    {
+                        bool candidateFading = _layers[i].IsFadingOut, oldestFading = _layers[oldest].IsFadingOut;
+                        if ((candidateFading && !oldestFading) ||
+                            (candidateFading == oldestFading && _layers[i].StartTime < _layers[oldest].StartTime))
+                            oldest = i;
+                    }
+                    var victim = _layers[oldest];
+                    _layers.RemoveAt(oldest);
+                    victim.Dispose();
+                    _mod.Warn($"ColorGrading: active layer limit ({ColorGradingModule.MaxActiveLayers}) reached; evicted oldest grade layer");
+                }
+                return _mod.ActiveLayerCount < ColorGradingModule.MaxActiveLayers;
             }
 
             public void OnFrameUpdate(FrameContext ctx)
@@ -442,7 +650,10 @@ namespace PEV.Events.ColorGrading
             {
                 var active = new List<GradeLayer>();
                 for (int i = 0; i < _layers.Count; i++)
+                {
+                    if (active.Count >= ColorGradingModule.MaxActiveLayers) break;
                     if (_layers[i].Active && _layers[i].Weight > 1e-4f && _layers[i].Mat != null) active.Add(_layers[i]);
+                }
 
                 if (active.Count == 0) { Graphics.Blit(src, dst); return; }
                 if (active.Count == 1) { Graphics.Blit(src, dst, active[0].Mat, 0); return; }
@@ -490,12 +701,14 @@ namespace PEV.Events.ColorGrading
             internal ColorGradingEditorPreview(ColorGradingModule mod, string ownerId)
             {
                 _mod = mod;
-                _layer = new GradeLayer(mod);
+                _layer = mod.ActiveLayerCount < ColorGradingModule.MaxActiveLayers ? new GradeLayer(mod) : null;
+                if (_layer == null && mod.ActiveLayerCount >= ColorGradingModule.MaxActiveLayers)
+                    mod.Warn($"ColorGrading: active layer limit ({ColorGradingModule.MaxActiveLayers}) reached; editor preview layer rejected");
                 _pass = mod.Core.CameraPasses.RegisterPass(
                     new CameraPassDescriptor(ownerId, "ColorGrading.Preview", CameraTargetKind.Main, CameraPassStage.AfterPost, 90),
                     (src, dst, ctx) =>
                     {
-                        if (!ctx.IsEditorPreview || !_layer.Active || _layer.Mat == null)
+                        if (!ctx.IsEditorPreview || _layer == null || !_layer.Active || _layer.Mat == null)
                         {
                             Graphics.Blit(src, dst);
                             if (ctx.IsEditorPreview) _mod.CaptureScope(src);
@@ -548,6 +761,7 @@ namespace PEV.Events.ColorGrading
                     }
                 }
                 var active = selectedMatch ?? fallbackLast;
+                if (_layer == null) return;
                 if (active != null) _layer.Configure(active, 1f);
                 else _layer.Active = false;
             }
@@ -559,7 +773,7 @@ namespace PEV.Events.ColorGrading
             public void Dispose()
             {
                 _pass?.Dispose();
-                _layer.Dispose();
+                _layer?.Dispose();
             }
         }
 

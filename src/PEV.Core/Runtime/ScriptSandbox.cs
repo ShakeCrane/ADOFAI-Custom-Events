@@ -27,7 +27,7 @@ namespace PEV.Runtime
     /// </summary>
     internal sealed class ScriptSandbox : IEventRuntime
     {
-        private const int MaxMemoryBytes = 32 * 1024 * 1024;
+        private const int MaxMemoryBytes = ScriptProcessBudget.EngineMemoryBytes;
         private const uint MaxArraySize = 65536;
         private const int MaxStatementsPerCall = 200_000;
         private const int ColdStartBudgetMs = 400;
@@ -128,7 +128,7 @@ namespace PEV.Runtime
                     throw new TimeoutException($"script execution exceeded {_budgetMs}ms budget");
             }
 
-            private static long ReadThreadCpuTicks()
+            internal static long ReadThreadCpuTicks()
             {
                 try
                 {
@@ -152,6 +152,7 @@ namespace PEV.Runtime
 
         private Engine _engine;
         private BudgetedTimeoutConstraint _timeoutConstraint;
+        private ScriptProcessBudget.Account _cpuAccount;
         private IDisposable _cameraChannel;
         private readonly Dictionary<string, GameObject> _overlaySprites = new Dictionary<string, GameObject>(StringComparer.Ordinal);
         private readonly Dictionary<string, (GameObject Quad, Material Mat)> _decoQuads = new Dictionary<string, (GameObject, Material)>(StringComparer.Ordinal);
@@ -177,6 +178,9 @@ namespace PEV.Runtime
             try
             {
                 if (_liveEngines >= MaxLiveEngines) throw new InvalidOperationException("script engine quota exceeded");
+                // Process-wide aggregate memory reservation; throws (and the sandbox is isolated)
+                // when other live engines already hold the whole aggregate budget.
+                _cpuAccount = ScriptProcessBudget.Acquire(MaxMemoryBytes);
                 ++_liveEngines;
                 _leased = true;
                 ResourceScopeRegistry.Track(_scopeOwnerId, this);
@@ -212,10 +216,13 @@ namespace PEV.Runtime
             _engine.SetValue("__pevHost", host);
             _timeoutConstraint.SetBudgetMs(coldTimeoutMs);
             _engine.Constraints.Reset();
+            long cpuStart = BudgetedTimeoutConstraint.ReadThreadCpuTicks();
+            long wallStart = Stopwatch.GetTimestamp();
             _engine.Execute(BootstrapJs);
             _timeoutConstraint.SetBudgetMs(coldTimeoutMs);
             _engine.Constraints.Reset();
             _engine.Execute(_scriptSource);
+            ChargeAggregateCpu(cpuStart, wallStart);
         }
 
         public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances)
@@ -342,7 +349,7 @@ namespace PEV.Runtime
             finally
             {
                 if (ResourceScopeRegistry.IsActive(_scopeOwnerId)) ResourceScopeRegistry.CleanupOwner(_scopeOwnerId);
-                if (_leased) { _leased = false; --_liveEngines; }
+                if (_leased) { _leased = false; --_liveEngines; ScriptProcessBudget.Release(_cpuAccount); _cpuAccount = null; }
                 try { ClearVisualResources(); }
                 finally { _engine?.Dispose(); _engine = null; }
             }
@@ -385,9 +392,26 @@ namespace PEV.Runtime
             var args = new JsValue[jsonArgs.Length + 1];
             args[0] = fnName;
             for (int i = 0; i < jsonArgs.Length; i++) args[i + 1] = jsonArgs[i] ?? "null";
+            long cpuStart = BudgetedTimeoutConstraint.ReadThreadCpuTicks();
+            long wallStart = Stopwatch.GetTimestamp();
             _engine.Invoke(fn, args);
             _timeoutConstraint.CheckFinal();
             _warmedUp = true;
+            ChargeAggregateCpu(cpuStart, wallStart);
+        }
+
+        private void ChargeAggregateCpu(long cpuStartTicks, long wallStartTicks)
+        {
+            // Windows measures thread CPU time (same clock as the per-call budget); other hosts
+            // fall back to the monotonic wall clock. Scripts run on the main thread, so the
+            // current-thread delta is the CPU this invocation actually consumed.
+            double elapsedMs;
+            long cpuNow = cpuStartTicks >= 0 ? BudgetedTimeoutConstraint.ReadThreadCpuTicks() : -1;
+            if (cpuStartTicks >= 0 && cpuNow >= cpuStartTicks)
+                elapsedMs = (cpuNow - cpuStartTicks) / 10000.0; // GetThreadTimes uses 100ns units
+            else
+                elapsedMs = Math.Max(0, Stopwatch.GetTimestamp() - wallStartTicks) * 1000.0 / Stopwatch.Frequency;
+            ScriptProcessBudget.Record(_cpuAccount, elapsedMs);
         }
 
         private void Trip(string stage, Exception e)
@@ -838,8 +862,118 @@ function __pevInvoke(name) {
     var raw = arguments[i];
     args.push(raw && raw !== 'null' ? JSON.parse(raw) : null);
   }
-  return fn.apply(null, args);
+    return fn.apply(null, args);
 }
 ";
+    }
+
+    /// <summary>
+    /// Process-wide script budgets shared by every live ScriptSandbox. Per-engine limits
+    /// (Jint memory cap and per-call thread-CPU timeout) cannot stop a chart that stacks many
+    /// script events, so the aggregate ceiling is enforced here:
+    ///  * Memory: each leased engine reserves <see cref="EngineMemoryBytes"/> of the process
+    ///    budget. When a new reservation would exceed the aggregate ceiling the sandbox is
+    ///    faulted/isolated during initialization before any engine is built.
+    ///  * CPU: CPU spent inside script invocations is booked per engine over a rolling window.
+    ///    Once aggregate window usage exceeds the budget, an engine whose own usage is above
+    ///    its fair share is isolated; light peers are left running. Disposing (or tripping) an
+    ///    engine drops its samples and reservation, so the remaining packages recover.
+    /// </summary>
+    internal static class ScriptProcessBudget
+    {
+        internal const int EngineMemoryBytes = 32 * 1024 * 1024;
+        internal const long AggregateMemoryBudgetBytes = 256L * 1024 * 1024; // 8 engines at the per-engine cap
+        internal const int AggregateCpuWindowMs = 5000;
+        internal const double AggregateCpuBudgetMs = 2000.0; // 400ms CPU/s sustained across all scripts
+
+        internal sealed class Account
+        {
+            internal readonly Queue<(long Ticks, double Ms)> Samples = new Queue<(long Ticks, double Ms)>();
+        }
+
+        private static readonly object Sync = new object();
+        private static readonly HashSet<Account> Accounts = new HashSet<Account>();
+        private static long _reservedMemoryBytes;
+        private static long _memoryBudgetBytes = AggregateMemoryBudgetBytes;
+        private static double _cpuBudgetMs = AggregateCpuBudgetMs;
+        private static int _cpuWindowMs = AggregateCpuWindowMs;
+
+        internal static int LiveEngines { get { lock (Sync) return Accounts.Count; } }
+        internal static long ReservedMemoryBytes { get { lock (Sync) return _reservedMemoryBytes; } }
+        internal static long MemoryBudgetBytes { get { lock (Sync) return _memoryBudgetBytes; } }
+
+        internal static Account Acquire(int memoryBytes)
+        {
+            lock (Sync)
+            {
+                long next = _reservedMemoryBytes + memoryBytes;
+                if (next > _memoryBudgetBytes)
+                    throw new InvalidOperationException(
+                        $"script aggregate memory budget exceeded: reserving {memoryBytes} bytes with {_reservedMemoryBytes} already reserved exceeds {_memoryBudgetBytes} bytes across {Accounts.Count} live engines");
+                _reservedMemoryBytes = next;
+                var account = new Account();
+                Accounts.Add(account);
+                return account;
+            }
+        }
+
+        internal static void Release(Account account)
+        {
+            if (account == null) return;
+            lock (Sync)
+            {
+                if (Accounts.Remove(account))
+                    _reservedMemoryBytes = Math.Max(0, _reservedMemoryBytes - EngineMemoryBytes);
+            }
+        }
+
+        internal static void Record(Account account, double cpuMs)
+        {
+            if (account == null || cpuMs < 0 || double.IsNaN(cpuMs)) return;
+            lock (Sync)
+            {
+                if (!Accounts.Contains(account)) return;
+                long now = Stopwatch.GetTimestamp();
+                long windowTicks = (long)(Stopwatch.Frequency * (_cpuWindowMs / 1000.0));
+                account.Samples.Enqueue((now, cpuMs));
+                double total = 0;
+                foreach (var peer in Accounts)
+                {
+                    while (peer.Samples.Count > 0 && now - peer.Samples.Peek().Ticks > windowTicks)
+                        peer.Samples.Dequeue();
+                    foreach (var sample in peer.Samples) total += sample.Ms;
+                }
+                if (total <= _cpuBudgetMs) return;
+                double mine = 0;
+                foreach (var sample in account.Samples) mine += sample.Ms;
+                double fairShare = _cpuBudgetMs / Math.Max(1, Accounts.Count);
+                if (mine > fairShare)
+                    throw new TimeoutException(
+                        $"script execution exceeded process aggregate CPU budget: {total:0.0}ms across {Accounts.Count} engines in {_cpuWindowMs}ms exceeds {_cpuBudgetMs:0.0}ms (caller used {mine:0.0}ms, fair share {fairShare:0.0}ms)");
+            }
+        }
+
+        // Test hooks: the production constants above are never lowered at runtime.
+        internal static void ConfigureForTests(long? memoryBudgetBytes = null, double? cpuBudgetMs = null, int? cpuWindowMs = null)
+        {
+            lock (Sync)
+            {
+                _memoryBudgetBytes = memoryBudgetBytes ?? AggregateMemoryBudgetBytes;
+                _cpuBudgetMs = cpuBudgetMs ?? AggregateCpuBudgetMs;
+                _cpuWindowMs = cpuWindowMs ?? AggregateCpuWindowMs;
+            }
+        }
+
+        internal static void ResetForTests()
+        {
+            lock (Sync)
+            {
+                Accounts.Clear();
+                _reservedMemoryBytes = 0;
+                _memoryBudgetBytes = AggregateMemoryBudgetBytes;
+                _cpuBudgetMs = AggregateCpuBudgetMs;
+                _cpuWindowMs = AggregateCpuWindowMs;
+            }
+        }
     }
 }

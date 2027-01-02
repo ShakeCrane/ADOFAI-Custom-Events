@@ -7,6 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { Conflict, Workspace } from '../server/workspace.js'
 import { compileGraph } from '../shared/graph.js'
 import { eventsOf } from '../shared/model.js'
+import { withHostEnumFixture } from './host-enums-fixture.js'
 
 async function workspace(t: TestContext) {
   const root = await mkdtemp(join(tmpdir(), 'pev-workspace-'))
@@ -171,17 +172,21 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as archive:
 
 for (const name of ['BlackHole', 'CameraWarp', 'ColorGrading', 'NoiseField', 'Pulse', 'ScreenShake', 'Video']) {
   test(name + ': a fresh workspace rebuilds the imported package with its original fingerprints', async t => {
-    const ws = await workspace(t)
-    const bytes = await readFile(join(import.meta.dirname, '../../template-events', name + '.event'))
-    const expected = fingerprints(bytes)
-    const imported = await ws.importPackage(name, bytes)
-    const reopened = new Workspace(ws.root)
-    const saved = await reopened.open(name)
-    assert.equal(saved.revision, imported.revision)
-    assert.deepEqual(saved.project, imported.project)
-    const { output, contentSha256V1, sha256 } = await reopened.build(name, saved.revision)
-    assert.deepEqual({ contentSha256V1, sha256: sha256 ?? null }, expected)
-    assert.deepEqual(fingerprints(await readFile(output)), expected)
+    // CameraWarp declares Enum:Ease; import/build shell out to pack.py, which reads the
+    // explicit local catalog path from PEV_HOST_ENUMS_PATH.
+    await withHostEnumFixture(async () => {
+      const ws = await workspace(t)
+      const bytes = await readFile(join(import.meta.dirname, '../../template-events', name + '.event'))
+      const expected = fingerprints(bytes)
+      const imported = await ws.importPackage(name, bytes)
+      const reopened = new Workspace(ws.root)
+      const saved = await reopened.open(name)
+      assert.equal(saved.revision, imported.revision)
+      assert.deepEqual(saved.project, imported.project)
+      const { output, contentSha256V1, sha256 } = await reopened.build(name, saved.revision)
+      assert.deepEqual({ contentSha256V1, sha256: sha256 ?? null }, expected)
+      assert.deepEqual(fingerprints(await readFile(output)), expected)
+    })
   })
 }
 

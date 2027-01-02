@@ -33,7 +33,7 @@
   <text x="176" y="116" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="70" font-weight="800" letter-spacing="5" fill="#ffffff">PEV</text>
   <text x="178" y="154" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="600" fill="#cdd7f5">PROGRAMMABLE EVENTS FOR A DANCE OF FIRE AND ICE</text>
   <rect x="178" y="180" width="208" height="34" rx="17" fill="#1e2742" stroke="#3c4c77"/>
-  <text x="196" y="202" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffcf8a">3.0.0 CANDIDATE</text>
+  <text x="194" y="202" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="13" font-weight="700" fill="#ffcf8a">v3.0.0 LTS · 2027-01-02</text>
   <rect x="398" y="180" width="196" height="34" rx="17" fill="#12293a" stroke="#2b617d"/>
   <text x="416" y="202" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#8fe4ff">CONTRACT 1 · ABI v2</text>
   <text x="824" y="90" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" font-weight="600" fill="#a9b7db">CORE</text>

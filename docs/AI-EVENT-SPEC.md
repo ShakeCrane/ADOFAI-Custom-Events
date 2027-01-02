@@ -1,10 +1,10 @@
-# ADOFAI Custom Events (PEV 3.0.0 candidate) — AI & MCP Authoring Specification
+# ADOFAI Custom Events (PEV 3.0.0 LTS) — AI & MCP Authoring Specification
 
-> Generated from `studio/shared/spec.ts` with selected parity checks against candidate `PEV.Core 3.0.0` & `PEV.Contracts` ABI v2.
-> Feed this document to any AI coding assistant, or connect your AI client to the `pev-studio` MCP server (`Mods/PEV.Studio/studio/server/mcp.mjs`) to create, validate, simulate, and pack `.event` packages end-to-end.
+> Generated from `studio/shared/spec.ts` with selected parity checks against released `PEV.Core 3.0.0` LTS & `PEV.Contracts` ABI v2 (Contract 1, released 2027-01-02).
+> Feed this document to any AI coding assistant, or connect your AI client to the `pev-studio` MCP server (`Mods/PEV.Studio/studio/server/mcp.mjs`) to create, statically validate, preview graphs, and pack `.event` packages end-to-end. The MCP server never executes package JavaScript.
 
 ## Table of Contents
-1. [PEV 3.0.0 candidate Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
+1. [PEV 3.0.0 LTS Architecture, Iron Rules & Intent Decision Matrix](#section-1-overview)
 2. [PEV Schema 2 manifest.json Specification](#section-2-manifest)
 3. [PEV 3.0.0 JavaScript Sandbox API (pev.*)](#section-3-script-api)
 4. [PEV 3.0.0 Native C# PEV.Contracts Reference](#section-4-native-contracts)
@@ -14,9 +14,9 @@
 ---
 <a id="section-1-overview"></a>
 
-# PEV 3.0.0 candidate + PEV Studio — Architecture & Intent Alignment Guide
+# PEV 3.0.0 LTS + PEV Studio — Architecture & Intent Alignment Guide
 
-PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **feature-agnostic micro-core candidate** for *A Dance of Fire and Ice* (ADOFAI). 3.0.0 is reserved for a future verified release; see docs/TRANSLATOR-CONTRACT.md. All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
+PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is the released **v3.0.0 LTS feature-agnostic micro-core** for *A Dance of Fire and Ice* (ADOFAI), released 2027-01-02. See docs/TRANSLATOR-CONTRACT.md and docs/SUPPORTED.md. All custom event logic, parameters, icons, shaders, and UI live strictly inside self-contained `.event` ZIP packages.
 
 ## 1. The 6 Iron Rules (Non-Negotiable for Every `.event`)
 
@@ -25,7 +25,7 @@ PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **feature-agnostic mi
    - Use `tier: "native"` or `tier: "hybrid"` (C# `.NET Framework 4.8` DLL) only when the effect truly requires `ICameraPassHost`, ComputeShaders, custom meshes/RenderTextures, `IGameSignals`, `IJudgmentInterceptor`, `IAudioHost` channels/ducking, `IPlanetQuery`, `IInspectorWidget`, `IExportAssetProvider`, or `IPackageMigrator`.
 2. **Respect native ADOFAI carriers**:
    - `kind: "action"` lives on a tile (persisted via lossless `EditorComment` carrier whose comment begins with the contract prefix `@PEV2 ` followed by JSON).
-   - `kind: "decoration"` is a native object row (`AddDecoration` by default; optional `decoration.nativeType` can select `AddParticle`, `AddText`, or `AddObject`). All payload is in a trailing space-separated `pev3:<base64url>` token in the native `tag`; `decorationImage` and `maskingTarget` are no longer forcibly hidden by the PEV host (empty unless the player or the event uses an image); some bundled official manifests still use `hideNative` for native fields (NoiseField blendMode; BlackHole blendMode/maskingType/maskingTarget; Video maskingType/maskingTarget/syncFloorDepth), a known conflict requiring implementation or explicit waiver. PEV strips the token from the inspector, decoration list, native tags, `gameObject.name`, and `IParamSnapshot.Tag`; the event receives only the user's tag.
+   - `kind: "decoration"` is a native object row (`AddDecoration` by default; optional `decoration.nativeType` can select `AddParticle`, `AddText`, or `AddObject`). All payload is in a trailing space-separated `pev3:<base64url>` token in the native `tag`; `decorationImage` and `maskingTarget` are no longer forcibly hidden by the PEV host (empty unless the player or the event uses an image); three official manifests deliberately use `hideNative` for native semantics their custom renderers do not implement (NoiseField blendMode; BlackHole blendMode/maskingType/maskingTarget; Video maskingType/maskingTarget/syncFloorDepth). These are explicit v3.0.0 LTS specification boundaries — do not claim all native fields are returned, and disclose any hidden fields. PEV strips the token from the inspector, decoration list, native tags, `gameObject.name`, and `IParamSnapshot.Tag`; the event receives only the user's tag.
    - **The user tag is free-form except for the reserved carrier suffix**: multiple words are allowed, but a trailing space-separated token starting with `pev3:` is reserved for PEV storage. Do not end player tags with `pev3:...`; such tokens are treated as carriers (and malformed ones become read-only placeholders). `decoration.defaultTag` MUST be `""` (or omitted) because the runtime appends its own token after it. Legacy `pev2:` + `pev/<id>` charts are read-only compatible and migrate to `pev3:` on save.
 3. **Prefer native inspector controls over custom UI**:
    - Use native `Choice`, `Float`, `Int`, `Bool`, `Color`, `Tile`, `Vector2`, `FloatPair`, `Enum:Ease`, `File`, `Note` parameters so the inspector looks 100% native to ADOFAI.
@@ -66,7 +66,7 @@ PEV.Core `3.0.0` (Contract ABI v2, Manifest Schema 2) is a **feature-agnostic mi
 | `NoiseField.event` | `native` | `pev.noise-field` (decoration), `pev.noise-field-state` (action) | Multi-event package (decoration + state-changer action), ComputeShader pipeline, planet contact ripples (IPlanetQuery), 9-direction Choice anchor, SortingGroup layering, and 100%=1x1 tile native sprite/gizmo sync. |
 | `Video.event` | `native` | `pev.video` (decoration) | Native decoration hosting external chart-relative File(Video), FFmpeg frame decoding, IAudioHost managed audio channel sync, pivotOffset inheritance, and automatic export. |
 
-## 4. All 14 Core Capabilities (candidate baseline) (`PEV.Core 3.0.0`)
+## 4. All 14 Core Capabilities (v3.0.0 LTS baseline) (`PEV.Core 3.0.0`)
 
 | Capability ID | Script `required`? | Editor Only? | Meaning |
 |---|---|---|---|
@@ -92,6 +92,14 @@ Before authoring code for an ambiguous user request, confirm these 4 high-impact
 2. **Tier & trust UX**: Can this be done with zero-prompt `script` (recommended default), or does it genuinely need `native` C# (one-time SHA-256 trust prompt)?
 3. **Timing model**: Duration in **beats** (adapts to BPM changes via `beatsToSeconds`) or **seconds**? Should `angleOffset` or a `Tile` tempo reference be exposed?
 4. **Behavior on rewind/pause & editor preview**: Should it preview live in the editor? How should overlapping triggers combine (replace, stack, or independent)?
+
+## 6. v3.0.0 LTS Security, Trust & Resource Boundaries
+
+- **Studio/MCP never execute package JavaScript.** There is no `simulate_script` tool, no Node `vm` script-simulation tool, and no opt-in switch or environment variable (the historical `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION` enables nothing). `validate` is static analysis and `simulate_graph` is a numeric graph preview; runtime script behavior and real Jint timing require an in-game playtest.
+- **Trust is narrow.** TrustGate is first-use SHA-256 TOFU over the `runtime/**/*.dll` byte set only; it does not cover scripts, assets, manifest entry declarations, authors or the whole package. The same DLL-set digest shares one approval. Revocation takes full effect on the next load/restart; already-loaded assemblies cannot be unloaded while the game runs, so revocation is not an immediate kill switch. Once trusted, native code runs in-process with the user's privileges.
+- **Resource caps (official modules and script sandbox):** scripts — 256 MiB aggregate memory (32 MiB/engine, at most 8 concurrently admitted engines) and 2000 ms aggregate CPU per rolling 5000 ms window; ColorGrading — 16 MiB per LUT file, cache 8 entries/12 MiB estimated, 8 active layers per module; Video — FFmpeg global concurrency 2, queue 16, 60 s wait, cache 64 entries/256 MiB, RT ≤ 8,294,400 pixels per surface, global 8 RTs/128 MiB estimated, 16 surfaces per session, only `ffmpeg` resolved from trusted absolute entries of the system PATH; NoiseField — 12 layers globally and 256 MiB estimated render-texture budget. These are bounded best-effort budgets, not an OS sandbox for trusted third-party native code.
+- **Known native-field boundary.** The host no longer force-hides `decorationImage`/`maskingTarget` on ordinary carriers, but BlackHole (`blendMode/maskingType/maskingTarget`), Video (`maskingType/maskingTarget/syncFloorDepth`) and NoiseField (`blendMode`) use `hideNative` for native semantics their custom renderers do not implement. Do not claim every native field is returned.
+- **Compatibility scope.** LTS covers Contract 1 events plus old 2.0/2.1 packages and charts. `v3.0.0-rc.1` is a historical pre-release and is not supported; old rc.1 charts containing official event rows must remove and re-add those events or migrate them. Core/Host internals are not frozen; future ADOFAI/Unity adaptation is handled in Host/Core without changing the developer language. No fixed calendar SLA/EOL is promised.
 
 ---
 
@@ -168,7 +176,7 @@ Every `.event` ZIP archive MUST contain a UTF-8 `manifest.json` at the archive r
 | `LongString` | string (e.g. "") | Multi-line text box. Runtime translates this to ADOFAI's real "Text" PropertyInfo key; legacy manifests may still spell it "Text". |
 | `Color` | 6- or 8-digit hex string (e.g. "ff5454", optional "#") | Native ADOFAI color picker; 8-digit includes alpha. |
 | `Choice` | string matching one option key verbatim | Generates a native ADOFAI dropdown enum. Requires 1..64 unique option keys matching /^[A-Za-z_][A-Za-z0-9_]{0,63}$/ (not "value__") and a default matching one key exactly; min/max are rejected. Options may be strings or { value, label: { en, "zh-CN" } }; a present non-null object value must be a string (Core/pack ignore null/missing/empty entries; Studio reports them as errors). Generated dropdown types are cached by options (INCLUDING ORDER)+labels for the whole editor process with a hard budget of 4096 distinct types; before publish each chart reserves the remaining budget per package and isolates a package that does not fit without consuming slots, so earlier packages can exhaust the budget until editor restart. |
-| `Enum:<Name>` | exact enum member name or defined integer (e.g. "OutQuad") | Binds to a loaded native CLR enum such as Enum:Ease (aliases Ease/ParticleArcMode, full names or assembly-qualified names). Unknown types/non-enums/undefined members are rejected; numeric strings and combinations are rejected. Default may be omitted only when 0 is a defined member. Core accepts an unparseable assembly-qualified legacy type only when options/default form a valid fallback Choice. Studio/pack validate against the committed r152 raw-metadata catalog of all 182 Managed DLLs (a superset of assemblies actually loaded at runtime); unqualified simple names other than Ease/ParticleArcMode/DecPlacementType/LevelEventType/TileRelativeTo/DayOfWeek must be qualified, and a full name present in more than one assembly also requires an assembly qualifier. Custom/not-yet-loaded assemblies are not runtime-equivalent. |
+| `Enum:<Name>` | exact enum member name or defined integer (e.g. "OutQuad") | Binds to a loaded native CLR enum such as Enum:Ease (aliases Ease/ParticleArcMode, full names or assembly-qualified names). Unknown types/non-enums/undefined members are rejected; numeric strings and combinations are rejected. Default may be omitted only when 0 is a defined member. Core accepts an unparseable assembly-qualified legacy type only when options/default form a valid fallback Choice. Studio/pack can validate Enum types only against an explicitly configured local host enum catalog generated from the local game installation with tools/HostEnumCatalog (pass it via PEV_HOST_ENUMS_PATH, or pack_event --host-enums); no catalog is bundled, committed or auto-discovered. Without one, Enum: parameters fail closed as unverifiable while non-Enum types still validate. With a local r152 raw-metadata catalog of all 182 Managed DLLs (a superset of assemblies actually loaded at runtime), unqualified simple names other than Ease/ParticleArcMode/DecPlacementType/LevelEventType/TileRelativeTo/DayOfWeek must be qualified, and a full name present in more than one assembly also requires an assembly qualifier. Custom/not-yet-loaded assemblies are not runtime-equivalent. |
 | `Tile` | [intOffset, "Start" \| "ThisTile" \| "End"] | Native ADOFAI tile selector; direction is case-sensitive, min/max must be exact Int32, and resolve with resolveTargetFloor(inst.floor, ref[1], ref[0]). |
 | `Vector2` | [x, y] finite numbers | 2D vector input. |
 | `FloatPair` | [a, b] finite numbers | Two-float pair input (e.g. width/height). Default is REQUIRED (host Validate dereferences it on NaN); min/max must be finite Single-range numbers. |
@@ -176,6 +184,8 @@ Every `.event` ZIP archive MUST contain a UTF-8 `manifest.json` at the archive r
 | `Note` | none (use "text": { en, "zh-CN" }) | Read-only localized informational banner inside the inspector; stores no runtime value. |
 
 Only the types in this table plus `Enum:<Name>` are manifest parameter types. The runtime rejects other names (including internal ADOFAI `PropertyType` names such as `MinMaxGradient`, `Vector2Range` or `Export`) when parsing the manifest. `LongString` is translated to ADOFAI's real `"Text"` PropertyInfo dictionary key automatically; the legacy alias `"Text"` is still accepted in old manifests. `File` always supplies a host `fileType` (default `"Audio"` when `fileKind` is omitted).
+
+**Static `Enum:` validation and the local host enum catalog:** no host enum catalog is committed to this repository or shipped in Studio ZIPs, bundles or event packages. Studio `validate`, the MCP server and `tools/pack_event.py` verify `Enum:<Name>` types/members/defaults only against an explicitly configured local catalog generated with `tools/HostEnumCatalog` from the user's own legal ADOFAI r152 installation. Write it outside the repository and pass it via `PEV_HOST_ENUMS_PATH` (Studio/MCP process environment) or `--host-enums` (`pack_event.py`; `node build.mjs --host-enums` for a Studio build self-check). Without a catalog, `Enum:` parameters fail closed as unverifiable while non-Enum parameters still validate. Reference r152 counts: 182 Managed DLLs scanned, 110 assemblies with enums, 3419 enums, 32953 members. Static metadata is a superset of the assemblies loaded at runtime and is not runtime-reflection equivalent; see KNOWN-ISSUES. Historical public copies of `docs/host-enums.json` are a disclosed redistribution risk, not a current deliverable. Public CI uses a synthetic, non-game-derived fixture.
 
 ## 4. Parameter Rules, Visibility & Reserved Names
 
@@ -185,6 +195,7 @@ Only the types in this table plus `Enum:<Name>` are manifest parameter types. Th
 - **Reserved names (NEVER declare as params)**:
   - All events: `eventType`, `floor`, `active`, `visible`, `locked`, `selectTarget`, `__pevUid`, and anything starting with `__pev`.
   - Decorations additionally reserve: `decorationImage`, `maskingTarget`.
+- **Native visibility boundary (disclosed):** the PEV host no longer force-hides `decorationImage`/`maskingTarget` on ordinary carriers. Official BlackHole (`blendMode/maskingType/maskingTarget`), Video (`maskingType/maskingTarget/syncFloorDepth`) and NoiseField (`blendMode`) use `hideNative` because their custom renderers do not implement those native semantics. Never claim all native fields are returned; disclose any `hideNative` fields in your own event.
 - **Decoration native passthrough properties** (already exist on native `AddDecoration`; can be referenced in `showIf`/`hideIf` without redeclaring):
   - `position`, `relativeTo`, `pivotOffset`, `rotation`, `lockRotation`, `scale`, `lockScale`, `tile`, `color`, `opacity`, `depth`, `parallax`, `parallaxOffset`, `tag`, `hitbox`, `hitboxEventTag`, `failHitboxType`, `failHitboxScale`, `failHitboxOffset`, `failHitboxRotation`.
 - **Native passthrough type safety**: a declared parameter reuses the bare native field only when its manifest type is strictly compatible with that family's real `PropertyInfo.type` (and, for `Enum:<Name>`, with the host `enumType`). `String`/`LongString` may feed native `Color` for legacy hex colors; a string never feeds `AddParticle.color` (`MinMaxGradient`). `Choice` never reuses a native enum. An incompatible declaration is published under a generated `__pev_...` key instead and does not drive or overwrite the native field. Do not declare `MinMaxGradient`.
@@ -228,9 +239,15 @@ Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run in 
 | JSON payload max size / depth | `1 MiB` / `32` | Call ignored / returns `false` |
 | Max overlay boxes / deco quads | `64` / `256` | Extra creations ignored |
 | Max compile emits / control keys / shaders | `512` / `128` / `32` | Rejected / ignored |
-| Max simultaneous live engines | `32` | Extra engines fault on init |
+| Process-wide aggregate script memory | `256 MiB` (32 MiB per engine; at most **8** concurrently admitted engines) | Admission fails; the excess engine faults on init while existing engines keep running |
+| Process-wide aggregate script CPU | `2000 ms` per rolling `5000 ms` window across all live engines | When the window total exceeds the budget, a caller whose own samples exceed its fair share (`2000 ms / live engines`) is isolated; light peers keep running |
+| Max simultaneous live engines | Quota `32`, but at most **8** can be admitted concurrently by the 256 MiB aggregate memory budget | Additional engines fault on init |
 
 The first successful callback gets at least `400 ms`. Later calls use the normal budgets above. **On Windows these time budgets are measured as current-thread CPU time (kernel+user), so OS scheduler preemption under heavy load does not count against a legitimate script; CPU-heavy loops that stay under the statement limit are isolated by the CPU budget, while tight empty loops are normally isolated first by the 200,000 statements-per-call limit. The CPU-time reading has OS tick granularity and is also checked when a call returns for single long statements; `Atomics`/`SharedArrayBuffer` are unavailable in the sandbox. Non-Windows hosts fall back to monotonic wall-clock time.** First use of Jint/Unity interop can exceed the frame budget even for short scripts. Studio overlay graphs initialize and immediately clear a zero-size transparent box in `onStart`. Check the Core log during a cold game launch. A clean validation report or numeric simulation cannot demonstrate runtime timing.
+
+Process-wide accounting: every script engine reserves its 32 MiB against the 256 MiB aggregate memory budget, so at most 8 engines run concurrently even though the raw engine quota is 32; a 9th engine fails admission on init. CPU samples are summed across all live engines in a rolling 5000 ms window; when the aggregate 2000 ms budget is exceeded, a caller whose own sample total exceeds its fair share is isolated while light peers keep running. Disposing or tripping an engine drops its reservation and samples so remaining packages recover.
+
+Studio/MCP never executes package JavaScript. There is no `simulate_script` tool, no Node `vm` script-simulation tool, and no opt-in switch or environment variable; `validate` is static and `simulate_graph` is a numeric graph preview only. Runtime script behavior and real Jint timing must be verified by an in-game playtest.
 
 ## 2. Lifecycle Callbacks (Declare as Top-Level JS Functions)
 
@@ -423,6 +440,18 @@ Check `core.CoreVersion`, `core.ContractVersion`, `core.HostGameVersion`, `core.
 ## 6. Non-Event Chart Objects (`objects.v1`, Standalone UMM Mods Only)
 
 Separate UMM mods (not `.event` archives) can store chart-attached non-event data via `ObjectModules.Register("ModId/type", session => ...)` using `IObjectSession` (`Records`, `Revision`, `TryCommit`, `ObjectAsset`).
+
+## 7. v3.0.0 LTS Trust, Revocation, Native-Field & Resource Boundaries
+
+- **TrustGate scope:** native DLLs execute in-process with the user's privileges only after the user approves the package's DLL-set SHA-256 fingerprint. Trust is first-use TOFU over the `runtime/**/*.dll` byte set only; it does not cover scripts, assets, manifest entry declarations, authors or the package as a whole. The same DLL-set digest shares one approval. There is no publisher signature, SBOM or provenance attestation.
+- **Revocation:** revoking removes the persisted trust record, but it takes full effect only on the next load/restart. Assemblies already loaded at runtime cannot be unloaded, so revocation is not an immediate kill switch and does not stop an active module mid-session.
+- **Native field boundary:** the host no longer force-hides `decorationImage`/`maskingTarget` on ordinary carriers. Official BlackHole (`blendMode/maskingType/maskingTarget`), Video (`maskingType/maskingTarget/syncFloorDepth`) and NoiseField (`blendMode`) use `hideNative` because their custom renderers do not implement those native semantics. Do not claim all native fields are returned.
+- **Official module resource limits (v3.0.0 LTS):**
+  - **ColorGrading:** LUT single file ≤ 16 MiB; LUT cache 8 entries / 12 MiB estimated; 8 active layers per module.
+  - **Video:** FFmpeg global concurrency 2, queue 16, queue wait 60 s; cache 64 entries / 256 MiB; RT per surface ≤ 8,294,400 pixels (larger sources downscaled); global 8 RTs / 128 MiB estimated; 16 surfaces per session; only `ffmpeg` resolved from trusted absolute entries of the system PATH.
+  - **NoiseField:** 12 depth layers globally; 256 MiB estimated render-texture budget process-wide.
+- **Script sandbox (for hybrid modules' JS half):** 32 MiB per engine, 256 MiB aggregate memory with at most 8 concurrently admitted engines, 2000 ms aggregate CPU per rolling 5000 ms window, `Atomics`/`SharedArrayBuffer` unavailable. Studio/MCP never executes package JavaScript; there is no `simulate_script` tool or opt-in switch.
+- These caps are bounded best-effort budgets for the official modules and the script sandbox; they do not sandbox trusted third-party native code.
 
 ## ABI declarations by file (reference only)
 
@@ -1457,7 +1486,7 @@ namespace PEV.Contracts.Storage
 
 # PEV Studio (3.0.0) — MCP & Visual Graph Authoring Protocol
 
-`pev-studio` is the companion MCP server and in-game F8 editor mod for authoring, validating, simulating, and packing `.event` archives without touching ADOFAI's live chart file.
+PEV Studio `3.0.0` LTS is the companion MCP server and in-game F8 editor mod for authoring, statically validating, previewing graphs, and packing `.event` archives without touching ADOFAI's live chart file. The MCP server exposes 15 tools, 2 prompts and 6 resources and never executes package JavaScript.
 
 ## 1. Golden MCP Authoring Loop
 
@@ -1471,9 +1500,9 @@ namespace PEV.Contracts.Storage
    - On `REVISION_CONFLICT`, call `open_project`, inspect what changed (e.g., user edited in F8 Studio), merge carefully, and retry.
    - Use `apply_changes({ name, revision, changes, dryRun: true })` first to inspect JSON Pointer `diff` and `diagnostics` before committing (`dryRun: false`).
 5. **Verify & Pack**:
-   - Call `validate({ name })` — checks manifest schema 2 rules, JS syntax, AND static zero-execution `pev.*` API usage (blocks nonexistent `pev.*` calls, unsupported native actions/properties, and warns on control key / callback typos). Must have zero `severity: "error"` diagnostics.
+   - Call `validate({ name })` — checks manifest schema 2 rules, JS syntax, AND static zero-execution `pev.*` API usage (blocks nonexistent `pev.*` calls, unsupported native actions/properties, and warns on control key / callback typos). Must have zero `severity: "error"` diagnostics. `Enum:` parameters are verified only against a local host enum catalog explicitly configured via `PEV_HOST_ENUMS_PATH` in the MCP server environment; no catalog is bundled or auto-discovered, and without one `Enum:` checks fail closed as unverifiable while non-Enum checks still run.
    - For graph-backed events, call `simulate_graph` (numeric frame check) and `compile_graph` (inspect generated JS).
-  - `simulate_script` is **disabled by default because Node `vm` is NOT a security boundary**, and it is never a required step. Only a human may explicitly set `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1` for a self-authored or audited script; agents must never enable it, request enabling it for imported/untrusted packages, or rely on it for third-party code. When (and only when) that human opt-in exists, it dry-runs `onCompile`, `onStart`, `onTrigger`, `onUpdate`, `onLateUpdate`, `onPause`, `onRewind` state-leak verification, `isStartReplay` guard check, and `onEditorPreview` in Node `vm` mimicking `PEV.Core 3.0.0`. (It catches logic/API bugs early, but real Jint timing still requires an in-game playtest.)
+   - `simulate_script` is **not provided in v3.0.0 LTS (the 15-tool MCP surface does not ship it)**: the MCP server never executes package JavaScript, and there is no Node `vm` script-simulation tool, opt-in switch, or environment variable that enables one. Do not call or request it. Use static `validate` checks and `simulate_graph` (numeric visual graph preview only); runtime script behavior and real Jint timing still require an in-game playtest.
    - Call `build({ name, revision, buildNative })` — returns `output` path, `size`, `contentSha256V1`, and (for native/hybrid) `sha256`. Enable `buildNative: true` ONLY for trusted C# sources with `ADOFAI_GAME_DIR` set.
 6. **In-Game Test**: User clicks **「重新载入 / 同步 MCP」** inside F8 PEV Studio, installs to a saved test chart, approves native SHA-256 fingerprint if native/hybrid, inserts onto a tile, and plays natively.
 
@@ -1527,7 +1556,9 @@ Graph inputs accept either a literal (`number` or 6/8-hex `color` string) or a w
 
 <a id="section-6-cookbook"></a>
 
-# PEV 3.0.0 — Minimal Templates & Top 14 Pitfalls
+# PEV 3.0.0 LTS — Minimal Templates & Top 14 Pitfalls
+
+Templates target the released PEV v3.0.0 LTS (2027-01-02). Studio/MCP never executes package JavaScript: there is no `simulate_script` tool, no Node `vm` script-simulation tool and no opt-in environment variable. Runtime behavior must be verified by an in-game playtest.
 
 ## 1. Minimal Action Script (`tier: "script"`, Zero Trust Prompt)
 
@@ -1643,7 +1674,7 @@ namespace Author.MyEffect
 }
 ```
 
-## 3. Top 14 Pitfalls to Avoid (Pre-Release Checklist)
+## 3. Top 14 Pitfalls to Avoid (v3.0.0 LTS Release Checklist)
 
 1. **Passing `package.PackageId` instead of `session.ResourceOwnerId`**: Temporary compile runtimes dispose right after `ApplyEventsToFloors`; sharing `PackageId` will wipe the main runtime's passes/audio/signals!
 2. **Putting `editor.*` or `export.*` in `capabilities.required`**: Causes the entire package to refuse activation in gameplay! Put them in `capabilities.optional` and guard with `core.HasCapability(...)`.
@@ -1659,3 +1690,5 @@ namespace Author.MyEffect
 12. **Mutating parameters inside `IInspectorWidget` without `TrySet`**: Use `TrySet` + `editor.ReportDiagnostic` so invalid writes never trip and kill the whole widget.
 13. **Forgetting `HideFlags.HideAndDontSave` on runtime `Texture2D` / `Mesh` / `Material` / `GameObject`**: Causes resource leaks across scene reloads; always destroy owned Unity objects in `Dispose()`.
 14. **Assuming `PlayStatsSnapshot.Score` is populated**: ADOFAI does not expose a native score; `LiveScore` is `null` and `Score` is `0`. Use `Combo`, `Accuracy`, `XAccuracy`, `Progress`, and `MissCount` instead.
+
+> **v3.0.0 LTS boundaries:** no script simulation exists (MCP never executes package JS; no Node `vm` tool or opt-in); TrustGate is first-use SHA-256 TOFU over `runtime/**/*.dll` only and revocation takes full effect on the next load/restart (loaded assemblies cannot be unloaded mid-session); official BlackHole/Video/NoiseField hide the native fields listed in the overview because their custom renderers do not implement them; static `Enum:` validation requires a user-generated local host enum catalog passed via `PEV_HOST_ENUMS_PATH` or `--host-enums`; script aggregate limits are 256 MiB / at most 8 concurrent engines and 2000 ms CPU per rolling 5000 ms window.

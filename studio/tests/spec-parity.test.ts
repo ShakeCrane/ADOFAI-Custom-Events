@@ -59,11 +59,16 @@ test('spec native actions match frozen ChartCompilerHost whitelist exactly', asy
 
 test('spec sandbox limits, callbacks and pev.* API match frozen ScriptSandbox.cs', async () => {
   const src = await readRepo('src/PEV.Core/Runtime/ScriptSandbox.cs')
-  const constNum = (name: string) => {
+  const constNum = (name: string, seen: string[] = []): number => {
+    assert.ok(!seen.includes(name), `Constant cycle: ${[...seen, name].join(' -> ')}`)
     const m = src.match(new RegExp(`const\\s+\\w+\\s+${name}\\s*=\\s*([^;]+);`))
     assert.ok(m, `Constant ${name} not found in ScriptSandbox.cs`)
     const expr = m[1].replaceAll('_', '').trim()
-    return expr.split('*').map(part => Number(part.trim())).reduce((a, b) => a * b, 1)
+    // Follow simple same-file aliases (for example ScriptProcessBudget.EngineMemoryBytes).
+    const alias = expr.match(/^(?:[A-Za-z_]\w*\.)?([A-Za-z_]\w*)$/)
+    if (alias) return constNum(alias[1], [...seen, name])
+    return expr.replace(/\b[A-Za-z_]\w*\b/g, token => String(constNum(token, [...seen, name])))
+      .split('*').map(part => Number(part.trim())).reduce((a, b) => a * b, 1)
   }
   assert.equal(SANDBOX_LIMITS.maxMemoryBytes, constNum('MaxMemoryBytes'))
   assert.equal(SANDBOX_LIMITS.maxArraySize, constNum('MaxArraySize'))

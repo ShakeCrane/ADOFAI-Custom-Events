@@ -1,0 +1,3593 @@
+{
+  "bounds": {
+    "floatMax": 3.4028234663852886e+38,
+    "integralMax": 2147483647,
+    "integralMin": -2147483648,
+    "integralTypes": [
+      "Int",
+      "Rating",
+      "Tile"
+    ],
+    "invalidExamples": [
+      {
+        "param": {
+          "default": 0,
+          "min": 1.5,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int fractional min"
+      },
+      {
+        "param": {
+          "default": 0,
+          "max": 2147483648,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int max above Int32 max"
+      },
+      {
+        "param": {
+          "default": 0,
+          "min": 1e+20,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int min beyond Int32 range"
+      },
+      {
+        "param": {
+          "default": 0,
+          "min": "0",
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int string bound"
+      },
+      {
+        "param": {
+          "default": 2.5,
+          "min": 1.5,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating fractional min"
+      },
+      {
+        "param": {
+          "default": 2.5,
+          "max": 2147483648,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating max above Int32 max"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "ThisTile"
+          ],
+          "min": 0.5,
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile fractional min"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "ThisTile"
+          ],
+          "max": 2147483648,
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile max above Int32 max"
+      },
+      {
+        "param": {
+          "default": 0,
+          "max": 1e+300,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float max beyond Single range"
+      },
+      {
+        "param": {
+          "default": 0,
+          "min": "0",
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float string bound"
+      },
+      {
+        "param": {
+          "default": 0,
+          "min": true,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float bool bound"
+      },
+      {
+        "param": {
+          "default": 1,
+          "max": 1,
+          "min": 2,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float min greater than max"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2
+          ],
+          "max": 1,
+          "min": 2,
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair min greater than max"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2
+          ],
+          "max": 1e+300,
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair max beyond Single range"
+      },
+      {
+        "param": {
+          "default": true,
+          "max": 1,
+          "name": "v",
+          "type": "Bool"
+        },
+        "why": "Bool rejects bounds"
+      },
+      {
+        "param": {
+          "default": "",
+          "min": 0,
+          "name": "v",
+          "type": "String"
+        },
+        "why": "String rejects bounds"
+      },
+      {
+        "param": {
+          "default": "ffb347",
+          "min": 0,
+          "name": "v",
+          "type": "Color"
+        },
+        "why": "Color rejects bounds"
+      },
+      {
+        "param": {
+          "default": "",
+          "min": 0,
+          "name": "v",
+          "type": "File"
+        },
+        "why": "File rejects bounds"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            0
+          ],
+          "min": 1,
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 rejects bounds"
+      },
+      {
+        "param": {
+          "min": 0,
+          "name": "v",
+          "type": "Note"
+        },
+        "why": "Note rejects bounds"
+      },
+      {
+        "param": {
+          "default": "OutQuad",
+          "min": 0,
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "why": "Enum rejects bounds"
+      }
+    ],
+    "minMustNotExceedMax": true,
+    "singleTypes": [
+      "Float",
+      "FloatPair"
+    ],
+    "validExamples": [
+      {
+        "param": {
+          "default": 0,
+          "max": 2147483647,
+          "min": -2147483648,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int full Int32 bounds"
+      },
+      {
+        "param": {
+          "default": 5,
+          "max": 5,
+          "min": 5,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int equal min and max"
+      },
+      {
+        "param": {
+          "default": 0,
+          "min": 0,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int one-sided min"
+      },
+      {
+        "param": {
+          "default": 2.5,
+          "max": 2147483647,
+          "min": -2147483648,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating full Int32 bounds"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "ThisTile"
+          ],
+          "max": 10,
+          "min": -10,
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile exact Int32 bounds"
+      },
+      {
+        "param": {
+          "default": 1,
+          "max": 3.4e+38,
+          "min": -3.4e+38,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float finite Single bounds"
+      },
+      {
+        "param": {
+          "default": 0,
+          "max": 0,
+          "min": 0,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float zero range"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2
+          ],
+          "max": 3.4e+38,
+          "min": 0,
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair finite Single bounds"
+      }
+    ]
+  },
+  "categories": [
+    "Gameplay",
+    "TrackFx",
+    "DecorationFx",
+    "VisualFx",
+    "FxModifiers",
+    "Conveniences",
+    "Jank"
+  ],
+  "choice": {
+    "boundsAllowed": false,
+    "cacheKeyIncludesOptionOrderAndLabels": true,
+    "defaultMustMatchOptionExactly": true,
+    "forbiddenKeys": [
+      "value__"
+    ],
+    "invalidExamples": [
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "type": "Choice"
+        },
+        "why": "missing options"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": [],
+          "type": "Choice"
+        },
+        "why": "empty options"
+      },
+      {
+        "param": {
+          "default": "k0",
+          "name": "mode",
+          "options": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5",
+            "k6",
+            "k7",
+            "k8",
+            "k9",
+            "k10",
+            "k11",
+            "k12",
+            "k13",
+            "k14",
+            "k15",
+            "k16",
+            "k17",
+            "k18",
+            "k19",
+            "k20",
+            "k21",
+            "k22",
+            "k23",
+            "k24",
+            "k25",
+            "k26",
+            "k27",
+            "k28",
+            "k29",
+            "k30",
+            "k31",
+            "k32",
+            "k33",
+            "k34",
+            "k35",
+            "k36",
+            "k37",
+            "k38",
+            "k39",
+            "k40",
+            "k41",
+            "k42",
+            "k43",
+            "k44",
+            "k45",
+            "k46",
+            "k47",
+            "k48",
+            "k49",
+            "k50",
+            "k51",
+            "k52",
+            "k53",
+            "k54",
+            "k55",
+            "k56",
+            "k57",
+            "k58",
+            "k59",
+            "k60",
+            "k61",
+            "k62",
+            "k63",
+            "k64"
+          ],
+          "type": "Choice"
+        },
+        "why": "65 options exceeds budget"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": [
+            "A",
+            "A"
+          ],
+          "type": "Choice"
+        },
+        "why": "duplicate option keys"
+      },
+      {
+        "param": {
+          "default": "1A",
+          "name": "mode",
+          "options": [
+            "1A"
+          ],
+          "type": "Choice"
+        },
+        "why": "key starts with digit"
+      },
+      {
+        "param": {
+          "default": "value__",
+          "name": "mode",
+          "options": [
+            "value__"
+          ],
+          "type": "Choice"
+        },
+        "why": "value__ is reserved"
+      },
+      {
+        "param": {
+          "default": "a-b",
+          "name": "mode",
+          "options": [
+            "a-b"
+          ],
+          "type": "Choice"
+        },
+        "why": "key contains hyphen"
+      },
+      {
+        "param": {
+          "default": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "name": "mode",
+          "options": [
+            "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          ],
+          "type": "Choice"
+        },
+        "why": "key longer than 64 chars"
+      },
+      {
+        "param": {
+          "default": "a",
+          "name": "mode",
+          "options": [
+            "A",
+            "B"
+          ],
+          "type": "Choice"
+        },
+        "why": "default differs in case"
+      },
+      {
+        "param": {
+          "name": "mode",
+          "options": [
+            "A"
+          ],
+          "type": "Choice"
+        },
+        "why": "default missing"
+      },
+      {
+        "param": {
+          "default": "C",
+          "name": "mode",
+          "options": [
+            "A",
+            "B"
+          ],
+          "type": "Choice"
+        },
+        "why": "default not in options"
+      },
+      {
+        "param": {
+          "default": "A",
+          "max": 1,
+          "min": 0,
+          "name": "mode",
+          "options": [
+            "A"
+          ],
+          "type": "Choice"
+        },
+        "why": "bounds are rejected on Choice"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": "A",
+          "type": "Choice"
+        },
+        "why": "options must be an array"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": [
+            {
+              "value": 5
+            }
+          ],
+          "type": "Choice"
+        },
+        "why": "object option value must be a string"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": [
+            5
+          ],
+          "type": "Choice"
+        },
+        "why": "option entry must be string or object"
+      }
+    ],
+    "keyPattern": "^[A-Za-z_][A-Za-z0-9_]{0,63}$",
+    "maxOptions": 64,
+    "maxProcessEmittedEnumTypes": 4096,
+    "minOptions": 1,
+    "objectValueRule": "present non-null value must be a string; Core/pack ignore null/missing/empty values; Studio reports them as errors",
+    "optionEntryForms": [
+      "string",
+      "object:{value:string,label?:localeMap}"
+    ],
+    "uniqueKeys": true,
+    "validExamples": [
+      {
+        "param": {
+          "default": "Replace",
+          "name": "mode",
+          "options": [
+            "Replace",
+            "Stack"
+          ],
+          "type": "Choice"
+        },
+        "why": "string options"
+      },
+      {
+        "param": {
+          "default": "A",
+          "name": "mode",
+          "options": [
+            {
+              "label": {
+                "en": "A"
+              },
+              "value": "A"
+            },
+            {
+              "label": {
+                "en": "B"
+              },
+              "value": "B"
+            }
+          ],
+          "type": "Choice"
+        },
+        "why": "object options with labels"
+      },
+      {
+        "param": {
+          "default": "_A1",
+          "name": "mode",
+          "options": [
+            "_A1"
+          ],
+          "type": "Choice"
+        },
+        "why": "underscore-leading key"
+      },
+      {
+        "param": {
+          "default": "k0",
+          "name": "mode",
+          "options": [
+            "k0",
+            "k1",
+            "k2",
+            "k3",
+            "k4",
+            "k5",
+            "k6",
+            "k7",
+            "k8",
+            "k9",
+            "k10",
+            "k11",
+            "k12",
+            "k13",
+            "k14",
+            "k15",
+            "k16",
+            "k17",
+            "k18",
+            "k19",
+            "k20",
+            "k21",
+            "k22",
+            "k23",
+            "k24",
+            "k25",
+            "k26",
+            "k27",
+            "k28",
+            "k29",
+            "k30",
+            "k31",
+            "k32",
+            "k33",
+            "k34",
+            "k35",
+            "k36",
+            "k37",
+            "k38",
+            "k39",
+            "k40",
+            "k41",
+            "k42",
+            "k43",
+            "k44",
+            "k45",
+            "k46",
+            "k47",
+            "k48",
+            "k49",
+            "k50",
+            "k51",
+            "k52",
+            "k53",
+            "k54",
+            "k55",
+            "k56",
+            "k57",
+            "k58",
+            "k59",
+            "k60",
+            "k61",
+            "k62",
+            "k63"
+          ],
+          "type": "Choice"
+        },
+        "why": "maximum 64 options"
+      }
+    ]
+  },
+  "contract": 1,
+  "decorationPassthroughParams": [
+    "position",
+    "relativeTo",
+    "pivotOffset",
+    "rotation",
+    "lockRotation",
+    "scale",
+    "lockScale",
+    "tile",
+    "color",
+    "opacity",
+    "depth",
+    "parallax",
+    "parallaxOffset",
+    "tag",
+    "hitbox",
+    "hitboxEventTag",
+    "failHitboxType",
+    "failHitboxScale",
+    "failHitboxOffset",
+    "failHitboxRotation"
+  ],
+  "defaultKind": "action",
+  "defaults": {
+    "floatMax": 3.4028234663852886e+38,
+    "floatPairDefaultRequired": true,
+    "int32Max": 2147483647,
+    "int32Min": -2147483648,
+    "invalidExamples": [
+      {
+        "param": {
+          "default": "abc",
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float string default"
+      },
+      {
+        "param": {
+          "default": 3.5e+38,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float default above Single max"
+      },
+      {
+        "param": {
+          "default": [
+            1
+          ],
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float array default"
+      },
+      {
+        "param": {
+          "default": true,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float bool default"
+      },
+      {
+        "param": {
+          "default": 1.5,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int fractional default"
+      },
+      {
+        "param": {
+          "default": "8",
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int numeric string default"
+      },
+      {
+        "param": {
+          "default": 2147483648,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int default above Int32 max"
+      },
+      {
+        "param": {
+          "default": -2147483649,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int default below Int32 min"
+      },
+      {
+        "param": {
+          "default": true,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int bool default"
+      },
+      {
+        "param": {
+          "default": "abc",
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating string default"
+      },
+      {
+        "param": {
+          "default": 2147483648,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating default above Int32 max"
+      },
+      {
+        "param": {
+          "default": 1e+30,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating default beyond Single range"
+      },
+      {
+        "param": {
+          "default": "true",
+          "name": "v",
+          "type": "Bool"
+        },
+        "why": "Bool string default"
+      },
+      {
+        "param": {
+          "default": 1,
+          "name": "v",
+          "type": "Bool"
+        },
+        "why": "Bool numeric default"
+      },
+      {
+        "param": {
+          "default": 5,
+          "name": "v",
+          "type": "String"
+        },
+        "why": "String numeric default"
+      },
+      {
+        "param": {
+          "default": [],
+          "name": "v",
+          "type": "String"
+        },
+        "why": "String array default"
+      },
+      {
+        "param": {
+          "default": 5,
+          "name": "v",
+          "type": "LongString"
+        },
+        "why": "LongString numeric default"
+      },
+      {
+        "param": {
+          "default": 5,
+          "name": "v",
+          "type": "Text"
+        },
+        "why": "Text numeric default"
+      },
+      {
+        "param": {
+          "default": 123,
+          "name": "v",
+          "type": "Color"
+        },
+        "why": "Color numeric default"
+      },
+      {
+        "param": {
+          "default": [],
+          "name": "v",
+          "type": "Color"
+        },
+        "why": "Color array default"
+      },
+      {
+        "param": {
+          "default": [
+            1
+          ],
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 one element"
+      },
+      {
+        "param": {
+          "default": [
+            "x",
+            0
+          ],
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 non-numeric element"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2,
+            3
+          ],
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 three elements"
+      },
+      {
+        "param": {
+          "default": "1,2",
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 string default"
+      },
+      {
+        "param": {
+          "default": true,
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 bool default"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair default is required"
+      },
+      {
+        "param": {
+          "default": [
+            1
+          ],
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair one element"
+      },
+      {
+        "param": {
+          "default": [
+            "x",
+            0
+          ],
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair non-numeric element"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2,
+            3
+          ],
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair three elements"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "Nope"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile unknown direction"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "start"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile direction is case-sensitive"
+      },
+      {
+        "param": {
+          "default": [
+            1.5,
+            "ThisTile"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile fractional offset"
+      },
+      {
+        "param": {
+          "default": [
+            "0",
+            "Start"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile string offset"
+      },
+      {
+        "param": {
+          "default": [
+            2147483648,
+            "Start"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile offset above Int32 max"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "ThisTile",
+            1
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile three elements"
+      },
+      {
+        "param": {
+          "default": "Start",
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile string default"
+      },
+      {
+        "param": {
+          "default": 1,
+          "name": "v",
+          "type": "File"
+        },
+        "why": "File numeric default"
+      },
+      {
+        "param": {
+          "default": [
+            "a"
+          ],
+          "name": "v",
+          "type": "File"
+        },
+        "why": "File array default"
+      },
+      {
+        "param": {
+          "default": "NotAMember",
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "requiresHostEnumCatalog": true,
+        "why": "Enum:Ease undefined member"
+      },
+      {
+        "param": {
+          "default": "1",
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "requiresHostEnumCatalog": true,
+        "why": "Enum:Ease numeric string rejected"
+      },
+      {
+        "param": {
+          "default": 1.5,
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "requiresHostEnumCatalog": true,
+        "why": "Enum:Ease fractional default rejected"
+      },
+      {
+        "param": {
+          "default": true,
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "requiresHostEnumCatalog": true,
+        "why": "Enum:Ease bool default rejected"
+      },
+      {
+        "param": {
+          "default": 0,
+          "name": "v",
+          "type": "MinMaxGradient"
+        },
+        "why": "unsupported MinMaxGradient type"
+      },
+      {
+        "param": {
+          "default": 0,
+          "name": "v",
+          "type": "Vector2Range"
+        },
+        "why": "unsupported Vector2Range type"
+      },
+      {
+        "param": {
+          "default": 0,
+          "name": "v",
+          "type": "Export"
+        },
+        "why": "unsupported Export type"
+      },
+      {
+        "param": {
+          "default": "OutQuad",
+          "name": "v",
+          "type": "enum:Ease"
+        },
+        "why": "unsupported lowercase enum prefix"
+      }
+    ],
+    "noteDefaultUnrestricted": true,
+    "tileDirectionCaseSensitive": true,
+    "tileDirections": [
+      "Start",
+      "ThisTile",
+      "End"
+    ],
+    "validExamples": [
+      {
+        "param": {
+          "default": 1.5,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float finite"
+      },
+      {
+        "param": {
+          "default": 0,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float zero"
+      },
+      {
+        "param": {
+          "default": -3.4028234e+38,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float negative near Single min"
+      },
+      {
+        "param": {
+          "default": 3.4028234e+38,
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float positive near Single max"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "Float"
+        },
+        "why": "Float default optional"
+      },
+      {
+        "param": {
+          "default": 8,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int positive"
+      },
+      {
+        "param": {
+          "default": -2147483648,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int Int32 min"
+      },
+      {
+        "param": {
+          "default": 2147483647,
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int Int32 max"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "Int"
+        },
+        "why": "Int default optional"
+      },
+      {
+        "param": {
+          "default": 2.5,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating fractional finite"
+      },
+      {
+        "param": {
+          "default": 4,
+          "name": "v",
+          "type": "Rating"
+        },
+        "why": "Rating integral finite"
+      },
+      {
+        "param": {
+          "default": true,
+          "name": "v",
+          "type": "Bool"
+        },
+        "why": "Bool true"
+      },
+      {
+        "param": {
+          "default": false,
+          "name": "v",
+          "type": "Bool"
+        },
+        "why": "Bool false"
+      },
+      {
+        "param": {
+          "default": "",
+          "name": "v",
+          "type": "String"
+        },
+        "why": "String empty"
+      },
+      {
+        "param": {
+          "default": "text",
+          "name": "v",
+          "type": "String"
+        },
+        "why": "String text"
+      },
+      {
+        "param": {
+          "default": "line1\nline2",
+          "name": "v",
+          "type": "LongString"
+        },
+        "why": "LongString multiline"
+      },
+      {
+        "param": {
+          "default": "legacy alias",
+          "name": "v",
+          "type": "Text"
+        },
+        "why": "Text is the legacy alias of LongString"
+      },
+      {
+        "param": {
+          "default": "ffb347",
+          "name": "v",
+          "type": "Color"
+        },
+        "why": "Color 6 hex"
+      },
+      {
+        "param": {
+          "default": "#ffb347aa",
+          "name": "v",
+          "type": "Color"
+        },
+        "why": "Color 8 hex with hash"
+      },
+      {
+        "param": {
+          "default": [
+            1,
+            2
+          ],
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 pair"
+      },
+      {
+        "param": {
+          "default": [
+            0.5,
+            -3.25
+          ],
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 fractional pair"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "Vector2"
+        },
+        "why": "Vector2 default optional"
+      },
+      {
+        "param": {
+          "default": [
+            1.5,
+            2.5
+          ],
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair pair"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            0
+          ],
+          "name": "v",
+          "type": "FloatPair"
+        },
+        "why": "FloatPair zero pair"
+      },
+      {
+        "param": {
+          "default": [
+            0,
+            "ThisTile"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile ThisTile"
+      },
+      {
+        "param": {
+          "default": [
+            -3,
+            "Start"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile Start negative offset"
+      },
+      {
+        "param": {
+          "default": [
+            2147483647,
+            "End"
+          ],
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile End max Int32"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "Tile"
+        },
+        "why": "Tile default optional"
+      },
+      {
+        "param": {
+          "default": "",
+          "name": "v",
+          "type": "File"
+        },
+        "why": "File empty path"
+      },
+      {
+        "param": {
+          "default": "audio/theme.ogg",
+          "fileKind": "Audio",
+          "name": "v",
+          "type": "File"
+        },
+        "why": "File chart-relative path"
+      },
+      {
+        "param": {
+          "name": "v",
+          "type": "Note"
+        },
+        "why": "Note has no default requirement"
+      },
+      {
+        "param": {
+          "default": {
+            "any": [
+              1,
+              2
+            ]
+          },
+          "name": "v",
+          "type": "Note"
+        },
+        "why": "Note value is unrestricted"
+      },
+      {
+        "param": {
+          "default": "OutQuad",
+          "name": "v",
+          "type": "Enum:Ease"
+        },
+        "requiresHostEnumCatalog": true,
+        "why": "Enum:Ease exact member name"
+      }
+    ],
+    "vectorArity": 2
+  },
+  "eventRules": {
+    "allowFirstFloorDefault": true,
+    "emptyOrMissingEventsMeansSingleRootEvent": true,
+    "forbiddenIds": [
+      "pev.missing"
+    ],
+    "idForbiddenChars": [
+      "/",
+      "\\",
+      ":",
+      "whitespace",
+      "control"
+    ],
+    "maxEvents": 4096,
+    "preferredSlotMax": 2147483647,
+    "preferredSlotMin": 1
+  },
+  "fields": {
+    "capabilities": {
+      "fields": [
+        "required",
+        "optional"
+      ],
+      "forbiddenRuntimeOnly": [
+        "scope.export-only"
+      ],
+      "maxTotal": 128,
+      "mustBeTrimmed": true,
+      "nameMaxUtf16": 128,
+      "scriptRequiredAllowed": {
+        "exact": [
+          "runtime.stable-floor-order"
+        ],
+        "prefixes": [
+          "storage."
+        ]
+      },
+      "uniqueCaseInsensitive": true
+    },
+    "decoration": {
+      "defaultNativeType": "AddDecoration",
+      "defaultTagMustBeEmpty": true,
+      "fields": [
+        "nativeType",
+        "defaultColor",
+        "defaultTag",
+        "listName",
+        "hideNative"
+      ],
+      "nativeTypes": [
+        "AddDecoration",
+        "AddParticle",
+        "AddText",
+        "AddObject"
+      ]
+    },
+    "event": {
+      "optional": [
+        "kind",
+        "category",
+        "preferredSlot",
+        "allowFirstFloor",
+        "icon",
+        "script",
+        "decoration",
+        "groups",
+        "params",
+        "name"
+      ],
+      "required": [
+        "id"
+      ]
+    },
+    "manifest": {
+      "optional": [
+        "packageId",
+        "id",
+        "legacyContentSha256V1",
+        "legacyAssemblySha256V1",
+        "name",
+        "icon",
+        "capabilities",
+        "runtime",
+        "settings",
+        "events",
+        "kind",
+        "category",
+        "preferredSlot",
+        "allowFirstFloor",
+        "script",
+        "decoration",
+        "groups",
+        "params",
+        "label",
+        "text",
+        "note"
+      ],
+      "required": [
+        "schema",
+        "version",
+        "packageIdOrId"
+      ]
+    },
+    "param": {
+      "optional": [
+        "default",
+        "min",
+        "max",
+        "unit",
+        "label",
+        "options",
+        "order",
+        "hidden",
+        "group",
+        "fileKind",
+        "fileType",
+        "showIf",
+        "hideIf",
+        "text",
+        "note"
+      ],
+      "required": [
+        "name",
+        "type"
+      ]
+    },
+    "runtime": {
+      "defaultTier": "script",
+      "fields": [
+        "tier",
+        "script",
+        "assembly",
+        "entryType"
+      ],
+      "tiers": {
+        "hybrid": [
+          "script",
+          "assembly",
+          "entryType"
+        ],
+        "native": [
+          "assembly",
+          "entryType"
+        ],
+        "script": [
+          "script"
+        ]
+      }
+    },
+    "settings": {
+      "allowedTypes": [
+        "Bool"
+      ],
+      "defaultMustBeBoolean": true,
+      "nameUniqueNonEmpty": true
+    }
+  },
+  "invalidManifests": [
+    {
+      "id": "schema-1",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 1,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "manifest schema must be 2"
+    },
+    {
+      "id": "schema-missing",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "schema is required"
+    },
+    {
+      "id": "version-missing",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2
+      },
+      "packEventRejects": true,
+      "why": "version is required"
+    },
+    {
+      "id": "version-empty",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": ""
+      },
+      "packEventRejects": true,
+      "why": "version must be non-empty"
+    },
+    {
+      "id": "package-id-space",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "bad id",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "packageId must not contain whitespace"
+    },
+    {
+      "id": "package-id-slash",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "a/b",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "packageId must not contain path separators"
+    },
+    {
+      "id": "package-id-dotdot",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "a..b",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "packageId must not contain '..'"
+    },
+    {
+      "id": "runtime-not-object",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": [],
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "runtime must be an object"
+    },
+    {
+      "id": "invalid-tier",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "bogus"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "runtime.tier must be script, native or hybrid"
+    },
+    {
+      "id": "script-missing-script",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "script tier requires runtime.script"
+    },
+    {
+      "id": "native-missing-entry-type",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "assembly": "runtime/Probe.Module.dll",
+          "entryType": "",
+          "tier": "native"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "native tier requires runtime.entryType"
+    },
+    {
+      "id": "native-missing-assembly",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "entryType": "Probe.Module",
+          "tier": "native"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "native tier requires runtime.assembly"
+    },
+    {
+      "id": "assembly-outside-runtime",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "assembly": "lib/Probe.Module.dll",
+          "entryType": "Probe.Module",
+          "tier": "native"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "runtime.assembly must live under runtime/"
+    },
+    {
+      "id": "events-not-array",
+      "manifest": {
+        "events": {},
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "events must be an array"
+    },
+    {
+      "id": "event-entry-missing-id",
+      "manifest": {
+        "events": [
+          {
+            "kind": "action"
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "every event entry requires an id"
+    },
+    {
+      "id": "duplicate-event-id",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          },
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "event ids must be unique"
+    },
+    {
+      "id": "invalid-event-id-space",
+      "manifest": {
+        "events": [
+          {
+            "id": "bad id",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "event ids must not contain whitespace"
+    },
+    {
+      "id": "event-id-pev-missing",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.missing",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "pev.missing is reserved"
+    },
+    {
+      "id": "invalid-kind",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "weird",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "event kind must be action or decoration"
+    },
+    {
+      "id": "allow-first-floor-string",
+      "manifest": {
+        "events": [
+          {
+            "allowFirstFloor": "false",
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "allowFirstFloor must be a boolean"
+    },
+    {
+      "id": "preferred-slot-zero",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ],
+            "preferredSlot": 0
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "preferredSlot must be a positive integer"
+    },
+    {
+      "id": "preferred-slot-float",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ],
+            "preferredSlot": 1.5
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "preferredSlot must be an integer"
+    },
+    {
+      "id": "params-not-array",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": "amount"
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "params must be an array"
+    },
+    {
+      "id": "duplicate-param-name",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              },
+              {
+                "default": 2,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "param names must be unique"
+    },
+    {
+      "id": "reserved-param-floor",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 0,
+                "name": "floor",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "floor is reserved for the event carrier"
+    },
+    {
+      "id": "reserved-param-eventtype-case",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 0,
+                "name": "EventType",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "reserved names are case-insensitive"
+    },
+    {
+      "id": "reserved-param-prefix",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 0,
+                "name": "__pevSecret",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "__pev prefix is reserved"
+    },
+    {
+      "id": "tag-type-int",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 0,
+                "name": "tag",
+                "type": "Int"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "param tag must be String"
+    },
+    {
+      "id": "angle-offset-type-int",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 0,
+                "name": "angleOffset",
+                "type": "Int"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "action param angleOffset must be Float"
+    },
+    {
+      "id": "decoration-default-tag",
+      "manifest": {
+        "events": [
+          {
+            "decoration": {
+              "defaultTag": "x"
+            },
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decoration.defaultTag must be empty or omitted"
+    },
+    {
+      "id": "decoration-native-type",
+      "manifest": {
+        "events": [
+          {
+            "decoration": {
+              "nativeType": "AddCircle"
+            },
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decoration.nativeType must be one of the four carrier families"
+    },
+    {
+      "id": "decoration-hide-native-string",
+      "manifest": {
+        "events": [
+          {
+            "decoration": {
+              "hideNative": "blendMode"
+            },
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decoration.hideNative must be an array of strings"
+    },
+    {
+      "id": "decoration-hide-native-number",
+      "manifest": {
+        "events": [
+          {
+            "decoration": {
+              "hideNative": [
+                1
+              ]
+            },
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decoration.hideNative entries must be strings"
+    },
+    {
+      "id": "decoration-default-color-number",
+      "manifest": {
+        "events": [
+          {
+            "decoration": {
+              "defaultColor": 5
+            },
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decoration.defaultColor must be a string"
+    },
+    {
+      "id": "reserved-decoration-image",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": "",
+                "name": "decorationImage",
+                "type": "String"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "decorationImage is reserved on decorations"
+    },
+    {
+      "id": "reserved-decoration-masking-target",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": "",
+                "name": "maskingTarget",
+                "type": "String"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "maskingTarget is reserved on decorations"
+    },
+    {
+      "id": "capabilities-not-object",
+      "manifest": {
+        "capabilities": [],
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "capabilities must be an object"
+    },
+    {
+      "id": "capabilities-unknown-key",
+      "manifest": {
+        "capabilities": {
+          "extra": [],
+          "required": []
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "only capabilities.required/optional are allowed"
+    },
+    {
+      "id": "capabilities-missing-list",
+      "manifest": {
+        "capabilities": {
+          "required": "storage.v2"
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "capability values must be arrays"
+    },
+    {
+      "id": "capabilities-duplicate-case",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "storage.v2",
+            "STORAGE.V2"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "capability names are unique case-insensitively"
+    },
+    {
+      "id": "capabilities-export-only",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "scope.export-only"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "scope.export-only is runtime-only and cannot be declared"
+    },
+    {
+      "id": "capabilities-export-only-optional",
+      "manifest": {
+        "capabilities": {
+          "optional": [
+            "Scope.Export-Only"
+          ],
+          "required": []
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "scope.export-only is rejected in optional too"
+    },
+    {
+      "id": "capabilities-too-long",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "capability names are limited to 128 chars"
+    },
+    {
+      "id": "script-required-nonstorage",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "control.arbitrator"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "script tier required capabilities may only be storage.* or runtime.stable-floor-order"
+    },
+    {
+      "id": "script-required-editor",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "editor.structural-ops"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "script tier cannot require editor.*"
+    },
+    {
+      "id": "setting-type-int",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "settings": [
+          {
+            "default": 1,
+            "name": "x",
+            "type": "Int"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "settings only support Bool"
+    },
+    {
+      "id": "setting-default-string",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "settings": [
+          {
+            "default": "true",
+            "name": "x",
+            "type": "Bool"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "setting default must be a boolean"
+    },
+    {
+      "id": "setting-duplicate-name",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "settings": [
+          {
+            "default": true,
+            "name": "x",
+            "type": "Bool"
+          },
+          {
+            "default": false,
+            "name": "x",
+            "type": "Bool"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "setting names must be unique"
+    },
+    {
+      "id": "setting-empty-name",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "settings": [
+          {
+            "default": true,
+            "name": "",
+            "type": "Bool"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "setting names must be non-empty"
+    },
+    {
+      "id": "legacy-content-short",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "legacyContentSha256V1": [
+          "short"
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "legacyContentSha256V1 entries must be 64-hex"
+    },
+    {
+      "id": "legacy-content-duplicate",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "legacyContentSha256V1": [
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+          "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "legacyContentSha256V1 entries must be unique"
+    },
+    {
+      "id": "legacy-content-not-array",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "legacyContentSha256V1": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "legacyContentSha256V1 must be an array"
+    },
+    {
+      "id": "legacy-assembly-nonhex",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "legacyAssemblySha256V1": [
+          "ZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZZ"
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": false,
+      "why": "legacyAssemblySha256V1 entries must be hex"
+    },
+    {
+      "id": "show-if-odd-pairs",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              },
+              {
+                "default": "",
+                "name": "detail",
+                "showIf": [
+                  "amount"
+                ],
+                "type": "String"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "showIf requires name/value pairs"
+    },
+    {
+      "id": "show-if-unknown-ref",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "amount",
+                "type": "Float"
+              },
+              {
+                "default": "",
+                "name": "detail",
+                "showIf": [
+                  "missing",
+                  "1"
+                ],
+                "type": "String"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "showIf must reference a declared parameter or native field"
+    },
+    {
+      "id": "show-if-bool-bad-value",
+      "manifest": {
+        "events": [
+          {
+            "id": "pev.contract.bad.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": true,
+                "name": "flag",
+                "type": "Bool"
+              },
+              {
+                "default": "",
+                "name": "detail",
+                "showIf": [
+                  "flag",
+                  "yes"
+                ],
+                "type": "String"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.bad",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      },
+      "packEventRejects": true,
+      "why": "Bool comparison values are true, false or Enabled"
+    }
+  ],
+  "kind": "pev-manifest-contract",
+  "kinds": [
+    "action",
+    "decoration"
+  ],
+  "limits": {
+    "floatMax": 3.4028234663852886e+38,
+    "maxAssemblyMiB": 64,
+    "maxEntries": 4096,
+    "maxEvents": 4096,
+    "maxIconMiB": 8,
+    "maxManifestMiB": 2,
+    "maxPackageEntries": 4096,
+    "maxPackageMiB": 128,
+    "maxRuntimeDlls": 64,
+    "maxScriptMiB": 4
+  },
+  "note": "Frozen public surface of manifest schema 2 for PEV 3.0.0, derived from docs/TRANSLATOR-CONTRACT.md (Contract 1, including section 2.3 clarifications), studio/shared/spec.ts, src/PEV.Core/Model/EventManifest.cs, src/PEV.Core/Registry/ChoiceEnumFactory.cs and tools/pack_event.py. Only additive changes are allowed; regenerate only for a new Contract with explicit review.",
+  "parameterTypes": {
+    "declared": [
+      "Float",
+      "Int",
+      "Rating",
+      "Bool",
+      "String",
+      "LongString",
+      "Color",
+      "Choice",
+      "Enum:<Name>",
+      "Tile",
+      "Vector2",
+      "FloatPair",
+      "File",
+      "Note"
+    ],
+    "enumPrefix": "Enum:",
+    "hostBound": {
+      "angleOffsetAction": "Float",
+      "tag": "String"
+    },
+    "legacyAliases": {
+      "Text": "LongString"
+    },
+    "supportedCore": [
+      "Float",
+      "Int",
+      "Rating",
+      "Bool",
+      "String",
+      "LongString",
+      "Text",
+      "Color",
+      "Choice",
+      "Tile",
+      "Vector2",
+      "FloatPair",
+      "File",
+      "Note"
+    ]
+  },
+  "productVersion": "3.0.0",
+  "reservedParams": {
+    "all": [
+      "eventType",
+      "floor",
+      "active",
+      "visible",
+      "locked",
+      "selectTarget",
+      "__pevUid"
+    ],
+    "caseInsensitive": true,
+    "decorationExtra": [
+      "decorationImage",
+      "maskingTarget"
+    ],
+    "prefix": "__pev"
+  },
+  "schema": 2,
+  "sources": [
+    "docs/TRANSLATOR-CONTRACT.md sections 2 and 2.3",
+    "studio/shared/spec.ts (MANIFEST_MD, PARAM_TYPES, RESERVED_PARAMS, RESERVED_DECORATION_PARAMS, DECORATION_PASSTHROUGH_PARAMS, CATEGORIES, SANDBOX_LIMITS)",
+    "src/PEV.Core/Model/EventManifest.cs (SupportedParamTypes, ReservedParams, defaults, ValidateBounds, choices, enums, conditions)",
+    "src/PEV.Core/Registry/ChoiceEnumFactory.cs (ValidOptions, MaxEnumTypes)",
+    "src/PEV.Core/Loading/EventLoader.cs (ParseCapabilities, MissingCapability)",
+    "src/PEV.Core/Core/CoreServices.cs (SupportedCapabilities)",
+    "tools/pack_event.py (executable manifest validation shared with packaging)"
+  ],
+  "validManifests": [
+    {
+      "id": "script-minimal",
+      "manifest": {
+        "capabilities": {
+          "optional": [
+            "control.arbitrator",
+            "camera.pass-stages"
+          ],
+          "required": [
+            "storage.v2",
+            "runtime.stable-floor-order"
+          ]
+        },
+        "events": [
+          {
+            "allowFirstFloor": false,
+            "category": "VisualFx",
+            "id": "pev.contract.script.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": "A",
+                "name": "mode",
+                "options": [
+                  "A",
+                  "B"
+                ],
+                "type": "Choice"
+              },
+              {
+                "default": 1.5,
+                "max": 32,
+                "min": 0,
+                "name": "duration",
+                "type": "Float",
+                "unit": "beats"
+              },
+              {
+                "default": 2,
+                "max": 8,
+                "min": 0,
+                "name": "count",
+                "type": "Int"
+              }
+            ],
+            "preferredSlot": 3
+          }
+        ],
+        "name": {
+          "en": "Contract Script Probe"
+        },
+        "packageId": "pev.contract.script",
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "settings": [
+          {
+            "default": true,
+            "name": "enabled",
+            "type": "Bool"
+          },
+          {
+            "default": false,
+            "name": "verbose",
+            "type": "Bool"
+          }
+        ],
+        "version": "2.0.0"
+      }
+    },
+    {
+      "id": "native-decoration",
+      "manifest": {
+        "capabilities": {
+          "optional": [
+            "camera.pass-stages",
+            "editor.ugui-slot"
+          ],
+          "required": [
+            "storage.v2"
+          ]
+        },
+        "events": [
+          {
+            "allowFirstFloor": true,
+            "decoration": {
+              "defaultColor": "ffb347",
+              "defaultTag": "",
+              "hideNative": [
+                "blendMode"
+              ],
+              "nativeType": "AddDecoration"
+            },
+            "id": "pev.contract.native.deco",
+            "kind": "decoration",
+            "params": [
+              {
+                "default": true,
+                "name": "enabled",
+                "type": "Bool"
+              },
+              {
+                "default": 1.5,
+                "max": 10,
+                "min": 0,
+                "name": "amount",
+                "type": "Float"
+              },
+              {
+                "default": 3,
+                "max": 8,
+                "min": 0,
+                "name": "count",
+                "type": "Int"
+              },
+              {
+                "default": 4,
+                "max": 10,
+                "min": 0,
+                "name": "level",
+                "type": "Rating"
+              },
+              {
+                "default": "Replace",
+                "name": "mode",
+                "options": [
+                  "Replace",
+                  "Stack"
+                ],
+                "type": "Choice"
+              },
+              {
+                "default": [
+                  0,
+                  0
+                ],
+                "name": "offset",
+                "type": "Vector2"
+              },
+              {
+                "default": [
+                  1,
+                  1
+                ],
+                "max": 100,
+                "min": 0,
+                "name": "size",
+                "type": "FloatPair"
+              },
+              {
+                "default": [
+                  0,
+                  "ThisTile"
+                ],
+                "max": 10,
+                "min": -10,
+                "name": "target",
+                "type": "Tile"
+              },
+              {
+                "default": "ffb347",
+                "name": "color",
+                "type": "Color"
+              },
+              {
+                "default": "",
+                "name": "text",
+                "type": "LongString"
+              },
+              {
+                "default": "alias",
+                "name": "legacy",
+                "type": "Text"
+              },
+              {
+                "default": "",
+                "fileKind": "Image",
+                "name": "file",
+                "type": "File"
+              },
+              {
+                "default": "OutQuad",
+                "name": "ease",
+                "type": "Enum:Ease"
+              },
+              {
+                "name": "info",
+                "text": {
+                  "en": "Info"
+                },
+                "type": "Note"
+              },
+              {
+                "default": "x",
+                "name": "detail",
+                "showIf": [
+                  "enabled",
+                  true
+                ],
+                "type": "String"
+              },
+              {
+                "default": 0,
+                "hideIf": [
+                  "mode",
+                  "Stack"
+                ],
+                "name": "hiddenWhenStack",
+                "type": "Float"
+              }
+            ]
+          }
+        ],
+        "packageId": "pev.contract.native",
+        "runtime": {
+          "assembly": "runtime/Probe.Module.dll",
+          "entryType": "Probe.Module",
+          "tier": "native"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      }
+    },
+    {
+      "id": "hybrid-minimal",
+      "manifest": {
+        "capabilities": {
+          "optional": [],
+          "required": [
+            "runtime.hybrid",
+            "storage.v2"
+          ]
+        },
+        "events": [
+          {
+            "id": "pev.contract.hybrid.action",
+            "kind": "action",
+            "params": [
+              {
+                "default": 1,
+                "name": "gain",
+                "type": "Float"
+              }
+            ],
+            "script": "script/main.js"
+          }
+        ],
+        "packageId": "pev.contract.hybrid",
+        "runtime": {
+          "assembly": "runtime/Probe.Module.dll",
+          "entryType": "Probe.Module",
+          "script": "script/main.js",
+          "tier": "hybrid"
+        },
+        "schema": 2,
+        "version": "1.0.0"
+      }
+    },
+    {
+      "id": "single-event-shorthand",
+      "manifest": {
+        "allowFirstFloor": false,
+        "id": "pev.contract.shorthand",
+        "kind": "action",
+        "params": [
+          {
+            "default": 1,
+            "name": "amount",
+            "type": "Int"
+          }
+        ],
+        "runtime": {
+          "script": "script/main.js",
+          "tier": "script"
+        },
+        "schema": 2,
+        "version": "2.0.0"
+      }
+    }
+  ]
+}

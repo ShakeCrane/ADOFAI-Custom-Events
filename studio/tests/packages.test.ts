@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { assertPath, pack, unpack } from '../server/packages.js'
+import { withHostEnumFixture } from './host-enums-fixture.js'
 
 const repo = join(import.meta.dirname, '../..')
 const python = process.platform === 'win32' ? 'python' : 'python3'
@@ -192,26 +193,28 @@ test('explicit hybrid build compiles only C# in a generated net48 project', {
 })
 
 test('all seven official packages retain every file byte across workspace save, clone and export', async t => {
-  const dir = join(repo, 'template-events')
-  const names = (await readdir(dir)).filter(n => n.endsWith('.event'))
-  assert.equal(names.length, 7)
-  for (const name of names) {
-    await t.test(name, async t => {
-      const { assets, output } = await workspace(t)
-      const bytes = await readFile(join(dir, name))
-      const project = await unpack(bytes, assets)
-      assert.equal(project.format, 1)
-      assert.deepEqual(project.graphs, {})
-      const runtime = project.manifest.runtime
-      if (runtime.tier === 'script') assert.ok(project.sources[runtime.script])
-      else assert.ok(project.assets.includes(runtime.assembly))
-      const result = await pack(structuredClone(JSON.parse(JSON.stringify(project))), assets, output)
-      const built = await readFile(output)
-      assert.equal(result.size, built.length)
-      assert.match(result.contentSha256V1, /^[0-9A-F]{64}$/)
-      if (runtime.tier === 'script') assert.equal(result.sha256, undefined)
-      else assert.match(result.sha256!, /^[0-9A-F]{64}$/)
-      assert.deepEqual(contents(built), contents(bytes))
-    })
-  }
+  await withHostEnumFixture(async () => {
+    const dir = join(repo, 'template-events')
+    const names = (await readdir(dir)).filter(n => n.endsWith('.event'))
+    assert.equal(names.length, 7)
+    for (const name of names) {
+      await t.test(name, async t => {
+        const { assets, output } = await workspace(t)
+        const bytes = await readFile(join(dir, name))
+        const project = await unpack(bytes, assets)
+        assert.equal(project.format, 1)
+        assert.deepEqual(project.graphs, {})
+        const runtime = project.manifest.runtime
+        if (runtime.tier === 'script') assert.ok(project.sources[runtime.script])
+        else assert.ok(project.assets.includes(runtime.assembly))
+        const result = await pack(structuredClone(JSON.parse(JSON.stringify(project))), assets, output)
+        const built = await readFile(output)
+        assert.equal(result.size, built.length)
+        assert.match(result.contentSha256V1, /^[0-9A-F]{64}$/)
+        if (runtime.tier === 'script') assert.equal(result.sha256, undefined)
+        else assert.match(result.sha256!, /^[0-9A-F]{64}$/)
+        assert.deepEqual(contents(built), contents(bytes))
+      })
+    }
+  })
 })

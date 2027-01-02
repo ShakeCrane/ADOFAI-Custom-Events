@@ -18,7 +18,12 @@
         "listName": { "en": "Native Text Family Probe" },
         "nativeType": "AddText"
       },
-      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+      "params": [
+        { "name": "probeFloat", "type": "Float", "default": 1.25, "min": -10, "max": 10 },
+        { "name": "probeText", "type": "LongString", "default": "PEV native default text" },
+        { "name": "probeEase", "type": "Enum:Ease", "default": "Linear" },
+        { "name": "probeColor", "type": "Color", "default": "ff8800" }
+      ]
     },
     {
       "id": "test.native-families.particle",
@@ -31,7 +36,12 @@
         "listName": { "en": "Native Particle Family Probe" },
         "nativeType": "AddParticle"
       },
-      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+      "params": [
+        { "name": "probeFloat", "type": "Float", "default": 1.25, "min": -10, "max": 10 },
+        { "name": "probeText", "type": "LongString", "default": "PEV native default text" },
+        { "name": "probeEase", "type": "Enum:Ease", "default": "Linear" },
+        { "name": "probeColor", "type": "Color", "default": "ff8800" }
+      ]
     },
     {
       "id": "test.native-families.object",
@@ -44,7 +54,12 @@
         "listName": { "en": "Native Object Family Probe" },
         "nativeType": "AddObject"
       },
-      "params": [{ "name": "probeParam", "type": "Float", "default": 1.25 }]
+      "params": [
+        { "name": "probeFloat", "type": "Float", "default": 1.25, "min": -10, "max": 10 },
+        { "name": "probeText", "type": "LongString", "default": "PEV native default text" },
+        { "name": "probeEase", "type": "Enum:Ease", "default": "Linear" },
+        { "name": "probeColor", "type": "Color", "default": "ff8800" }
+      ]
     }
   ]
 }

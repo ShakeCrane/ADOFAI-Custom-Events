@@ -1,20 +1,36 @@
-# Supported environment (provisional)
+# Supported environment (v3.0.0 LTS)
 
-This page is the support matrix for the re-issue of `3.0.0`. If this page and the [Translator Contract](./TRANSLATOR-CONTRACT.md) conflict, the Contract wins.
+This page is the support matrix for **v3.0.0 LTS, released 2027-01-02**. If this page and the [Translator Contract](./TRANSLATOR-CONTRACT.md) conflict, the Contract wins. Release checksums, build reports and in-game evidence are collected in the [v3.0.0 LTS release evidence](./evidence/2027-01-02-v3.0.0-release/README.md).
 
-| Item | Current supported value |
+| Item | Supported value |
 |---|---|
 | OS | Windows x64 |
-| Game | *A Dance of Fire and Ice*, Steam build r152 (`Assembly-CSharp` build `3e8c565`, 2026-12-20) — the build recorded by all current candidate evidence logs. r150 was the earlier audit baseline and has not been validated against the current candidate. |
+| Game | *A Dance of Fire and Ice*, Steam build r152 (`Assembly-CSharp` build `3e8c565`, 2026-12-20) |
 | Unity | 6000.3.25f1 |
-| Mod loader | Unity Mod Manager 0.33.0.0 (recorded by current candidate evidence logs) |
-| PEV product | `3.0.0` is reserved, not currently released |
+| Mod loader | Unity Mod Manager 0.33.0.0 |
+| PEV product | **v3.0.0 LTS**, released 2027-01-02 |
+| Release assets | `PEV.Core-3.0.0.zip` (Core + Host), `PEV.Studio-3.0.0.zip`, seven official `.event` packages, `SHA256SUMS.txt` |
 | Contract | Translator Contract 1 (the runtime `ICoreServices.ContractVersion == 2` is the Contracts ABI version, not the Translator Contract number) |
 | Storage | `pev3:` plus read-only `pev2:` compatibility |
 | Manifest schema | 2 |
 
-**Current status:** no LTS support window is active. The previous `v3.0.0` release was withdrawn. GitHub `Latest` still points to the historical `lts-2.1.0` release, whose Studio bundle carries the old default-on `simulate_script`; it is not a supported or security-recommended build (see [SECURITY.md](../SECURITY.md)). A future release must pass the Contract gates; after that this file will record the supported game build(s), known incompatibilities, upgrade/rollback notes and the end-of-support condition.
+## Maintenance promise
 
-`v3.0.0-rc.1` is a historical pre-release and is **not supported**: its seven event packages use manifest version 3.0.0 and their locks are not in the current compatibility list. Charts saved with rc.1 must remove and re-add the affected events.
+- **The frozen specification is the core of the promise.** Contract 1, the Contracts ABI, `pev.*`, manifest/storage rules, the official-event public surface and the MCP public surface are additive-only; old events keep working within Contract 1.
+- **Core/Host internals are not frozen.** If a future ADOFAI or Unity update requires adaptation, maintaining the Host/Core adaptation is in scope; internal classes, private mappings and implementation details may change without changing the developer language.
+- **No fixed calendar SLA or EOL date is promised.** There is no contractual response-time or end-of-support date; game updates are handled on a best-effort maintenance basis, and security reports follow [SECURITY.md](../SECURITY.md).
+- **Native escape hatch.** `Native` access and direct use of ADOFAI/Unity types are version-bound and outside the permanent compatibility promise (see Contract §2.1).
 
-Not promised: arbitrary future game versions, non-Windows platforms, or direct `Native`/Unity API compatibility. The target is to keep game adaptation in the Host adapter while the developer language stays additive; **Core still has direct game/Unity/Harmony dependencies today** (see KNOWN-ISSUES), so the “game updates only touch the adapter layer” promise is not yet achieved and `3.0.0` is not released.
+## Compatibility scope
+
+- **Supported:** Contract 1 events; old 2.0/2.1 packages and charts (read-only `pev2:` compatibility and legacy lock fields); the seven official 3.0.0 packages.
+- **Not supported: `v3.0.0-rc.1`.** It is a historical pre-release; its Release and tag have been deleted. Its seven event packages and their locks are not in the compatibility list. Charts saved with rc.1 that contain official event rows must remove and re-add those events, or migrate them explicitly.
+- **Withdrawn Releases:** the 2026-12-31 `v3.0.0` release and all other old GitHub Releases (including `lts-2.1.0`) have been withdrawn. Old releases such as `lts-2.1.0` remain only as historical git tags with no executable Release. Do not use cached, mirrored or third-party copies of those builds.
+
+## Not promised
+
+- Arbitrary future game versions without adaptation, non-Windows platforms, or direct `Native`/Unity API compatibility.
+- That every native inspector field is returned: three official manifests deliberately hide native fields via `hideNative` because their custom renderers do not implement those native semantics (see [KNOWN-ISSUES](./KNOWN-ISSUES.md)).
+- Permanent resource isolation for trusted third-party native code; the documented resource caps apply to the script sandbox and the official native modules.
+
+Known limitations, residual risks and evidence limits are maintained in [KNOWN-ISSUES.md](./KNOWN-ISSUES.md).

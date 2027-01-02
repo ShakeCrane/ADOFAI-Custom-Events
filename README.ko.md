@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **상태: 3.0.0 후보 버전 — 미출시, LTS 아님.** 이전 `v3.0.0` Release는 철회되었고 `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스를 위해 예약되어 있습니다. GitHub Latest는 여전히 과거 `lts-2.1.0`이며 그 Studio는 예전 기본 활성 `simulate_script`를 포함합니다. `v3.0.0-rc.1`도 과거 프리릴리스로 **전체가 지원 대상이 아닙니다. 그 버전으로 저장한 채보는 해당 이벤트를 삭제하고 다시 추가해야 합니다**. 자세한 내용은 [Known Issues](./docs/KNOWN-ISSUES.md)와 [현재 실기 증거](./docs/evidence/2027-01-02-current/README.md)를 참고하세요.
+> **상태: v3.0.0 LTS — 2027-01-02 정식 출시.** 정식 릴리스는 `PEV.Core-3.0.0.zip`(Core + Host), `PEV.Studio-3.0.0.zip`, 공식 `.event` 7종, `SHA256SUMS.txt`를 포함합니다. 체크섬·빌드 보고서·실기 증거는 [v3.0.0 LTS 릴리스 증거](./docs/evidence/2027-01-02-v3.0.0-release/README.md)에 있습니다. 모든 이전 GitHub Releases는 철회되었습니다. `lts-2.1.0` 등 이전 릴리스는 실행 가능한 Release 없이 역사적 git tag로만 남아 있고, `v3.0.0-rc.1`의 Release와 tag는 삭제되었습니다. `v3.0.0`이 유일한 Latest입니다. `v3.0.0-rc.1`은 역사적 프리릴리스이며 **전체가 지원 대상이 아닙니다**: 그 버전으로 저장하고 공식 이벤트 행을 포함한 채보는 해당 이벤트를 삭제 후 다시 추가하거나 마이그레이션해야 합니다. LTS는 Contract 1 내 이벤트와 구 2.0/2.1 패키지·구 채보 호환만 약속하며 rc.1은 포함하지 않습니다. 유지보수는 동결된 명세를 중심으로 하며 Contract/ABI, `pev.*`, manifest/storage, 공식 이벤트 공개면, MCP 공개면은 추가만 허용되고 Core/Host 내부 구현은 동결되지 않으며, 향후 ADOFAI/Unity 업데이트에 적응이 필요하면 Host/Core 적응을 유지보수합니다. 고정 캘린더 SLA/EOL은 약속하지 않습니다. 자세한 내용은 [지원 환경](./docs/SUPPORTED.md)과 [Known Issues](./docs/KNOWN-ISSUES.md)를 참고하세요.
 
 ## Agent에게 이벤트 제작 맡기기
 
@@ -30,8 +30,8 @@
 
 **플레이어**
 1. *A Dance of Fire and Ice*에 Unity Mod Manager를 설치합니다.
-2. 로컬에서 빌드한 `PEV.Core-3.0.0.zip`을 UMM **Mods**에서 설치합니다. 캐시/철회된 3.0.0 아카이브나 공개된 예전 Latest/rc.1은 사용하지 마세요.
-3. 채보에 필요한 `.event`를 `level.adofai`가 있는 폴더에 둡니다. 스크립트 이벤트는 즉시 실행되고, 네이티브 이벤트는 처음 한 번 SHA-256 지문 승인을 요청합니다.
+2. v3.0.0 LTS Release에서 `PEV.Core-3.0.0.zip`(공방도 쓰려면 `PEV.Studio-3.0.0.zip`)을 내려받고 Release의 `SHA256SUMS.txt`로 모든 파일을 검증합니다. UMM **Mods**에서 `PEV.Core-3.0.0.zip`을 설치합니다 — Core와 Host가 모두 들어 있습니다. 철회된 3.0.0 빌드, `lts-2.1.0`, `rc.1`의 캐시·미러·제3자 사본은 사용하지 마세요.
+3. 채보에 필요한 정식 `.event`를 `level.adofai`가 있는 폴더에 둡니다(공식 7종은 Release에 포함되고 체크섬이 제공됩니다). 스크립트 이벤트는 즉시 실행되고, 네이티브 이벤트는 처음 한 번 `runtime/**/*.dll`을 대상으로 하는 SHA-256 지문 승인을 요청합니다.
 
 **빌더** — .NET SDK(net48), Python 3.11+, Node.js 22.18+ 및 npm, ADOFAI r152 + UMM 0.33.0.0.
 
@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<ADOFAI 설치 경로>"
 python tools/test_v2_suite.py
 ```
 
-릴리스 진입점은 깨끗한 트리에서 Core ZIP, Studio ZIP, 공식 `.event` 7종, `SHA256SUMS.txt`를 `dist/release-3.0.0/`에 생성합니다. 자세한 절차는 아래 [도구함과 문서](#도구함과-문서)를 보세요.
+릴리스 진입점은 깨끗한 트리에서 Core ZIP, Studio ZIP, 공식 `.event` 7종, `SHA256SUMS.txt`를 `dist/release-3.0.0/`에 생성합니다. `docs/host-enums.json`은 더 이상 커밋되거나 어떤 패키지에도 포함되지 않습니다. `build_release.py --game-dir`은 사용자의 로컬 정식 설치에서 저장소 밖 임시 디렉터리로 카탈로그를 생성하고, Studio 검증과 패킹은 명시적으로 설정한 로컬 카탈로그(`PEV_HOST_ENUMS_PATH`, `pack_event.py`와 Studio 빌드 자체 검사는 `--host-enums`)를 사용합니다. 카탈로그가 없으면 `Enum:`이 포함된 검증은 fail-closed이고 비 Enum 검증은 그대로 동작합니다. 자세한 내용은 [호스트 열거 카탈로그](./docs/HOST-ENUM-CATALOG.md)를 참고하세요.
 
 ## PEV 구조
 
@@ -53,9 +53,15 @@ python tools/test_v2_suite.py
 - **기능 없는 경량 코어** — 저장, UID, 로딩, 신뢰 격리, 수명주기, 최소 중재만 담당합니다. 노이즈 필드, 비디오, 컬러 그레이딩, 블랙홀 같은 구체적 효과는 모두 각자 `.event`에 있으며 `PEV.Core`에 하드코딩되지 않습니다.
 - **네이티브 우선** — 액션은 네이티브 타일 이벤트에, 장식은 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 네이티브 행에 붙어 드래그, 변형, 깊이, 복제, 실행 취소/재실행, 내보내기를 게임 원래 능력으로 누립니다. (현재 실기 증거는 `AddDecoration` 행을 다루며, 나머지 세 계열은 메타데이터 주입을 별도로 테스트합니다 — KNOWN-ISSUES 참고.)
 - **플레이어에게 깨끗하게** — `pev3:` 캐리어 토큰 하나만 네이티브 `tag` 끝에 두고 입력창, 목록, 오브젝트 이름, 태그에서 제거합니다. 패키지가 없으면 읽기 전용 무손실 레코드로 남습니다.
-- **안정적인 개발자 언어** — [Translator Contract](./docs/TRANSLATOR-CONTRACT.md)는 추가만 허용하며, 게임 고유 적응은 `PEV.Host.ADOFAI`에 모읍니다.
+- **안정적인 개발자 언어** — [Translator Contract](./docs/TRANSLATOR-CONTRACT.md)는 추가만 허용하며, 게임 고유 적응은 `PEV.Host.ADOFAI`에 모읍니다. Core/Host 내부 구현은 동결되지 않습니다.
 - **2계층** — 대부분의 효과는 `script`(Jint JS, 신뢰 창 없음). GPU, 오디오, 에디터, 네이티브 오브젝트 능력이 꼭 필요할 때만 `native` / `hybrid` C#을 씁니다.
-- **알려진 약속 충돌(솔직한 공개)** — PEV 호스트는 더 이상 `decorationImage`/`maskingTarget`을 강제로 숨기지 않지만, 일부 공식 manifest는 여전히 `hideNative`로 네이티브 항목을 숨깁니다(BlackHole: `blendMode/maskingType/maskingTarget`; Video: `maskingType/maskingTarget/syncFloorDepth`; NoiseField: `blendMode`). 구현 또는 유지보수의 명시적 예외 승인이 필요하며 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)에 기록되어 있습니다.
+- **알려진 경계(솔직한 공개)** — PEV 호스트는 일반 캐리어에서 더 이상 `decorationImage`/`maskingTarget`을 강제로 숨기지 않지만, 세 공식 manifest는 커스텀 렌더러가 구현하지 않은 네이티브 의미론을 위해 의도적으로 `hideNative`를 씁니다(BlackHole: `blendMode/maskingType/maskingTarget`; Video: `maskingType/maskingTarget/syncFloorDepth`; NoiseField: `blendMode`). 이는 v3.0.0 LTS의 명시적 명세 경계이며 모든 네이티브 필드가 반환되었다고 주장해서는 안 됩니다. 자세한 내용은 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)에 있습니다.
+
+## 보안과 자원 경계
+
+- **스크립트 시뮬레이션 없음** — `simulate_script`는 v3.0.0 LTS에 없습니다. MCP 서버는 패키지 JavaScript를 절대 실행하지 않으며, Studio/MCP 도구 표면은 Node `vm` 스크립트 시뮬레이션 도구를 노출하지 않고, 과거의 `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION` 탈출구는 아무것도 활성화하지 않습니다. `validate`는 정적 검사, `simulate_graph`는 그래프 노드 수치 미리보기만 합니다. 런타임 스크립트 동작과 실제 Jint 프레임 시간은 게임 내 재생으로 확인해야 합니다.
+- **좁은 신뢰** — TrustGate는 `runtime/**/*.dll` 바이트 집합에만 적용되는 최초 사용 SHA-256 TOFU입니다. 스크립트, 에셋, manifest 엔트리 선언, 작성자, 패키지 전체는 포함하지 않습니다. 철회는 다음 로드/재시작에서 완전히 적용되며 실행 중 이미 로드된 어셈블리는 언로드할 수 없습니다. 네이티브 `.event`는 신뢰 후 프로세스 내에서 사용자 권한으로 동작합니다.
+- **자원 상한** — 스크립트: 집계 메모리 256 MiB(엔진당 32 MiB, 동시 최대 8개 엔진), 집계 CPU는 5000 ms 롤링 윈도당 2000 ms. ColorGrading: LUT 파일당 16 MiB, 캐시 8개/12 MiB 추정, 모듈당 활성 레이어 8. Video: FFmpeg 전역 동시 실행 2, 대기열 16, 대기 60초, 캐시 64개/256 MiB, RT 표면당 8,294,400 픽셀 이하, 전역 8 RT/128 MiB 추정, 세션당 16개 표면, `ffmpeg`는 시스템 PATH의 신뢰할 수 있는 절대 경로만. NoiseField: 전역 12개 레이어, 256 MiB 추정 RT 예산. 전체 한도·메커니즘·잔여 위험은 [SECURITY.md](./SECURITY.md)와 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)를 참고하세요.
 
 ## 공식 이벤트 패키지
 
@@ -69,7 +75,7 @@ python tools/test_v2_suite.py
 | `Video.event` | 네이티브 · C# | 장식 기반 비디오 플레인, 내보내기, FFmpeg 캐시 |
 | `NoiseField.event` | 네이티브 · C# | 다중 깊이 GPU 노이즈 필드 + 상태 액션 |
 
-일곱 패키지는 모두 자체 완결 `.event`입니다. 업그레이드 시 기존 채보가 쓰는 패키지는 고정해 보관하세요. 하이브리드 예시는 [Studio Showcase](./studio/SHOWCASE.md)를 참고하세요.
+일곱 패키지는 모두 자체 완결 `.event`이며 합계 8개 이벤트를 정의합니다(`NoiseField.event`는 장식과 상태 액션 두 개). 업그레이드 시 기존 채보가 쓰는 패키지는 고정해 보관하세요. 하이브리드 예시는 [Studio Showcase](./studio/SHOWCASE.md)를 참고하세요.
 
 ## 도구함과 문서
 
@@ -80,15 +86,17 @@ python tools/test_v2_suite.py
 | [PEV Studio & MCP](./studio/README.md) | 비주얼 이벤트 공방, 내장 템플릿, MCP 서버, 네이티브 빌드. |
 | [Agent Skill: pev-event-creator](./skills/pev-event-creator/SKILL.md) | 설치 가능한 grilling 우선 워크플로. 기술 참고 문서 포함. |
 | [문서 거버넌스](./docs/DOCUMENTATION-GOVERNANCE.md) | MCP/문서 4개 언어 동기화와 검토 체크리스트. |
-| [Known Issues](./docs/KNOWN-ISSUES.md) | 솔직한 현황, 남은 차단 요인, 후보 게이트. |
-| [현재 증거](./docs/evidence/2027-01-02-current/README.md) | 후보 해시, 실기 호환/노이즈 프로브 리포트, 증거 한계. |
+| [지원 환경](./docs/SUPPORTED.md) | v3.0.0 LTS 지원 매트릭스, 유지보수 약속, 호환 범위. |
+| [Known Issues](./docs/KNOWN-ISSUES.md) | v3.0.0 LTS의 현재 알려진 제한, 유지보수 경계, 잔여 위험, 증거 한계. |
+| [v3.0.0 LTS 릴리스 증거](./docs/evidence/2027-01-02-v3.0.0-release/README.md) | 릴리스 체크섬, 실기 호환/노이즈 프로브 리포트, 증거 한계. |
 | [이벤트 개발 가이드](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | 제작과 패키징 실무. |
 | [보안](./SECURITY.md) · [제3자 고지](./docs/third-party/README.md) · [라이선스](./LICENSE) | 신뢰 모델, 한계, 저작자 표시, AGPLv3 프로젝트 라이선스. |
 
 ### 빌드 및 테스트 참고
 
-- `build_release.py`는 모든 산출물을 스테이징하고 무시된 빌드 출력을 제거하며, lockfile에서 Studio 의존성을 재설치하고 `docs/third-party` 고지 허용 목록, 내장 템플릿/AI 규격/열거 카탈로그를 검증합니다. `RELEASE DIR READY`는 깨끗한 트리에서만 출력되며 더티/`--allow-dirty` 빌드는 비릴리스 후보로 표시됩니다.
+- `build_release.py`는 모든 산출물을 스테이징하고 무시된 빌드 출력을 제거하며, lockfile에서 Studio 의존성을 재설치하고 `docs/third-party` 고지 허용 목록, 내장 템플릿/AI 규격/skill을 검증하며, 동봉되거나 임베드된 호스트 열거 카탈로그를 거부합니다. `RELEASE DIR READY`는 깨끗한 트리에서만 출력되며 더티/`--allow-dirty` 빌드는 비릴리스 후보로 표시됩니다.
 - `python tools/test_v2_suite.py`는 이벤트 runtime DLL 빌드가 먼저 필요합니다. Core 테스트는 저장소 루트에서, Studio는 `npm test`(네이티브 빌드 테스트는 `ADOFAI_GAME_DIR`)로 실행합니다.
-- 이 저장소는 지속 감사 중인 후보 버전입니다. 초록 테스트를 릴리스 증거로 보기 전에 [Known Issues](./docs/KNOWN-ISSUES.md)를 읽어 주세요.
+- v3.0.0 LTS 로컬 릴리스 게이트: Core **128**, Python **22**, NoiseField mask **8**, Studio는 게임 없이 **75 pass / 2 skip**, `ADOFAI_GAME_DIR` 포함 **77 pass**; Contracts v2 **497** / v3 **621**, Host **762**, JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, 공식 이벤트 **7 패키지 / 8 이벤트**, manifest **187 frozen vectors**(로컬 열거 카탈로그 미설정 시 열거 멤버 의존 5개 샘플 건너뜀), storage **76 golden vectors**, legacy 지문 대장 **실제 자산 35건**.
+- GitHub Actions는 게임 미설치 상태에서 Studio 테스트/MCP 표면 검사와 정적/규격 검사(스크립트 API, 공식 이벤트, manifest/storage 계약 및 도구 테스트)만 실행합니다. Core 128, Python 22, mask 8, 릴리스 빌드, 실기 테스트는 실행하지 않습니다. CI 초록불은 실기 증거가 아닙니다. 알려진 증거 한계는 [Known Issues](./docs/KNOWN-ISSUES.md)를 참고하세요.
 
-<p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · 3.0.0 후보</sub></p>
+<p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · v3.0.0 LTS (2027-01-02)</sub></p>

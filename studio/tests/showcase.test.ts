@@ -8,12 +8,16 @@ import { pack, unpack } from '../server/packages.js'
 import { eventsOf } from '../shared/model.js'
 import { showcase } from '../shared/showcase.js'
 import { validate } from '../shared/validate.js'
+import { withHostEnumFixture, writeHostEnumFixture } from './host-enums-fixture.js'
 
 const id = 'demo.节奏条'
 
-test('showcase is a fresh, editable hybrid with localized controls for every parameter type', () => {
+test('showcase is a fresh, editable hybrid with localized controls for every parameter type', async t => {
+  const root = await mkdtemp(join(tmpdir(), 'pev-enum-showcase-'))
+  t.after(() => rm(root, { recursive: true, force: true }))
+  const hostEnumsPath = await writeHostEnumFixture(root)
   const p = showcase(id)
-  assert.deepEqual(validate(p).map(d => [d.severity, d.code, d.path]), [['warning', 'file.missing', '/runtime/assembly']])
+  assert.deepEqual(validate(p, { hostEnumsPath }).map(d => [d.severity, d.code, d.path]), [['warning', 'file.missing', '/runtime/assembly']])
   const [event] = eventsOf(p)
   assert.equal(eventsOf(p).length, 1)
   assert.equal(event.id, id)
@@ -45,16 +49,18 @@ test('local net48 build produces a complete .event and preserves editable JS and
   const root = await mkdtemp(join(tmpdir(), 'pev-showcase-'))
   t.after(() => rm(root, { recursive: true, force: true }))
   const assets = join(root, 'assets'), output = join(root, 'showcase.event'), dest = join(root, 'unpacked')
-  await mkdir(assets)
-  const p = showcase(id)
-  const built = await pack(p, assets, output, true)
-  assert.match(built.sha256!, /^[0-9A-F]{64}$/)
-  const saved = await unpack(await readFile(output), dest)
-  assert.deepEqual(saved.manifest, p.manifest)
-  assert.deepEqual(saved.sources, p.sources)
-  assert.deepEqual(saved.assets, [p.manifest.runtime.assembly])
-  assert.equal((await readFile(join(dest, saved.assets[0]))).toString('ascii', 0, 2), 'MZ')
-  assert.deepEqual(validate(saved), [])
+  await withHostEnumFixture(async hostEnumsPath => {
+    await mkdir(assets)
+    const p = showcase(id)
+    const built = await pack(p, assets, output, true)
+    assert.match(built.sha256!, /^[0-9A-F]{64}$/)
+    const saved = await unpack(await readFile(output), dest)
+    assert.deepEqual(saved.manifest, p.manifest)
+    assert.deepEqual(saved.sources, p.sources)
+    assert.deepEqual(saved.assets, [p.manifest.runtime.assembly])
+    assert.equal((await readFile(join(dest, saved.assets[0]))).toString('ascii', 0, 2), 'MZ')
+    assert.deepEqual(validate(saved, { hostEnumsPath }), [])
+  })
 })
 
 type Box = { x: number; y: number; width: number; height: number; alpha: number; color: string }

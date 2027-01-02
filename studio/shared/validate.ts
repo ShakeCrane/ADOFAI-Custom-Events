@@ -1,5 +1,5 @@
 import { eventsOf, type Diagnostic, type Project } from './model.js'
-import { readFileSync } from 'node:fs'
+import { readFileSync, statSync } from 'node:fs'
 
 type Fields = Record<string, unknown>
 type Report = (code: string, path: string, message: string, severity?: Diagnostic['severity']) => void
@@ -194,39 +194,62 @@ const strings = new Set(['File', 'String', 'LongString', 'Text'])
 const ratingDefault = (v: unknown): v is number => finite(v) && v >= -2147483648.5 && v < 2147483647.5
 
 type HostEnum = { name: string; members: Record<string, string> }
-declare const PEV_HOST_ENUMS_TEXT: string
-let enumEntries: [string, HostEnum][] | null = null
 // Core's unqualified simple-name scan depends on runtime assembly order and can hit
 // non-enum types first (e.g. System.Type). Only stable, well-known host simple names
 // are accepted unqualified; everything else must be namespace/assembly qualified.
 const knownSimpleEnums = new Set(['DecPlacementType', 'LevelEventType', 'TileRelativeTo', 'DayOfWeek'])
-function hostEnums(): [string, HostEnum][] {
-  if (!enumEntries) {
-    const text = typeof PEV_HOST_ENUMS_TEXT !== 'undefined'
-      ? PEV_HOST_ENUMS_TEXT
-      : readFileSync(new URL('../../docs/host-enums.json', import.meta.url), 'utf8')
+// The catalog is derived from the user's local game installation and is never bundled,
+// committed or discovered automatically. Only an explicit local JSON path is accepted:
+// the `hostEnumsPath` option, or the PEV_HOST_ENUMS_PATH environment variable.
+type EnumCatalog =
+  | { ok: true; entries: [string, HostEnum][] }
+  | { ok: false; reason: 'unset' | 'unavailable'; detail?: string }
+let enumCatalogCache: { path: string; mtimeMs: number; size: number; result: EnumCatalog } | null = null
+
+function loadEnumCatalog(explicitPath?: string): EnumCatalog {
+  const configured = (explicitPath ?? process.env.PEV_HOST_ENUMS_PATH ?? '').trim()
+  if (!configured) return { ok: false, reason: 'unset' }
+  let mtimeMs = 0, size = 0
+  try {
+    const info = statSync(configured)
+    mtimeMs = info.mtimeMs
+    size = info.size
+  } catch {
+    return { ok: false, reason: 'unavailable', detail: '文件不存在或不可读' }
+  }
+  if (enumCatalogCache && enumCatalogCache.path === configured &&
+      enumCatalogCache.mtimeMs === mtimeMs && enumCatalogCache.size === size) {
+    return enumCatalogCache.result
+  }
+  let result: EnumCatalog
+  try {
+    const text = readFileSync(configured, 'utf8')
     const parsed = JSON.parse(text) as { format?: string; enums?: Record<string, HostEnum>;
       source?: { enumCount?: number; assembliesScanned?: number } }
     if (parsed.format !== 'pev-host-enums-v1' || !parsed.enums || !parsed.source ||
         parsed.source.enumCount !== Object.keys(parsed.enums).length ||
         !Number.isInteger(parsed.source.assembliesScanned)) throw new Error('invalid host enum catalog')
-    enumEntries = Object.entries(parsed.enums)
+    result = { ok: true, entries: Object.entries(parsed.enums) }
+  } catch (error) {
+    const detail = error instanceof SyntaxError ? 'JSON 解析失败'
+      : error instanceof Error ? error.message : '读取失败'
+    result = { ok: false, reason: 'unavailable', detail }
   }
-  return enumEntries
+  enumCatalogCache = { path: configured, mtimeMs, size, result }
+  return result
 }
 
 type ResolvedHostEnum = { name: string; members: Record<string, string> }
 // Mirrors EventManifest.ResolveEnumType against the r152 host catalog: built-in aliases
 // never fall through to a global same-named scan; otherwise exact full names, then
 // simple-name scans only for unqualified names without a dot.
-function resolveHostEnum(declared: string): ResolvedHostEnum | undefined {
+function resolveHostEnum(declared: string, entries: [string, HostEnum][]): ResolvedHostEnum | undefined {
   const raw = declared.trim()
   if (!raw) return undefined
   const comma = raw.indexOf(',')
   const typeName = (comma >= 0 ? raw.slice(0, comma) : raw).trim()
   const assemblyName = comma >= 0 ? raw.slice(comma + 1).split(',')[0].trim() : ''
   if (!typeName) return undefined
-  const entries = hostEnums()
   const assemblyOf = (key: string) => key.slice(0, key.indexOf(':'))
   const fullNameOf = (key: string) => key.slice(key.indexOf(':') + 1)
   const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
@@ -254,12 +277,23 @@ function resolveHostEnum(declared: string): ResolvedHostEnum | undefined {
   return undefined
 }
 
-function defaults(p: Fields, type: string, path: string, report: Report) {
+function defaults(p: Fields, type: string, path: string, report: Report, enumPath?: string) {
   const { min, max, default: value } = p
   const enumName = type.startsWith('Enum:') ? type.slice(5).trim() : ''
-  const enumSpec = enumName ? resolveHostEnum(enumName) : undefined
-  if (enumName && !enumSpec) {
-    report('param.enumType', path + '/type', `无法在宿主枚举目录中解析「${enumName}」；请使用真实宿主枚举（如 Ease、DecPlacementType、LevelEventType）或程序集限定名。`)
+  let enumSpec: ResolvedHostEnum | undefined
+  if (enumName) {
+    const catalog = loadEnumCatalog(enumPath)
+    if (!catalog.ok) {
+      const reason = catalog.reason === 'unset'
+        ? '未显式配置本地宿主枚举目录；请用 tools/HostEnumCatalog 从本机游戏生成目录，并通过环境变量 PEV_HOST_ENUMS_PATH 指定该 JSON 文件'
+        : `本地宿主枚举目录不可用（${catalog.detail}）；请用 tools/HostEnumCatalog 重新生成并通过 PEV_HOST_ENUMS_PATH 指定该 JSON 文件`
+      report('param.enumUnavailable', path + '/type', `无法校验 Enum 类型「${enumName}」：${reason}。未配置时不会自动搜索仓库或安装目录。`)
+    } else {
+      enumSpec = resolveHostEnum(enumName, catalog.entries)
+      if (!enumSpec) {
+        report('param.enumType', path + '/type', `无法在宿主枚举目录中解析「${enumName}」；请使用真实宿主枚举（如 Ease、DecPlacementType、LevelEventType）或程序集限定名。`)
+      }
+    }
   }
   const integralBounds = type === 'Int' || type === 'Rating' || type === 'Tile'
   const singleBounds = type === 'Float' || type === 'FloatPair'
@@ -408,7 +442,7 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, fam
 
 const knownTypes = new Set([...strings, 'Float', 'Rating', 'Int', 'Bool', 'Color', 'Vector2', 'FloatPair', 'Tile', 'Choice', 'Note'])
 
-function parameters(value: unknown, path: string, family: string, report: Report) {
+function parameters(value: unknown, path: string, family: string, report: Report, enumPath?: string) {
   const decoration = family !== ''
   const params = new Map<string, Parameter>()
   const entries: [Fields, string][] = []
@@ -440,7 +474,7 @@ function parameters(value: unknown, path: string, family: string, report: Report
       if (p[field] === undefined) report('param.note', at + '/text', '请填写 Note 的说明文字。', 'warning')
       else localized(p[field], at + '/' + field, report)
     }
-    defaults(p, type, at, report)
+    defaults(p, type, at, report, enumPath)
     const keys = options(p, at, type === 'Choice', report)
     if (name) params.set(name, { type, keys })
   })
@@ -468,7 +502,7 @@ function decorationFields(value: unknown, path: string, report: Report) {
 
 const invalidId = /[\s/\\:]/
 
-function eventFields(event: Fields, path: string, ids: Set<string>, markers: Set<string>, report: Report) {
+function eventFields(event: Fields, path: string, ids: Set<string>, markers: Set<string>, report: Report, enumPath?: string) {
   const id = text(event.id)
   const kind = event.kind === undefined ? 'action' : text(event.kind).toLowerCase()
   const decoration = kind === 'decoration'
@@ -495,15 +529,16 @@ function eventFields(event: Fields, path: string, ids: Set<string>, markers: Set
     ? (deco && typeof deco.nativeType === 'string' && Object.prototype.hasOwnProperty.call(nativeFields, deco.nativeType)
       ? deco.nativeType : 'AddDecoration')
     : ''
-  parameters(event.params, path + '/params', family, report)
+  parameters(event.params, path + '/params', family, report, enumPath)
 }
 
 /** Validate authored data without compiling graphs or running package code. */
-export function validate(project: Project): Diagnostic[] {
+export function validate(project: Project, options: { hostEnumsPath?: string } = {}): Diagnostic[] {
   const diagnostics: Diagnostic[] = []
   const report: Report = (code, path, message, severity = 'error') => {
     diagnostics.push({ code, severity, path, message })
   }
+  const enumPath = options.hostEnumsPath
   const m = project.manifest
   if (!object(m)) {
     report('manifest', '/manifest', 'manifest.json 须为对象。')
@@ -538,7 +573,7 @@ export function validate(project: Project): Diagnostic[] {
   if (multi && list.length > 4096) report('events.count', '/events', '一个包最多包含 4096 个事件。')
   let generated = false, needsDefault = false, inheritsIcon = false
   objects(events, '/events', report, (event, at) => {
-    eventFields(event, at, ids, markers, report)
+    eventFields(event, at, ids, markers, report, enumPath)
     if (supplied(event.icon)) resource(event.icon, at + '/icon', 'icon')
     else inheritsIcon = true
     if (typeof event.id === 'string' && Object.hasOwn(project.graphs, event.id)) generated = true

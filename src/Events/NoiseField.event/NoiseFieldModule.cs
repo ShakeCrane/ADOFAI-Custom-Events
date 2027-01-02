@@ -35,6 +35,10 @@ namespace PEV.Events.NoiseField
         private const int MaxTotalGpuAreasPerLayer = 1024;
         private const int MaxMaskAlphaDimension = 96;
         private const int MaxMaskCaptureDimension = 1024;
+        // Process-wide NoiseField budget (shared by every runtime/editor-preview driver): bounds
+        // the number of depth layers and the estimated RenderTexture bytes they may allocate.
+        internal const int MaxGlobalLayers = 12;
+        internal const long MaxGlobalRtBytes = 256L * 1024 * 1024;
         // Set to true after rebuilding assets/noise-field.bundle with updated NoiseFieldCoverage.compute (requires activated Unity Editor license).
         // Until then, circular/elliptical areas are emitted as disjoint angle-spaced GPU strip rects straight into the native BuildSources kernel.
         private const bool BundleSupportsCircleBit = true;
@@ -348,6 +352,9 @@ namespace PEV.Events.NoiseField
             internal float CoastWidth = 0.5f;
             internal float OutlineWidth = 0.045f;
             internal float AnimSpeed = 1f;
+            internal NoiseFieldDriver Owner;
+            internal bool BudgetCounted;
+            internal long ReservedBytes;
             internal bool HasActiveOrReady;
             internal bool HasDisabled;
             internal bool HasCircle;
@@ -493,6 +500,7 @@ namespace PEV.Events.NoiseField
 
             public void Dispose()
             {
+                NoiseFieldRtBudget.ReleaseLayer(this);
                 Hide();
                 AreaBuffer?.Release(); AreaBuffer = null;
                 TouchBuffer?.Release(); TouchBuffer = null;
@@ -516,6 +524,111 @@ namespace PEV.Events.NoiseField
             private static void ReleaseRt(ref RenderTexture rt)
             {
                 if (rt != null) { rt.Release(); UnityEngine.Object.Destroy(rt); rt = null; }
+            }
+        }
+
+        /// <summary>
+        /// Process-wide budget for NoiseField depth layers and their estimated RenderTexture bytes.
+        /// Every driver (gameplay runtime or editor preview) registers here, so stacking many
+        /// distinct sorting/mask layers or huge viewports cannot allocate unbounded GPU memory.
+        /// Over-limit requests first reclaim layers that hold no areas this frame, then reject the
+        /// new layer (layer cap) or skip rendering it (byte cap) while logging once per driver.
+        /// </summary>
+        private static class NoiseFieldRtBudget
+        {
+            private static readonly object Sync = new object();
+            private static readonly List<NoiseFieldDriver> Drivers = new List<NoiseFieldDriver>();
+            private static int _liveLayers;
+            private static long _reservedBytes;
+
+            internal static int LiveLayers { get { lock (Sync) return _liveLayers; } }
+            internal static long ReservedBytes { get { lock (Sync) return _reservedBytes; } }
+
+            internal static long EstimateLayerBytes(int width, int height, int maskMode, bool needColors)
+            {
+                long pixels = (long)Math.Max(1, width) * Math.Max(1, height);
+                // 5 x ARGBInt (16 B/px) + 2 x RInt (4 B/px) + 2 x ARGB32 (4 B/px) = 96 B/px base.
+                long bytesPerPixel = 96;
+                if (maskMode == 2 || maskMode == 3) bytesPerPixel += 8; // MaskRt + MaskScratchRt (ARGB32)
+                if (needColors) bytesPerPixel += 12;                    // Warped RT + two RGBA32 textures
+                return pixels * bytesPerPixel;
+            }
+
+            // Global layer admission. Callers must set DepthLayerState.BudgetCounted = true once
+            // admitted; DepthLayerState.Dispose releases the slot and byte reservation exactly once.
+            internal static bool TryAcquireLayerSlot()
+            {
+                lock (Sync)
+                {
+                    if (_liveLayers >= MaxGlobalLayers) return false;
+                    _liveLayers++;
+                    return true;
+                }
+            }
+
+            // Atomically replaces one layer's byte reservation (current -> next). Returns false when
+            // the aggregate estimate would exceed MaxGlobalRtBytes; the budget is left unchanged.
+            internal static bool TryReplaceReservation(long currentBytes, long nextBytes)
+            {
+                if (nextBytes < 0) nextBytes = 0;
+                lock (Sync)
+                {
+                    if (nextBytes > MaxGlobalRtBytes) return false;
+                    long total = _reservedBytes - Math.Max(0, currentBytes) + nextBytes;
+                    if (total > MaxGlobalRtBytes) return false;
+                    _reservedBytes = total;
+                    return true;
+                }
+            }
+
+            internal static void ReleaseLayer(DepthLayerState layer)
+            {
+                if (layer == null) return;
+                lock (Sync)
+                {
+                    if (!layer.BudgetCounted) return;
+                    layer.BudgetCounted = false;
+                    _liveLayers = Math.Max(0, _liveLayers - 1);
+                    _reservedBytes = Math.Max(0, _reservedBytes - Math.Max(0, layer.ReservedBytes));
+                    layer.ReservedBytes = 0;
+                }
+            }
+
+            internal static void RegisterDriver(NoiseFieldDriver driver)
+            {
+                if (driver == null) return;
+                lock (Sync) { if (!Drivers.Contains(driver)) Drivers.Add(driver); }
+            }
+
+            internal static void UnregisterDriver(NoiseFieldDriver driver)
+            {
+                if (driver == null) return;
+                lock (Sync) Drivers.Remove(driver);
+            }
+
+            // Reclaims layers that hold no areas (idle this frame) across all registered drivers.
+            // Drivers snapshot their layer dictionary before rendering, so mid-frame eviction is safe.
+            internal static int ReclaimIdleLayers()
+            {
+                List<NoiseFieldDriver> snapshot;
+                lock (Sync) snapshot = new List<NoiseFieldDriver>(Drivers);
+                int reclaimed = 0;
+                foreach (var driver in snapshot)
+                {
+                    try { reclaimed += driver.EvictIdleLayers(); }
+                    catch { }
+                }
+                return reclaimed;
+            }
+
+            internal static void ResetForTests()
+            {
+                lock (Sync)
+                {
+                    Drivers.Clear();
+                    _liveLayers = 0;
+                    _reservedBytes = 0;
+                }
             }
         }
 
@@ -591,12 +704,59 @@ namespace PEV.Events.NoiseField
             private Material _maskMaterial;
             private MaterialPropertyBlock _maskMpb;
             private double _time;
+            private bool _layerBudgetLogged;
+            private bool _byteBudgetLogged;
 
             internal NoiseFieldDriver(NoiseFieldModule mod, bool editorPreview)
             {
                 _mod = mod;
                 _editorPreview = editorPreview;
                 _host = AdofaiHost.For(mod._core);
+                NoiseFieldRtBudget.RegisterDriver(this);
+            }
+
+            private void WarnBudgetOnce(ref bool flag, string message)
+            {
+                if (flag) return;
+                flag = true;
+                try { _mod._pkg.Log?.Warn(message); } catch { }
+            }
+
+            private bool TryCreateLayer(LayerKey key, out DepthLayerState layer)
+            {
+                layer = null;
+                if (!NoiseFieldRtBudget.TryAcquireLayerSlot())
+                {
+                    NoiseFieldRtBudget.ReclaimIdleLayers();
+                    if (!NoiseFieldRtBudget.TryAcquireLayerSlot())
+                    {
+                        WarnBudgetOnce(ref _layerBudgetLogged,
+                            $"NoiseField: global layer limit reached ({MaxGlobalLayers} layers across drivers); extra field layer rejected");
+                        return false;
+                    }
+                }
+                layer = new DepthLayerState(key) { Owner = this, BudgetCounted = true };
+                return true;
+            }
+
+            // Evicts layers that hold no areas this frame (idle). Called by the global budget when
+            // a layer/byte reservation is over limit; their GPU resources are destroyed immediately.
+            internal int EvictIdleLayers()
+            {
+                List<LayerKey> idle = null;
+                foreach (var kv in _layers)
+                {
+                    if (kv.Value.Areas.Count == 0)
+                        (idle ?? (idle = new List<LayerKey>())).Add(kv.Key);
+                }
+                if (idle == null) return 0;
+                for (int i = 0; i < idle.Count; i++)
+                {
+                    if (!_layers.TryGetValue(idle[i], out var layer)) continue;
+                    _layers.Remove(idle[i]);
+                    layer.Dispose();
+                }
+                return idle.Count;
             }
 
             public void OnCompileChart(IChartCompiler compiler, IReadOnlyList<IParamSnapshot> instances) { }
@@ -864,6 +1024,7 @@ namespace PEV.Events.NoiseField
                 var planets = _editorPreview ? Array.Empty<PlanetSnapshot>() : _mod._core.Game.Planets.GetPlanets();
                 bool captureScene = _mod._pkg.Settings.GetBool("captureScene", true);
 
+                List<DepthLayerState> frameLayers = null;
                 List<LayerKey> staleKeys = null;
                 foreach (var kv in _layers)
                 {
@@ -876,14 +1037,27 @@ namespace PEV.Events.NoiseField
                         continue;
                     }
                     layer.IdleFrames = 0;
-                    RenderLayer(layer, cam, clampedAspect, screenAspect, worldHeight, planets, captureScene);
+                    (frameLayers ?? (frameLayers = new List<DepthLayerState>())).Add(layer);
+                }
+                // Render from a snapshot: a budget reclaim triggered by one layer may evict another
+                // idle layer from this dictionary, which would invalidate a live enumerator.
+                if (frameLayers != null)
+                {
+                    for (int i = 0; i < frameLayers.Count; i++)
+                    {
+                        var layer = frameLayers[i];
+                        if (!_layers.TryGetValue(layer.Key, out var current) || !ReferenceEquals(current, layer)) continue;
+                        RenderLayer(layer, cam, clampedAspect, screenAspect, worldHeight, planets, captureScene);
+                    }
                 }
                 if (staleKeys != null)
                 {
                     for (int i = 0; i < staleKeys.Count; i++)
                     {
-                        _layers[staleKeys[i]].Dispose();
+                        // A budget reclaim earlier in this frame may already have evicted the layer.
+                        if (!_layers.TryGetValue(staleKeys[i], out var stale)) continue;
                         _layers.Remove(staleKeys[i]);
+                        stale.Dispose();
                     }
                 }
             }
@@ -1063,7 +1237,10 @@ namespace PEV.Events.NoiseField
                 float angleRadians = Mathf.Atan2(xAxis.y, xAxis.x);
 
                 if (!_layers.TryGetValue(layerKey, out var layer))
-                    _layers[layerKey] = layer = new DepthLayerState(layerKey);
+                {
+                    if (!TryCreateLayer(layerKey, out layer)) return false;
+                    _layers[layerKey] = layer;
+                }
 
                 if (layer.Areas.Count == 0)
                 {
@@ -1293,7 +1470,10 @@ namespace PEV.Events.NoiseField
                 float touchSize)
             {
                 if (!_layers.TryGetValue(layerKey, out DepthLayerState layer))
-                    _layers[layerKey] = layer = new DepthLayerState(layerKey);
+                {
+                    if (!TryCreateLayer(layerKey, out layer)) return;
+                    _layers[layerKey] = layer;
+                }
 
                 int remaining = Mathf.Min(
                     MaxTotalGpuAreasPerLayer - layer.GpuAreas.Count,
@@ -1795,6 +1975,23 @@ namespace PEV.Events.NoiseField
                 bool captureScene)
             {
                 FitComputeResolution(cam.pixelWidth, cam.pixelHeight, out int baseH, out int w, out int h);
+                long estimate = NoiseFieldRtBudget.EstimateLayerBytes(w, h, layer.Key.MaskMode, layer.Colored);
+                if (layer.ReservedBytes != estimate)
+                {
+                    if (!NoiseFieldRtBudget.TryReplaceReservation(layer.ReservedBytes, estimate))
+                    {
+                        // Over budget: first reclaim idle layers from any driver, then retry once.
+                        NoiseFieldRtBudget.ReclaimIdleLayers();
+                        if (!NoiseFieldRtBudget.TryReplaceReservation(layer.ReservedBytes, estimate))
+                        {
+                            WarnBudgetOnce(ref _byteBudgetLogged,
+                                $"NoiseField: estimated render-texture budget reached ({MaxGlobalRtBytes} bytes); layer rendering skipped");
+                            layer.Hide();
+                            return;
+                        }
+                    }
+                    layer.ReservedBytes = estimate;
+                }
                 layer.EnsureTextures(w, h, layer.Colored);
 
                 float scaledTime = (float)(_time * layer.AnimSpeed);
@@ -2409,6 +2606,7 @@ namespace PEV.Events.NoiseField
             public void Dispose()
             {
                 RestoreAllSuppressedRenderers();
+                NoiseFieldRtBudget.UnregisterDriver(this);
                 foreach (var l in _layers.Values) l.Dispose();
                 _layers.Clear();
                 if (_maskCmd != null) { _maskCmd.Release(); _maskCmd = null; }

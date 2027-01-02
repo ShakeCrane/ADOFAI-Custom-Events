@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Status: 3.0.0 candidate — not released, not LTS.** The old `v3.0.0` release was withdrawn, and `3.0.0` is reserved until the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) gates are met. GitHub Latest is still the historical `lts-2.1.0`, whose Studio carries the old default-on `simulate_script`; `v3.0.0-rc.1` is also a historical pre-release and is **not supported at all — charts saved with it must remove and re-add affected events**. See [Known Issues](./docs/KNOWN-ISSUES.md) and the [current in-game evidence](./docs/evidence/2027-01-02-current/README.md).
+> **Status: v3.0.0 LTS — released 2027-01-02.** The formal release ships `PEV.Core-3.0.0.zip` (Core + Host), `PEV.Studio-3.0.0.zip`, seven official `.event` packages and `SHA256SUMS.txt`; checksums, build reports and in-game evidence live in the [v3.0.0 LTS release evidence](./docs/evidence/2027-01-02-v3.0.0-release/README.md). All old GitHub Releases have been withdrawn: `lts-2.1.0` and the other old releases survive only as historical git tags with no executable Release, and the `v3.0.0-rc.1` Release and tag have been deleted. `v3.0.0` is the sole Latest. `v3.0.0-rc.1` is a historical pre-release and is **not supported**: charts saved with it that contain official event rows must remove and re-add those events or migrate them. The LTS promise covers Contract 1 events plus old 2.0/2.1 packages and charts; it does not cover rc.1. Maintenance follows the frozen specification: Contract/ABI, `pev.*`, manifest/storage, the official-event public surface and the MCP public surface are additive-only, while Core/Host internals are not frozen and may be adapted when a future ADOFAI/Unity update requires it. No fixed calendar SLA or EOL date is promised. See [SUPPORTED](./docs/SUPPORTED.md) and [Known Issues](./docs/KNOWN-ISSUES.md).
 
 ## Create an event with your Agent
 
@@ -30,8 +30,8 @@ The skill is also bundled in PEV Studio at `PEV.Studio/skills/pev-event-creator/
 
 **Players**
 1. Install Unity Mod Manager for *A Dance of Fire and Ice*.
-2. Install a locally built `PEV.Core-3.0.0.zip` through UMM's **Mods** tab. Do not use cached/withdrawn 3.0.0 archives or the old public Latest/rc.1 builds.
-3. Put each chart's `.event` files next to `level.adofai`. Script events run immediately; native events ask for one SHA-256 fingerprint approval.
+2. From the v3.0.0 LTS Release, download `PEV.Core-3.0.0.zip` (and `PEV.Studio-3.0.0.zip` if you want the workshop) and verify every file against the Release's `SHA256SUMS.txt`. Install `PEV.Core-3.0.0.zip` through UMM's **Mods** tab — it contains both Core and Host. Do not use cached, mirrored or third-party copies of withdrawn 3.0.0 builds, `lts-2.1.0` or `rc.1`.
+3. Put each chart's release `.event` files next to `level.adofai` (the seven official packages are included in the Release and checksummed). Script events run immediately; native events ask for one SHA-256 fingerprint approval covering `runtime/**/*.dll`.
 
 **Builders** — .NET SDK (net48), Python 3.11+, Node.js 22.18+ with npm, ADOFAI r152 + UMM 0.33.0.0.
 
@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<your ADOFAI install folder>"
 python tools/test_v2_suite.py
 ```
 
-The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages, and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. See [Toolbox & docs](#toolbox--docs) for details.
+The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. `docs/host-enums.json` is not committed or shipped: `build_release.py --game-dir` generates a temporary catalog outside the repository from your own local installation, and Studio validation/packing use an explicitly configured local catalog (`PEV_HOST_ENUMS_PATH`, or `--host-enums` for `pack_event.py` and the Studio build self-check). Without a catalog, `Enum:` validation fails closed while non-Enum checks still run. See [Host Enum Catalog](./docs/HOST-ENUM-CATALOG.md).
 
 ## How PEV fits together
 
@@ -53,9 +53,15 @@ The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages,
 - **Lean, feature-free core** — storage, UIDs, loading, trust isolation, lifecycle, and minimal arbitration. Every concrete effect lives in its own `.event`; nothing is hard-coded into `PEV.Core`.
 - **Native first** — actions live on native tile events; decorations attach to native `AddDecoration` / `AddParticle` / `AddText` / `AddObject` rows so drag, transform, depth, duplication, undo/redo, and export come from the game itself. (Current in-game evidence covers `AddDecoration` rows; the other three families' metadata injection is tested separately — see KNOWN-ISSUES.)
 - **Clean for players** — a single `pev3:` carrier token lives in native `tag` and is stripped from inputs, lists, names, and tags. Missing packages stay as lossless read-only records.
-- **Stable developer language** — the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) is additive-only; game-specific adaptation sits in `PEV.Host.ADOFAI`.
+- **Stable developer language** — the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) is additive-only; game-specific adaptation sits in `PEV.Host.ADOFAI`, and Core/Host internals are not frozen.
 - **Two tiers** — `script` (Jint JS, zero prompt) for most effects; `native` / `hybrid` C# when real GPU, audio, editor, or object capabilities are required.
-- **Known promise conflict (disclosed)** — the PEV host no longer force-hides `decorationImage`/`maskingTarget`, but some official manifests still use `hideNative` to hide native fields (BlackHole: `blendMode/maskingType/maskingTarget`; Video: `maskingType/maskingTarget/syncFloorDepth`; NoiseField: `blendMode`). This needs implementation or an explicit maintainer waiver; see [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
+- **Known boundary (disclosed)** — the PEV host no longer force-hides `decorationImage`/`maskingTarget` on ordinary carriers, but three official manifests deliberately use `hideNative` for native semantics their custom renderers do not implement: BlackHole hides `blendMode/maskingType/maskingTarget`; Video hides `maskingType/maskingTarget/syncFloorDepth`; NoiseField hides `blendMode`. These are explicit v3.0.0 LTS specification boundaries; do not claim all native fields are returned. See [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
+
+## Security & resource boundaries
+
+- **No script simulation** — `simulate_script` is not part of v3.0.0 LTS: the MCP server never executes package JavaScript, no Node `vm` script-simulation tool is exposed by the Studio/MCP tool surface, and the historical `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION` escape hatch enables nothing. `validate` is static; `simulate_graph` is numeric graph preview only. Runtime script behavior and real Jint timing require an in-game playtest.
+- **Narrow trust** — TrustGate is first-use SHA-256 TOFU over the `runtime/**/*.dll` byte set only. It does not cover scripts, assets, manifest entry declarations, authors or the package as a whole. Revocation takes full effect on the next load/restart; assemblies already loaded at runtime cannot be unloaded. Native `.event` code runs in-process with the user's privileges once trusted.
+- **Bounded resources** — scripts: 256 MiB aggregate memory (32 MiB per engine, at most 8 concurrently admitted engines) and 2000 ms aggregate CPU per rolling 5000 ms window. ColorGrading: 16 MiB per LUT file, LUT cache 8 entries / 12 MiB estimated, 8 active layers per module. Video: FFmpeg global concurrency 2, queue 16, 60 s wait; cache 64 entries / 256 MiB; at most 8,294,400 pixels per render texture, 8 RTs / 128 MiB estimated globally, 16 surfaces per session; only `ffmpeg` resolved from trusted absolute entries of the system PATH. NoiseField: 12 layers globally and 256 MiB estimated render-texture budget. Full limits, mechanics and remaining risks are in [SECURITY.md](./SECURITY.md) and [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
 
 ## Official event packages
 
@@ -69,7 +75,7 @@ The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages,
 | `Video.event` | Native · C# | Decoration-backed video plane with export/FFmpeg cache |
 | `NoiseField.event` | Native · C# | Multi-depth GPU noise field + companion state action |
 
-All seven are self-contained `.event` archives; keep existing chart packages pinned when upgrading. See [Studio showcase](./studio/SHOWCASE.md) for hybrid examples.
+The seven packages are self-contained `.event` archives and together define eight events (`NoiseField.event` carries a decoration plus a state action). Keep existing chart packages pinned when upgrading. See [Studio showcase](./studio/SHOWCASE.md) for hybrid examples.
 
 ## Toolbox & docs
 
@@ -80,15 +86,17 @@ All seven are self-contained `.event` archives; keep existing chart packages pin
 | [PEV Studio & MCP](./studio/README.md) | Visual event workshop, bundled templates, MCP server, native build. |
 | [Agent Skill: pev-event-creator](./skills/pev-event-creator/SKILL.md) | Installable grilling-first workflow; technical references bundled inside. |
 | [Documentation Governance](./docs/DOCUMENTATION-GOVERNANCE.md) | MCP/docs four-language synchronization and review checklist. |
-| [Known Issues](./docs/KNOWN-ISSUES.md) | Honest status, residual blockers, and candidate gates. |
-| [Current evidence](./docs/evidence/2027-01-02-current/README.md) | Candidate hashes, real-game compatibility/noise-probe reports, and limits. |
+| [Supported environment](./docs/SUPPORTED.md) | v3.0.0 LTS support matrix, maintenance promise and compatibility scope. |
+| [Known Issues](./docs/KNOWN-ISSUES.md) | Current v3.0.0 LTS limitations, maintenance boundaries, residual risks and evidence limits. |
+| [v3.0.0 LTS release evidence](./docs/evidence/2027-01-02-v3.0.0-release/README.md) | Release checksums, real-game compatibility/noise-probe reports, and limits. |
 | [Event Development Guide](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | Hands-on authoring and packaging details. |
 | [Security](./SECURITY.md) · [Third-party notices](./docs/third-party/README.md) · [License](./LICENSE) | Trust model, limitations, attributions, AGPLv3 project license. |
 
 ### Build & test notes
 
-- `build_release.py` stages every artifact, cleans ignored build outputs, reinstalls Studio dependencies from the lockfile, checks `docs/third-party` allowlisted notices, embedded templates/AI spec/host-enum catalog, and only prints `RELEASE DIR READY` for clean source trees. Dirty/`--allow-dirty` builds are marked as non-release candidates.
+- `build_release.py` stages every artifact, cleans ignored build outputs, reinstalls Studio dependencies from the lockfile, checks `docs/third-party` allowlisted notices, embedded templates/AI spec/skills, and rejects any bundled or embedded host-enum catalog; only clean source trees print `RELEASE DIR READY`. Dirty/`--allow-dirty` builds are marked as non-release candidates.
 - `python tools/test_v2_suite.py` expects event runtime DLLs to exist; build first. Core tests run from the repository root (`tests/PEV.Core.Tests`), Studio tests with `npm test` (set `ADOFAI_GAME_DIR` for native build tests).
-- This repository is a candidate in active audit. Read [Known Issues](./docs/KNOWN-ISSUES.md) before treating any green test as a release claim.
+- Local release gates for v3.0.0 LTS: Core **128**, Python **22**, NoiseField mask **8**, Studio **75 pass / 2 skip** without game assets and **77 pass** with `ADOFAI_GAME_DIR`; Contracts v2 **497** / v3 **621**, Host **762**, JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, official events **7 packages / 8 events**, manifest **187 frozen vectors** (5 catalog-dependent Enum-member vectors skipped when no local enum catalog is configured), storage **76 golden vectors**, legacy fingerprint ledger **35 real assets**.
+- GitHub Actions runs only Studio tests/MCP-surface checks and static/spec checks without a game install (script API, official events, manifest/storage contracts and their tool tests). It does not run Core 128, Python 22, mask 8, the release build or in-game tests; green CI is not in-game evidence. Read [Known Issues](./docs/KNOWN-ISSUES.md) for the known evidence limits.
 
-<p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · 3.0.0 candidate</sub></p>
+<p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · v3.0.0 LTS (2027-01-02)</sub></p>

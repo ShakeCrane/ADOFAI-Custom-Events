@@ -3,8 +3,13 @@
   "note": "Official event public surface frozen for PEV 3.0.0. Only additive changes are allowed; regenerate only for a new major contract with explicit review.",
   "packages": {
     "pev.black-hole": {
-      "events": {
-        "pev.black-hole": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
           "decoration": {
             "defaultColor": "ffb347",
             "defaultTag": "",
@@ -15,6 +20,7 @@
             ],
             "nativeType": "AddDecoration"
           },
+          "id": "pev.black-hole",
           "kind": "decoration",
           "params": [
             {
@@ -61,7 +67,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [
         "25BD1A73415D42FC8FCF6D2B73673F1141D566390763E8F4013FE211B254A1BD"
       ],
@@ -75,14 +81,26 @@
         "Reference:UnityEngine.AssetBundleModule",
         "Reference:UnityEngine.CoreModule"
       ],
+      "runtime": {
+        "assembly": "runtime/BlackHole.Module.dll",
+        "entryType": "PEV.Events.BlackHole.BlackHoleModule",
+        "script": null,
+        "tier": "native"
+      },
       "schema": 2,
       "settings": [],
       "tier": "native",
       "version": "2.0.0"
     },
     "pev.camera-warp": {
-      "events": {
-        "pev.camera-warp": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
+          "id": "pev.camera-warp",
           "kind": "action",
           "params": [
             {
@@ -113,7 +131,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [],
       "legacyContentSha256V1": [
         "1D918A55FB54DD0B029B7E88FC7E08AB28F026AB93EDDE6F78E1E72B472D1C66",
@@ -121,14 +139,26 @@
         "FF3EBF71E883EB019DFFBCEE6B68A85A929694DDF5751A94A5C3D3D18F3F55BF"
       ],
       "references": [],
+      "runtime": {
+        "assembly": null,
+        "entryType": null,
+        "script": "script/main.js",
+        "tier": "script"
+      },
       "schema": 2,
       "settings": [],
       "tier": "script",
       "version": "2.0.0"
     },
     "pev.color-grading": {
-      "events": {
-        "pev.color-grading": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
+          "id": "pev.color-grading",
           "kind": "action",
           "params": [
             {
@@ -435,7 +465,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [
         "B9AB96CD5A08192BC6FF8F339C08BC1757FF7080894217E951ECE63E779A0B1D"
       ],
@@ -451,14 +481,25 @@
         "Reference:UnityEngine.IMGUIModule",
         "Reference:UnityEngine.InputLegacyModule"
       ],
+      "runtime": {
+        "assembly": "runtime/ColorGrading.Module.dll",
+        "entryType": "PEV.Events.ColorGrading.ColorGradingModule",
+        "script": null,
+        "tier": "native"
+      },
       "schema": 2,
       "settings": [],
       "tier": "native",
       "version": "2.0.0"
     },
     "pev.noise-field": {
-      "events": {
-        "pev.noise-field": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
           "decoration": {
             "defaultColor": "ff5454",
             "defaultTag": "",
@@ -467,6 +508,7 @@
             ],
             "nativeType": "AddDecoration"
           },
+          "id": "pev.noise-field",
           "kind": "decoration",
           "params": [
             {
@@ -554,7 +596,9 @@
             }
           ]
         },
-        "pev.noise-field-state": {
+        {
+          "allowFirstFloor": true,
+          "id": "pev.noise-field-state",
           "kind": "action",
           "params": [
             {
@@ -583,7 +627,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [
         "51AB81EA14567F267782F0A5290FF4687F29C681C7532772300136D2E127EC35"
       ],
@@ -603,6 +647,12 @@
         "Reference:UnityEngine.UI",
         "Reference:UnityEngine.UIModule"
       ],
+      "runtime": {
+        "assembly": "runtime/NoiseField.Module.dll",
+        "entryType": "PEV.Events.NoiseField.NoiseFieldModule",
+        "script": null,
+        "tier": "native"
+      },
       "schema": 2,
       "settings": [
         {
@@ -615,8 +665,14 @@
       "version": "2.0.0"
     },
     "pev.pulse": {
-      "events": {
-        "pev.pulse": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
+          "id": "pev.pulse",
           "kind": "action",
           "params": [
             {
@@ -655,7 +711,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [],
       "legacyContentSha256V1": [
         "781F5515D2E0E131C66704495FD438684DAC6C59A369D116FB85C6B2BA564520",
@@ -663,14 +719,26 @@
         "F44DB057A1BBDBA2494FEA3946A48FF35814C938D647D5176D406BC02F2183A6"
       ],
       "references": [],
+      "runtime": {
+        "assembly": null,
+        "entryType": null,
+        "script": "script/main.js",
+        "tier": "script"
+      },
       "schema": 2,
       "settings": [],
       "tier": "script",
       "version": "2.0.0"
     },
     "pev.screen-shake": {
-      "events": {
-        "pev.screen-shake": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
+          "id": "pev.screen-shake",
           "kind": "action",
           "params": [
             {
@@ -698,7 +766,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [],
       "legacyContentSha256V1": [
         "644E227014E171F2EA95E7E08E0A08D0402CC9018B51406BD00F02A92CCD9624",
@@ -706,14 +774,25 @@
         "E722E2926BFE3141B1BD3BD064E089AC25B451F47FDBF6CE529D44D796D10199"
       ],
       "references": [],
+      "runtime": {
+        "assembly": null,
+        "entryType": null,
+        "script": "script/main.js",
+        "tier": "script"
+      },
       "schema": 2,
       "settings": [],
       "tier": "script",
       "version": "2.0.0"
     },
     "pev.video": {
-      "events": {
-        "pev.video": {
+      "capabilities": {
+        "optional": [],
+        "required": []
+      },
+      "events": [
+        {
+          "allowFirstFloor": true,
           "decoration": {
             "defaultColor": "ffffff",
             "defaultTag": "",
@@ -724,6 +803,7 @@
             ],
             "nativeType": "AddDecoration"
           },
+          "id": "pev.video",
           "kind": "decoration",
           "params": [
             {
@@ -797,7 +877,7 @@
             }
           ]
         }
-      },
+      ],
       "legacyAssemblySha256V1": [
         "AA11A25841DC21936767807E7502C5A4B1877E8F25E23B94A1806765970D0434"
       ],
@@ -812,6 +892,12 @@
         "Reference:UnityEngine.CoreModule",
         "Reference:UnityEngine.VideoModule"
       ],
+      "runtime": {
+        "assembly": "runtime/Video.Module.dll",
+        "entryType": "PEV.Events.Video.VideoModule",
+        "script": null,
+        "tier": "native"
+      },
       "schema": 2,
       "settings": [],
       "tier": "native",

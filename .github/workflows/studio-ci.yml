@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
   studio:
     runs-on: windows-latest
@@ -25,3 +28,11 @@ jobs:
         run: python tools/check_script_api.py
       - working-directory: .
         run: python tools/check_official_events.py
+      - working-directory: .
+        run: python tools/check_manifest_contract.py
+      - working-directory: .
+        run: python tools/check_storage_contract.py
+      - working-directory: .
+        run: python tools/test_official_events.py
+      - working-directory: .
+        run: python tools/test_manifest_storage.py

@@ -42,10 +42,10 @@ Do not translate type names (`Float`, `Choice`), enum member names, IDs, or `pev
 
 ## Documentation synchronization
 
-Public-facing changes to the project must update all four README files (`README.md`, `README.zh-CN.md`, `README.ja.md`, `README.ko.md`) in the same change when they alter status, install steps, prompt, skill, quick start, or claims. `docs/DOCUMENTATION-GOVERNANCE.md` is the checklist. Do not claim a feature is released/LTS; the 3.0.0 candidate status block is mandatory in all four.
+Public-facing changes to the project must update all four README files (`README.md`, `README.zh-CN.md`, `README.ja.md`, `README.ko.md`) in the same change when they alter status, release assets, install steps, prompt, skill, quick start, security/resource boundaries, or claims. `docs/DOCUMENTATION-GOVERNANCE.md` is the checklist. The status block in all four is **v3.0.0 LTS, released 2027-01-02** (old Releases withdrawn, rc.1 unsupported, local-only host enum catalog, disclosed `hideNative` boundaries). Do not leave "candidate", "not released", "rc.1 supported", "simulator available" or "host-enums shipped" wording in any language, and do not claim all native fields are returned or that Studio/MCP executes scripts.
 
 The README contains a short copy-paste prompt for installing and invoking this skill; keep that prompt equivalent across languages. Technical detail belongs in the skill references, not in the README prompt.
 
 ## Delivery
 
-In the final answer: state the selected output path, validation result, build hashes, which locales were authored, and any unverified runtime aspects (especially if `simulate_script` was not used). Never claim Live GPU/Inspector behavior was verified from static validation alone.
+In the final answer: state the selected output path, validation result, build hashes, which locales were authored, and any unverified runtime aspects. Studio/MCP never executes package JavaScript and has no script-simulation tool, so always report runtime script behavior as unverified by Studio until an in-game playtest. Never claim Live GPU/Inspector behavior was verified from static validation alone; disclose any `hideNative` fields and trust limits.

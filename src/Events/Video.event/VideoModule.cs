@@ -21,6 +21,70 @@ namespace PEV.Events.Video
     /// </summary>
     public sealed class VideoModule : IPevEventModule, IExportAssetProvider
     {
+        // Resource limits: per-surface render textures are downscaled to the pixel cap, the
+        // process-wide RT count/estimated bytes are bounded, and each session owns at most
+        // MaxVideoEntriesPerSession video surfaces (player + quad + optional RT).
+        internal const int MaxRenderTexturePixels = 3840 * 2160; // 8,294,400 px (4K UHD); larger sources are downscaled
+        internal const int MaxRenderTextureInstances = 8;
+        internal const long MaxRenderTextureBytes = 128L * 1024 * 1024; // estimated RGBA32 bytes across live video RTs
+        internal const int MaxVideoEntriesPerSession = 16;
+
+        internal static void FitRenderTextureSize(int width, int height, out int fittedWidth, out int fittedHeight)
+        {
+            int w = Math.Max(16, width);
+            int h = Math.Max(16, height);
+            long pixels = (long)w * h;
+            if (pixels <= MaxRenderTexturePixels) { fittedWidth = w; fittedHeight = h; return; }
+            double scale = Math.Sqrt((double)MaxRenderTexturePixels / pixels);
+            fittedWidth = Math.Max(16, (int)Math.Floor(w * scale));
+            fittedHeight = Math.Max(16, (int)Math.Floor(h * scale));
+            while ((long)fittedWidth * fittedHeight > MaxRenderTexturePixels && (fittedWidth > 16 || fittedHeight > 16))
+            {
+                if (fittedWidth >= fittedHeight && fittedWidth > 16) fittedWidth--;
+                else if (fittedHeight > 16) fittedHeight--;
+                else break;
+            }
+        }
+
+        /// <summary>Process-wide budget for video RenderTextures (instances and estimated bytes).</summary>
+        internal static class VideoRenderTextureBudget
+        {
+            private static readonly object Sync = new object();
+            private static int _instances;
+            private static long _bytes;
+
+            internal static int Instances { get { lock (Sync) return _instances; } }
+            internal static long Bytes { get { lock (Sync) return _bytes; } }
+
+            internal static bool TryReserve(int width, int height)
+            {
+                long bytes = (long)Math.Max(1, width) * Math.Max(1, height) * 4L;
+                lock (Sync)
+                {
+                    if (_instances + 1 > MaxRenderTextureInstances) return false;
+                    if (_bytes + bytes > MaxRenderTextureBytes) return false;
+                    _instances++;
+                    _bytes += bytes;
+                    return true;
+                }
+            }
+
+            internal static void Release(int width, int height)
+            {
+                long bytes = (long)Math.Max(1, width) * Math.Max(1, height) * 4L;
+                lock (Sync)
+                {
+                    if (_instances > 0) _instances--;
+                    _bytes = Math.Max(0, _bytes - bytes);
+                }
+            }
+
+            internal static void ResetForTests()
+            {
+                lock (Sync) { _instances = 0; _bytes = 0; }
+            }
+        }
+
         private IPackageContext _pkg;
         private ICoreServices _core;
         private VideoMediaConverter _converter;
@@ -77,6 +141,8 @@ namespace PEV.Events.Video
             internal Material Material;
             internal VideoPlayer Player;
             internal RenderTexture TargetRt;
+            internal bool RtReserved;
+            internal int RtWidth, RtHeight;
             internal IManagedAudioChannel AudioChannel;
             internal bool Prepared;
 
@@ -177,12 +243,44 @@ namespace PEV.Events.Video
 
             private void OnPrepared(VideoPlayer vp)
             {
-                int w = Math.Max(16, (int)vp.width);
-                int h = Math.Max(16, (int)vp.height);
-                TargetRt = QuadVisualHelpers.EnsureRenderTexture(TargetRt, w, h, RenderTextureFormat.ARGB32, enableRandomWrite: false);
+                int sourceW = Math.Max(16, (int)vp.width);
+                int sourceH = Math.Max(16, (int)vp.height);
+                FitRenderTextureSize(sourceW, sourceH, out int w, out int h);
+                if (w != sourceW || h != sourceH)
+                    try { _mod._pkg.Log?.Info($"video source {sourceW}x{sourceH} exceeds the render-texture pixel budget; using {w}x{h}"); } catch { }
+                if (TargetRt == null || !RtReserved || RtWidth != w || RtHeight != h)
+                {
+                    ReleaseRtReservation();
+                    if (!VideoRenderTextureBudget.TryReserve(w, h))
+                    {
+                        try
+                        {
+                            _mod._pkg.Log?.Warn($"video render-texture budget reached ({VideoRenderTextureBudget.Instances}/{MaxRenderTextureInstances} instances, " +
+                                                $"{VideoRenderTextureBudget.Bytes}/{MaxRenderTextureBytes} estimated bytes); surface rejected");
+                        }
+                        catch { }
+                        return;
+                    }
+                    RtReserved = true;
+                    RtWidth = w;
+                    RtHeight = h;
+                    TargetRt = QuadVisualHelpers.EnsureRenderTexture(TargetRt, w, h, RenderTextureFormat.ARGB32, enableRandomWrite: false);
+                    if (TargetRt == null)
+                    {
+                        ReleaseRtReservation();
+                        return;
+                    }
+                }
                 vp.targetTexture = TargetRt;
                 Material.mainTexture = TargetRt;
                 Prepared = true;
+            }
+
+            private void ReleaseRtReservation()
+            {
+                if (!RtReserved) return;
+                RtReserved = false;
+                VideoRenderTextureBudget.Release(RtWidth, RtHeight);
             }
 
             private void OnError(VideoPlayer vp, string message)
@@ -204,6 +302,7 @@ namespace PEV.Events.Video
                     Player = null;
                 }
                 AudioChannel?.Dispose(); AudioChannel = null;
+                ReleaseRtReservation();
                 if (TargetRt != null) { TargetRt.Release(); UnityEngine.Object.Destroy(TargetRt); TargetRt = null; }
                 if (Quad != null) { UnityEngine.Object.Destroy(Quad); Quad = null; }
                 if (Material != null) { UnityEngine.Object.Destroy(Material); Material = null; }
@@ -224,6 +323,7 @@ namespace PEV.Events.Video
             private readonly bool _editorPreview;
             private readonly string _ownerId;
             private readonly Dictionary<string, VideoSurfaceEntry> _entries = new Dictionary<string, VideoSurfaceEntry>(StringComparer.Ordinal);
+            private bool _entryLimitLogged;
 
             internal VideoSessionDriver(VideoModule mod, bool editorPreview, string ownerId)
             {
@@ -279,10 +379,20 @@ namespace PEV.Events.Video
 
                         long stamp = 0L, len = 0L;
                         try { var fi = new FileInfo(full); stamp = fi.LastWriteTimeUtc.Ticks; len = fi.Length; } catch { }
-                        if (!_entries.TryGetValue(key, out var entry) ||
+                        bool known = _entries.TryGetValue(key, out var entry);
+                        if (!known ||
                             !string.Equals(entry.OriginalFile, full, StringComparison.OrdinalIgnoreCase) ||
                             entry.OriginalStampTicks != stamp || entry.OriginalLength != len)
                         {
+                            if (!known && _entries.Count >= VideoModule.MaxVideoEntriesPerSession)
+                            {
+                                if (!_entryLimitLogged)
+                                {
+                                    _entryLimitLogged = true;
+                                    try { _mod._pkg.Log?.Warn($"video instance limit ({VideoModule.MaxVideoEntriesPerSession}) reached; extra video surfaces skipped"); } catch { }
+                                }
+                                continue;
+                            }
                             entry?.Dispose();
                             entry = new VideoSurfaceEntry(inst.Uid, _mod, _editorPreview, _ownerId);
                             ApplyParams(entry, inst);

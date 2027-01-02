@@ -5,4 +5,4 @@
 
 噪域事件包另行附带项目许可及 Phira-Pro 的许可和资源来源说明。
 
-`docs/host-enums.json` 不是第三方代码/许可证文件，不在此目录的 notices 打包白名单中；它是从本机 ADOFAI r152 Managed 程序集原始 CLR 元数据提取的枚举名称/数值校验目录，随 Studio 分发的来源、再生方式与许可/最小化说明见 [HOST-ENUM-CATALOG.md](../HOST-ENUM-CATALOG.md)。
+`docs/host-enums.json` 不是第三方代码/许可证文件，不在此目录的 notices 打包白名单中；它已从当前仓库树删除，不再随 Core/Studio ZIP、bundle 或任何事件包分发。用户需用本机合法 ADOFAI r152 安装运行 `tools/HostEnumCatalog`，把输出写到仓库外的本地目录，再通过 `PEV_HOST_ENUMS_PATH` 或 `--host-enums` 显式提供；没有目录时仅含 `Enum:` 的校验 fail-closed，公共 CI 只使用合成 fixture。历史上该目录曾随公开树/Studio ZIP 分发，相关副本的许可风险与现行本地生成方式见 [HOST-ENUM-CATALOG.md](../HOST-ENUM-CATALOG.md)。

@@ -7,9 +7,36 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { getSpecDocument } from '../shared/spec.js'
 import type { Snapshot } from '../shared/model.js'
+import { writeHostEnumFixture } from './host-enums-fixture.js'
 
-test('Studio over MCP stdio: discover, transact, simulate and round-trip a package', async t => {
+// The Studio-over-MCP server must never execute package JavaScript. There is no script-simulation
+// tool, and the historical PEV_STUDIO_ALLOW_UNSAFE_SIMULATION opt-in must not resurrect one.
+const EXPECTED_TOOLS = [
+  'add_asset', 'apply_changes', 'build', 'compile_graph', 'create_project', 'get_capabilities', 'get_reference',
+  'import_package', 'list_projects', 'open_project', 'read_source', 'redo', 'simulate_graph', 'undo', 'validate',
+]
+
+async function assertScriptSimulationRemoved(client: Client, tools: Array<{ name: string }>) {
+  assert.deepEqual(tools.map(tool => tool.name).sort(), EXPECTED_TOOLS)
+  assert.ok(!tools.some(tool => tool.name === 'simulate_script'))
+  assert.doesNotMatch(JSON.stringify(tools), /simulate_script|PEV_STUDIO_ALLOW_UNSAFE_SIMULATION/i)
+  const instructions = client.getInstructions() ?? ''
+  assert.ok(instructions.length > 100)
+  assert.doesNotMatch(instructions, /simulate_script|PEV_STUDIO_ALLOW_UNSAFE_SIMULATION|node:vm|\bvm\b/i)
+  assert.match(instructions, /never executes package JavaScript/i)
+  assert.match(instructions, /static validation/i)
+  // Calling the removed tool is rejected by the server as unknown; no script is ever evaluated.
+  const removed = await client.callTool({ name: 'simulate_script', arguments: { name: 'NoSuchProject', id: 'no.such.event' } })
+  assert.equal(removed.isError, true)
+  assert.match(JSON.stringify(removed.content), /Tool simulate_script not found/i)
+  assert.doesNotMatch(JSON.stringify(removed.content), /is disabled|not a sandbox/i)
+  assert.equal(removed.structuredContent, undefined)
+}
+
+test('Studio over MCP stdio: discover, transact, simulate graphs and round-trip a package', async t => {
   const root = await mkdtemp(join(tmpdir(), 'pev-mcp-'))
+  // Synthetic, non-game-derived enum catalog so Enum: parameters validate without a local game install.
+  const hostEnums = await writeHostEnumFixture(root)
   const client = new Client({ name: 'studio-test', version: '1' })
   const errors: Error[] = []
   client.onerror = error => errors.push(error)
@@ -20,7 +47,9 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   })
   await client.connect(new StdioClientTransport({
     command: process.execPath, args: process.env.STUDIO_MCP ? [process.env.STUDIO_MCP] : ['--import', 'tsx', 'server/mcp.ts'],
-    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root, PEV_STUDIO_ALLOW_UNSAFE_SIMULATION: '1',
+    // Setting the legacy opt-in variable on purpose: it must not expose any script-execution tool.
+    cwd: join(import.meta.dirname, '..'), env: { PEV_STUDIO_HOME: root, PEV_HOST_ENUMS_PATH: hostEnums,
+      PEV_STUDIO_ALLOW_UNSAFE_SIMULATION: '1',
       ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
   }))
 
@@ -32,6 +61,7 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   }
 
   const { tools } = await client.listTools()
+  await assertScriptSimulationRemoved(client, tools)
   const apply = tools.find(tool => tool.name === 'apply_changes')
   assert.ok(apply)
   assert.match(JSON.stringify(apply.inputSchema.properties?.changes), /removeParameter/)
@@ -125,12 +155,6 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   const bundled = await call<Snapshot>('import_package', { name: 'Bundled', example: 'Pulse.event' })
   assert.equal(bundled.project.manifest.packageId, 'pev.pulse')
 
-  // simulate_script works on both graph projects and handwritten scripts over MCP stdio
-  const simPulse = await call<Record<string, any>>('simulate_script', { name, id, durationSeconds: 1.0, stepSeconds: 0.2 })
-  assert.equal(simPulse.ok, true)
-  assert.equal(simPulse.rewindCheck.clean, true)
-  assert.ok(simPulse.play.peakVisibleBoxes >= 1)
-
   // Static pev.* linter blocks nonexistent API calls at validate & build without executing code
   const badProj = await call<Snapshot>('create_project', { name: 'BadApi', packageId: 'audit.negative', template: 'blank' })
   const [badId] = Object.keys(badProj.project.graphs)
@@ -147,9 +171,6 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.ok(badVal.diagnostics.some((d: any) => d.code === 'JS_API_UNKNOWN' && d.severity === 'error'))
   const badBuild = await client.callTool({ name: 'build', arguments: { name: badProj.name, revision: badSaved.revision } })
   assert.equal(badBuild.isError, true)
-  const badSim = await call<Record<string, any>>('simulate_script', { name: badProj.name, id: badId, durationSeconds: 0.2, stepSeconds: 0.1 })
-  assert.equal(badSim.ok, false)
-  assert.equal(badSim.errors[0].stage, 'onUpdate')
 
   const native = await call('get_reference', { topic: 'native-contracts' })
   assert.equal(native.markdown, getSpecDocument('native-contracts').markdown)
@@ -174,8 +195,9 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   }
 })
 
-test('Studio over MCP stdio: simulate_script is refused by default and prompts do not require it', async t => {
+test('Studio over MCP stdio: no script-simulation tool over default stdio transport and prompts do not mention one', async t => {
   const root = await mkdtemp(join(tmpdir(), 'pev-mcp-default-'))
+  const hostEnums = await writeHostEnumFixture(root)
   const client = new Client({ name: 'studio-default-test', version: '1' })
   t.after(async () => {
     await client.close()
@@ -186,25 +208,20 @@ test('Studio over MCP stdio: simulate_script is refused by default and prompts d
     args: process.env.STUDIO_MCP ? [process.env.STUDIO_MCP] : ['--import', 'tsx', 'server/mcp.ts'],
     cwd: join(import.meta.dirname, '..'),
     // Deliberately no PEV_STUDIO_ALLOW_UNSAFE_SIMULATION: default deployment.
-    env: { PEV_STUDIO_HOME: root, ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
+    env: { PEV_STUDIO_HOME: root, PEV_HOST_ENUMS_PATH: hostEnums,
+      ...(process.env.ADOFAI_GAME_DIR ? { ADOFAI_GAME_DIR: process.env.ADOFAI_GAME_DIR } : {}) },
   }))
 
   const { tools } = await client.listTools()
-  const simulate = tools.find(tool => tool.name === 'simulate_script')
-  assert.ok(simulate)
-  assert.equal(simulate.annotations?.readOnlyHint, false)
-  assert.equal(simulate.annotations?.destructiveHint, true)
-  assert.match(String(simulate.description), /disabled by default|not a security boundary/i)
-  const refused = await client.callTool({ name: 'simulate_script', arguments: { name: 'NoSuchProject', id: 'no.such.event' } })
-  assert.equal(refused.isError, true)
-  assert.match(JSON.stringify(refused.content), /simulate_script is disabled|not a sandbox/i)
+  await assertScriptSimulationRemoved(client, tools)
 
   const design = await client.getPrompt({ name: 'design_event', arguments: { idea: 'A short pulse' } })
   const audit = await client.getPrompt({ name: 'audit_event', arguments: { projectName: 'NoSuchProject' } })
   for (const prompt of [design, audit]) {
     const body = JSON.stringify(prompt.messages)
-    assert.match(body, /Do NOT call `simulate_script` by default/)
-    assert.match(body, /PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1/)
-    assert.match(body, /not a security boundary/i)
+    assert.doesNotMatch(body, /simulate_script|PEV_STUDIO_ALLOW_UNSAFE_SIMULATION|node:vm|Node vm/i)
+    assert.match(body, /never executes package JavaScript/i)
+    assert.match(body, /unverified/i)
+    assert.match(body, /validate/i)
   }
 })

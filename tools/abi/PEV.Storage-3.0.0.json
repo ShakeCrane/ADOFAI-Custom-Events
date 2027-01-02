@@ -1,0 +1,776 @@
+{
+  "constants": {
+    "actionCommentPrefix": "@PEV2 ",
+    "base64urlAlphabet": "A-Z a-z 0-9 - _",
+    "base64urlPadding": "encode strips '='; decode accepts only length % 4 in {0, 2, 3} and rejects 1",
+    "base64urlUtf8": "strict UTF-8 (invalid byte sequences rejected)",
+    "carrierTypes": [
+      "AddDecoration",
+      "AddParticle",
+      "AddText",
+      "AddObject"
+    ],
+    "dateParseHandling": "None (date-like strings preserved verbatim)",
+    "defaultDecorationTag": "",
+    "defaultVersion": "2.0.0",
+    "duplicateJsonPropertiesRejected": true,
+    "duplicateUidPolicy": "first non-copy row keeps its UID; later duplicates and blank UIDs get a fresh generated UID",
+    "generatedUidOnMissingOrBlank": true,
+    "generatedUidPattern": "^[0-9a-f]{32}$",
+    "generatedUidSource": "Guid.NewGuid().ToString(\"N\")",
+    "jsonMaxDepth": 64,
+    "legacyMarkerPrefix": "pev/",
+    "legacyPairCarrierTypes": [
+      "AddDecoration"
+    ],
+    "maxTrailingPev3TokensStripped": "all trailing space-separated tokens starting with pev3: (loop)",
+    "payloadSchemaWhenPresent": 2,
+    "pendingCopyUidPolicy": "pending copies are scanned after all non-copy rows; keep their copied UID only when hasCopyUid and non-empty and unused, otherwise get a fresh generated UID",
+    "pev2Prefix": "pev2:",
+    "pev3Prefix": "pev3:",
+    "tagPrefixMatchCaseSensitive": true,
+    "tagTokenDelimiter": " ",
+    "tagTokenPrefix": "pev3:",
+    "tagTrailingSpacesTrimmed": true,
+    "uidComparison": "ordinal (case-sensitive)",
+    "uidUniquenessScope": "all bound action and decoration rows of one chart; actions scanned before decorations"
+  },
+  "contract": 1,
+  "kind": "pev-storage-contract",
+  "note": "Frozen storage syntax for PEV 3.0.0 (Contract 1): @PEV2 action envelope, pev3:<base64url> object payload in the trailing space-separated tag token, read-only legacy pev2:+pev/<id> pair, UID and tag rules. Golden vectors are verified by tools/check_storage_contract.py; regenerate only for a new Contract with explicit review.",
+  "productVersion": "3.0.0",
+  "rules": {
+    "actionEnvelope": "kind:action rows persist as EditorComment with comment '@PEV2 ' + compact JSON. ParseBody requires an object with id (non-blank, no whitespace/control or / \\ :); optional s must be integer 2; optional pkg must be a valid package id; optional v is a non-blank string defaulting to '2.0.0'; optional uid is a non-blank string defaulting to ''; at least one of uid or p must be present. Unknown top-level fields are preserved; a non-object p is preserved verbatim; the original body is preserved so unchanged rows round-trip byte-for-byte. A comment is an event only when it starts with '@PEV2 ' and its JSON object has id plus one of uid/pkg/p/v/s; prose is not an event. EscapeComment prefixes '\\' when text starts with '@PEV2 '.",
+    "legacyPair": "The v2 pair is read-only compatible for AddDecoration only: decorationImage must be the exact marker 'pev/<payload id>' and maskingTarget must be 'pev2:<same JSON payload>'. A valid pair restores and is written back as a pev3:<base64url> token on encode; the virtual marker/payload fields are cleared on write. A marker/payload mismatch or malformed body is a read-only placeholder. Real decorationImage paths and real maskingTarget values are never cleared. A pev3 token on the row takes precedence over the legacy pair.",
+    "pev3": "kind:decoration rows on AddDecoration/AddParticle/AddText/AddObject persist the payload in the last space-separated 'pev3:<base64url>' token of the native tag. Base64url is URL-safe and unpadded over strict UTF-8 JSON; payload has the same envelope shape as @PEV2. Live rows/Inspector/IParamSnapshot.Tag expose only the user tag; the token is materialized only for encoded output. Multiple trailing pev3: tokens are all stripped from the user tag and only the last token is the carrier. A malformed trailing pev3: token is still recognized as a read-only placeholder preserving the raw token.",
+    "tag": "The user tag is free-form; only a trailing space-separated token starting with 'pev3:' is reserved for PEV storage. User tags are trimmed of trailing spaces on compose; an empty user tag serializes as the token alone. Internal spaces are preserved. Tokens never appear in live tags, only in encoded rows.",
+    "uid": "Each persisted instance carries uid. Missing/blank UIDs are allocated with StableId.NewUid (32 lowercase hex). Duplicate UIDs across all bound action+decoration rows are regenerated (ordinal comparison), with original non-copy rows reserved before pending copies. Case differences are distinct UIDs."
+  },
+  "sources": [
+    "docs/TRANSLATOR-CONTRACT.md section 2 (storage syntax)",
+    "src/PEV.Core/Storage/EventInstanceData.cs (CommentPrefix, ParseBody, ToPayload, ToComment, IsPevComment, EscapeComment)",
+    "src/PEV.Core/Storage/DecorationCarrier.cs (EncodeBase64Url, TryDecodeBase64Url, TrySplitTag, Serialize, ReadLegacy, carrier types)",
+    "src/PEV.Core/Storage/LevelStorage.cs (EnsureUniqueIdentities, Attach/Import UID allocation)",
+    "src/PEV.Core/Util/StableId.cs (NewUid = Guid.NewGuid().ToString('N'))",
+    "src/PEV.Core/Storage/LevelStorage.Encode.cs (live tag clean; token materialized only for encoded rows)",
+    "tests/PEV.Core.Tests/V3CarrierTests.cs and StorageRoundTripTests.cs"
+  ],
+  "vectors": {
+    "actionEnvelope": {
+      "canonicalVectors": [
+        {
+          "data": {
+            "id": "pev.pulse",
+            "packageId": "pev.pulse",
+            "raw": {
+              "cycles": 2,
+              "duration": 4
+            },
+            "uid": "uid-0001",
+            "version": "2.0.0"
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.pulse\",\"v\":\"2.0.0\",\"uid\":\"uid-0001\",\"pkg\":\"pev.pulse\",\"p\":{\"cycles\":2,\"duration\":4}}",
+          "expectedPayload": "{\"id\":\"pev.pulse\",\"v\":\"2.0.0\",\"uid\":\"uid-0001\",\"pkg\":\"pev.pulse\",\"p\":{\"cycles\":2,\"duration\":4}}",
+          "name": "canonical-field-order-and-sorted-params"
+        },
+        {
+          "data": {
+            "extra": {
+              "tag": "user",
+              "z": 1
+            },
+            "id": "pev.video",
+            "packageId": null,
+            "raw": {},
+            "uid": "uid-0002",
+            "version": "2.0.0"
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"uid-0002\",\"p\":{},\"tag\":\"user\",\"z\":1}",
+          "expectedPayload": "{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"uid-0002\",\"p\":{},\"tag\":\"user\",\"z\":1}",
+          "name": "extras-after-p-sorted-and-empty-p-object"
+        },
+        {
+          "data": {
+            "extra": {
+              "future": {
+                "a": 1
+              }
+            },
+            "id": "pev.video",
+            "nonObjectPayload": [
+              1,
+              2,
+              3
+            ],
+            "packageId": null,
+            "raw": {},
+            "uid": "u-1",
+            "version": "2.0.0"
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"u-1\",\"p\":[1,2,3],\"future\":{\"a\":1}}",
+          "expectedPayload": "{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"u-1\",\"p\":[1,2,3],\"future\":{\"a\":1}}",
+          "name": "non-object-p-and-extra-preserved"
+        },
+        {
+          "data": {
+            "id": "pev.camera-warp",
+            "raw": {}
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.camera-warp\",\"v\":\"2.0.0\",\"uid\":\"\",\"p\":{}}",
+          "expectedPayload": "{\"id\":\"pev.camera-warp\",\"v\":\"2.0.0\",\"uid\":\"\",\"p\":{}}",
+          "name": "defaults-v-uid-p"
+        }
+      ],
+      "commentRecognition": [
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\",\"uid\":\"u\"}",
+          "isEvent": true,
+          "name": "id-and-uid"
+        },
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\",\"p\":{}}",
+          "isEvent": true,
+          "name": "id-and-p"
+        },
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\",\"v\":\"2.0.0\"}",
+          "isEvent": true,
+          "name": "id-and-v"
+        },
+        {
+          "comment": "@PEV2 plain note",
+          "isEvent": false,
+          "name": "prose-is-not-event"
+        },
+        {
+          "comment": "@PEV2x {\"id\":\"pev.video\",\"uid\":\"u\"}",
+          "isEvent": false,
+          "name": "wrong-prefix"
+        },
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\",\"foo\":1}",
+          "isEvent": false,
+          "name": "id-only-not-envelope"
+        },
+        {
+          "comment": "@PEV2 {\"uid\":\"u\"}",
+          "isEvent": false,
+          "name": "envelope-only-no-id"
+        },
+        {
+          "comment": "@PEV2 [1,2]",
+          "isEvent": false,
+          "name": "array-not-object"
+        },
+        {
+          "comment": "@PEV2 ",
+          "isEvent": false,
+          "name": "prefix-without-content"
+        },
+        {
+          "comment": "@PEV2",
+          "isEvent": false,
+          "name": "no-space-not-prefix"
+        },
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\",\"p\":{}",
+          "isEvent": true,
+          "name": "malformed-after-both-keys"
+        },
+        {
+          "comment": "@PEV2 {\"id\":\"pev.video\"",
+          "isEvent": true,
+          "name": "malformed-after-id-only"
+        },
+        {
+          "comment": "@PEV2 {\"foo\":1",
+          "isEvent": false,
+          "name": "malformed-no-reserved-keys"
+        }
+      ],
+      "escapeVectors": [
+        {
+          "escaped": "\\@PEV2 {\"id\":\"pev.video\",\"uid\":\"u\"}",
+          "name": "reserved-prefix-escaped",
+          "text": "@PEV2 {\"id\":\"pev.video\",\"uid\":\"u\"}"
+        },
+        {
+          "escaped": "@PEV2x something",
+          "name": "similar-prefix-untouched",
+          "text": "@PEV2x something"
+        },
+        {
+          "escaped": "plain comment",
+          "name": "prose-untouched",
+          "text": "plain comment"
+        },
+        {
+          "escaped": "@pev2 lower",
+          "name": "lowercase-untouched",
+          "text": "@pev2 lower"
+        }
+      ],
+      "parseVectors": [
+        {
+          "accepted": true,
+          "expect": {
+            "extra": {},
+            "id": "pev.camera-warp",
+            "originalBody": "{\"id\":\"pev.camera-warp\",\"p\":{\"strength\":0.8}}",
+            "packageId": null,
+            "raw": {
+              "strength": 0.8
+            },
+            "uid": "",
+            "version": "2.0.0"
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.camera-warp\",\"p\":{\"strength\":0.8}}",
+          "json": "{\"id\":\"pev.camera-warp\",\"p\":{\"strength\":0.8}}",
+          "name": "legacy-minimal-body-defaults-and-verbatim-roundtrip"
+        },
+        {
+          "accepted": true,
+          "expect": {
+            "extra": {
+              "future": {
+                "a": 1
+              },
+              "s": 2
+            },
+            "id": "pev.video",
+            "nonObjectPayload": [
+              1,
+              2,
+              3
+            ],
+            "packageId": null,
+            "raw": {},
+            "uid": "u-1",
+            "version": "2.0.0"
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.video\",\"uid\":\"u-1\",\"future\":{\"a\":1},\"p\":[1,2,3],\"s\":2}",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u-1\",\"future\":{\"a\":1},\"p\":[1,2,3],\"s\":2}",
+          "name": "schema-seed-extras-and-non-object-p"
+        },
+        {
+          "accepted": true,
+          "expect": {
+            "id": "pev.pulse",
+            "raw": {
+              "label": "玩家",
+              "when": "2026-12-17T16:03:00.000+05:30"
+            }
+          },
+          "expectedComment": "@PEV2 {\"id\":\"pev.pulse\",\"uid\":\"u-2\",\"p\":{\"label\":\"玩家\",\"when\":\"2026-12-17T16:03:00.000+05:30\"}}",
+          "json": "{\"id\":\"pev.pulse\",\"uid\":\"u-2\",\"p\":{\"label\":\"玩家\",\"when\":\"2026-12-17T16:03:00.000+05:30\"}}",
+          "name": "unicode-and-date-like-strings-preserved"
+        },
+        {
+          "accepted": false,
+          "errorContains": "missing uid",
+          "json": "{\"id\":\"pev.video\"}",
+          "name": "missing-uid-and-p"
+        },
+        {
+          "accepted": false,
+          "errorContains": "invalid id",
+          "json": "{\"id\":\"bad id\",\"uid\":\"u\"}",
+          "name": "id-with-whitespace"
+        },
+        {
+          "accepted": false,
+          "errorContains": "invalid uid",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"  \"}",
+          "name": "blank-uid"
+        },
+        {
+          "accepted": false,
+          "errorContains": "invalid pkg",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"pkg\":\"bad pkg\"}",
+          "name": "invalid-pkg"
+        },
+        {
+          "accepted": false,
+          "errorContains": "unsupported event schema",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"s\":3}",
+          "name": "schema-seed-3"
+        },
+        {
+          "accepted": false,
+          "errorContains": "unsupported event schema",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"s\":\"2\"}",
+          "name": "schema-seed-string"
+        },
+        {
+          "accepted": false,
+          "errorContains": "duplicate property",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"p\":{},\"p\":{}}",
+          "name": "duplicate-top-level-property"
+        },
+        {
+          "accepted": false,
+          "errorContains": "duplicate property",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"p\":{\"a\":1,\"a\":2}}",
+          "name": "duplicate-nested-property"
+        },
+        {
+          "accepted": false,
+          "errorContains": "unexpected content",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"p\":{}} trailing",
+          "name": "trailing-content"
+        },
+        {
+          "accepted": false,
+          "errorContains": "invalid v",
+          "json": "{\"id\":\"pev.video\",\"uid\":\"u\",\"v\":2,\"p\":{}}",
+          "name": "version-numeric"
+        },
+        {
+          "accepted": false,
+          "json": "[1,2]",
+          "name": "payload-not-object"
+        },
+        {
+          "accepted": false,
+          "json": "   ",
+          "name": "empty-body"
+        }
+      ]
+    },
+    "base64url": {
+      "invalid": [
+        {
+          "errorContains": "empty pev3 payload",
+          "input": "",
+          "name": "empty"
+        },
+        {
+          "errorContains": "invalid base64url length",
+          "input": "a",
+          "name": "one-char-length-mod-4-is-1"
+        },
+        {
+          "errorContains": "invalid base64url length",
+          "input": "abcde",
+          "name": "five-char-length-mod-4-is-1"
+        },
+        {
+          "errorContains": "invalid base64url character",
+          "input": "ab+c",
+          "name": "plus-character-rejected"
+        },
+        {
+          "errorContains": "invalid base64url character",
+          "input": "ab/c",
+          "name": "slash-character-rejected"
+        },
+        {
+          "errorContains": "invalid base64url character",
+          "input": "YQ==",
+          "name": "padding-character-rejected"
+        },
+        {
+          "errorContains": "base64url decode failed",
+          "input": "_w",
+          "name": "invalid-utf8-bytes"
+        },
+        {
+          "errorContains": "base64url decode failed",
+          "input": "abc",
+          "name": "decoded-bytes-not-utf8"
+        }
+      ],
+      "valid": [
+        {
+          "encoded": "eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+          "json": "{\"id\":\"pev.pulse\",\"v\":\"2.0.0\",\"uid\":\"uid-0001\",\"pkg\":\"pev.pulse\",\"p\":{\"cycles\":2,\"duration\":4}}",
+          "name": "canonical-ascii-payload"
+        },
+        {
+          "encoded": "eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+          "json": "{\"id\":\"pev.pulse\",\"v\":\"2.0.0\",\"uid\":\"uid-0002\",\"pkg\":\"pev.pulse\",\"p\":{\"color\":\"66ddff\",\"label\":\"玩家 标签\"}}",
+          "name": "unicode-payload-url-safe-hyphen"
+        },
+        {
+          "encoded": "eyJpZCI6InBldi5jb250cmFjdC5wbHVzIiwicCI6eyJibG9iIjoiPz8_Pj4-In19",
+          "json": "{\"id\":\"pev.contract.plus\",\"p\":{\"blob\":\"???>>>\"}}",
+          "name": "plus-and-slash-mapped-to-url-alphabet"
+        },
+        {
+          "encoded": "eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImxlZ2FjeS0wMDAxIiwicGtnIjoicGV2LnZpZGVvIiwicCI6eyJtb2RlIjoiRml0In19",
+          "json": "{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+          "name": "legacy-pair-payload"
+        }
+      ]
+    },
+    "legacyPair": [
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddDecoration",
+        "hasError": false,
+        "legacyFieldsCleared": true,
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "migratedEncodedTag": "pev3:eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImxlZ2FjeS0wMDAxIiwicGtnIjoicGV2LnZpZGVvIiwicCI6eyJtb2RlIjoiRml0In19",
+        "name": "valid-pair-empty-tag",
+        "payloadId": "pev.video",
+        "payloadUid": "legacy-0001",
+        "placeholder": false,
+        "recognized": true,
+        "tag": ""
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddDecoration",
+        "hasError": false,
+        "legacyFieldsCleared": true,
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "migratedEncodedTag": "old user pev3:eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImxlZ2FjeS0wMDAxIiwicGtnIjoicGV2LnZpZGVvIiwicCI6eyJtb2RlIjoiRml0In19",
+        "name": "valid-pair-with-user-tag",
+        "payloadId": "pev.video",
+        "payloadUid": "legacy-0001",
+        "placeholder": false,
+        "recognized": true,
+        "tag": "old user"
+      },
+      {
+        "decorationImage": "pev/other.event",
+        "errorContains": "does not match",
+        "eventType": "AddDecoration",
+        "hasError": true,
+        "legacyFieldsCleared": false,
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "name": "marker-mismatch-placeholder",
+        "payloadId": "pev.video",
+        "payloadUid": "legacy-0001",
+        "placeholder": true,
+        "recognized": true,
+        "tag": "x"
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddDecoration",
+        "hasError": true,
+        "legacyFieldsCleared": false,
+        "maskingTarget": "pev2:{broken",
+        "name": "malformed-body-placeholder",
+        "placeholder": true,
+        "recognized": true,
+        "tag": "old"
+      },
+      {
+        "decorationImage": "art/my-logo.png",
+        "eventType": "AddDecoration",
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "name": "real-decoration-image-not-pair",
+        "recognized": false,
+        "tag": "real"
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddDecoration",
+        "maskingTarget": "real-mask",
+        "name": "real-masking-target-not-pair",
+        "recognized": false,
+        "tag": ""
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddText",
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "name": "non-add-decoration-family-ignored",
+        "recognized": false,
+        "tag": ""
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddParticle",
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "name": "add-particle-legacy-pair-ignored",
+        "recognized": false,
+        "tag": ""
+      },
+      {
+        "decorationImage": "pev/pev.video",
+        "eventType": "AddDecoration",
+        "hasError": false,
+        "maskingTarget": "pev2:{\"id\":\"pev.video\",\"v\":\"2.0.0\",\"uid\":\"legacy-0001\",\"pkg\":\"pev.video\",\"p\":{\"mode\":\"Fit\"}}",
+        "migratedEncodedTag": "pev3:eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImxlZ2FjeS0wMDAxIiwicGtnIjoicGV2LnZpZGVvIiwicCI6eyJtb2RlIjoiRml0In19",
+        "name": "v3-tag-takes-precedence-over-legacy-pair",
+        "payloadId": "pev.video",
+        "payloadUid": "legacy-0001",
+        "placeholder": false,
+        "recognized": true,
+        "tag": "pev3:eyJpZCI6InBldi52aWRlbyIsInYiOiIyLjAuMCIsInVpZCI6ImxlZ2FjeS0wMDAxIiwicGtnIjoicGV2LnZpZGVvIiwicCI6eyJtb2RlIjoiRml0In19"
+      }
+    ],
+    "pev3Tag": [
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "ascii-user-tag",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0001",
+        "placeholder": false,
+        "rawTag": "alpha beta pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "serializedTag": "alpha beta pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "strippedTag": "alpha beta",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "userTag": "alpha beta"
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "unicode-user-tag",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0002",
+        "placeholder": false,
+        "rawTag": "玩家 标签 pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "serializedTag": "玩家 标签 pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "strippedTag": "玩家 标签",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "userTag": "玩家 标签"
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "token-only-empty-user-tag",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0001",
+        "placeholder": false,
+        "rawTag": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "serializedTag": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "strippedTag": "",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "userTag": ""
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "multiple-trailing-tokens-last-wins",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0002",
+        "placeholder": false,
+        "rawTag": "note pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0 pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "serializedTag": "note pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "strippedTag": "note",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAyIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjb2xvciI6IjY2ZGRmZiIsImxhYmVsIjoi546p5a62IOagh-etviJ9fQ",
+        "userTag": "note"
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "trailing-spaces-trimmed",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0001",
+        "placeholder": false,
+        "rawTag": "tag   pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0   ",
+        "serializedTag": "tag pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "strippedTag": "tag",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "userTag": "tag"
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "internal-spaces-preserved",
+        "payloadId": "pev.pulse",
+        "payloadUid": "uid-0001",
+        "placeholder": false,
+        "rawTag": "a  b pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "serializedTag": "a  b pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "strippedTag": "a  b",
+        "token": "pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0",
+        "userTag": "a  b"
+      },
+      {
+        "isCarrier": false,
+        "name": "plain-tag-is-not-carrier",
+        "rawTag": "plain tag",
+        "strippedTag": "plain tag",
+        "userTag": "plain tag"
+      },
+      {
+        "isCarrier": false,
+        "name": "truncated-prefix-is-not-carrier",
+        "rawTag": "tag pev3",
+        "strippedTag": "tag pev3",
+        "userTag": "tag pev3"
+      },
+      {
+        "hasError": true,
+        "isCarrier": true,
+        "name": "malformed-token-placeholder",
+        "placeholder": true,
+        "rawTag": "tag pev3:!!!",
+        "serializedTag": "tag pev3:!!!",
+        "strippedTag": "tag",
+        "token": "pev3:!!!",
+        "userTag": "tag"
+      },
+      {
+        "hasError": true,
+        "isCarrier": true,
+        "name": "malformed-json-placeholder",
+        "placeholder": true,
+        "rawTag": "tag pev3:bm90IGpzb24",
+        "serializedTag": "tag pev3:bm90IGpzb24",
+        "strippedTag": "tag",
+        "token": "pev3:bm90IGpzb24",
+        "userTag": "tag"
+      },
+      {
+        "hasError": true,
+        "isCarrier": true,
+        "name": "malformed-last-token-drops-earlier-tokens",
+        "placeholder": true,
+        "rawTag": "tag pev3:eyJpZCI6InBldi5wdWxzZSIsInYiOiIyLjAuMCIsInVpZCI6InVpZC0wMDAxIiwicGtnIjoicGV2LnB1bHNlIiwicCI6eyJjeWNsZXMiOjIsImR1cmF0aW9uIjo0fX0 pev3:!!!",
+        "serializedTag": "tag pev3:!!!",
+        "strippedTag": "tag",
+        "token": "pev3:!!!",
+        "userTag": "tag"
+      },
+      {
+        "hasError": false,
+        "isCarrier": true,
+        "name": "valid-noncanonical-payload-preserved",
+        "payloadId": "pev.video",
+        "payloadUid": "",
+        "placeholder": false,
+        "rawTag": "x pev3:eyJpZCI6InBldi52aWRlbyIsInAiOnsibW9kZSI6IkZpdCJ9fQ",
+        "serializedTag": "x pev3:eyJpZCI6InBldi52aWRlbyIsInAiOnsibW9kZSI6IkZpdCJ9fQ",
+        "strippedTag": "x",
+        "token": "pev3:eyJpZCI6InBldi52aWRlbyIsInAiOnsibW9kZSI6IkZpdCJ9fQ",
+        "userTag": "x"
+      }
+    ],
+    "uid": [
+      {
+        "expected": [
+          "dup",
+          "<new>",
+          "<new>",
+          "<new>"
+        ],
+        "name": "duplicate-and-blank-regenerated",
+        "rows": [
+          {
+            "uid": "dup"
+          },
+          {
+            "uid": "dup"
+          },
+          {
+            "uid": ""
+          },
+          {
+            "uid": "dup"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "<new>",
+          "a",
+          "<new>"
+        ],
+        "name": "blank-before-original-still-original-wins",
+        "rows": [
+          {
+            "uid": ""
+          },
+          {
+            "uid": "a"
+          },
+          {
+            "uid": "a"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "Abc",
+          "abc"
+        ],
+        "name": "ordinal-case-sensitive-distinct",
+        "rows": [
+          {
+            "uid": "Abc"
+          },
+          {
+            "uid": "abc"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "<new>",
+          "same"
+        ],
+        "name": "copy-inserted-before-original-cannot-steal-uid",
+        "rows": [
+          {
+            "hasCopyUid": true,
+            "pendingCopy": true,
+            "uid": "same"
+          },
+          {
+            "uid": "same"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "copy-uid",
+          "orig"
+        ],
+        "name": "copy-with-free-copied-uid-keeps-it",
+        "rows": [
+          {
+            "hasCopyUid": true,
+            "pendingCopy": true,
+            "uid": "copy-uid"
+          },
+          {
+            "uid": "orig"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "<new>",
+          "orig"
+        ],
+        "name": "copy-without-has-copy-uid-gets-new",
+        "rows": [
+          {
+            "hasCopyUid": false,
+            "pendingCopy": true,
+            "uid": "ignored"
+          },
+          {
+            "uid": "orig"
+          }
+        ]
+      },
+      {
+        "expected": [
+          "x",
+          "<new>",
+          "y"
+        ],
+        "name": "decoration-duplicate-regenerated-after-action-original",
+        "rows": [
+          {
+            "uid": "x"
+          },
+          {
+            "uid": "x"
+          },
+          {
+            "uid": "y"
+          }
+        ]
+      }
+    ]
+  }
+}

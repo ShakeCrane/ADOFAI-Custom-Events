@@ -5,6 +5,11 @@ Pack and validate a self-contained PEV 2.0 .event package (ZIP archive).
 Usage:
   python tools/pack_event.py <source-dir> <output.event>
   python tools/pack_event.py --check <source-dir>
+  python tools/pack_event.py --host-enums <local-catalog.json> --check <source-dir>
+
+Enum:<Name> validation needs an explicitly configured local host enum catalog
+(--host-enums or PEV_HOST_ENUMS_PATH). The catalog is derived from the local game
+installation, must stay outside the repository, and is never bundled or auto-discovered.
 """
 
 import argparse
@@ -54,31 +59,67 @@ NATIVE_FIELDS_BY_FAMILY = {
     },
 }
 _HOST_ENUMS = None
+_HOST_ENUMS_SOURCE = None
+_HOST_ENUMS_OVERRIDE = None
 KNOWN_SIMPLE_ENUMS = {"DecPlacementType", "LevelEventType", "TileRelativeTo", "DayOfWeek"}
 NATIVE_CONDITION_TYPES = {
     "rotation": "Float", "opacity": "Float", "depth": "Int", "failHitboxRotation": "Float",
 }
 
 
+def set_host_enums_path(path):
+    """Select an explicit local host enum catalog, or None to use PEV_HOST_ENUMS_PATH.
+
+    Returns the previous programmatic override so callers can restore it. The catalog
+    stays local: no docs/ or sibling-file search is performed, and the file is only read
+    on demand when an Enum: parameter is validated.
+    """
+    global _HOST_ENUMS, _HOST_ENUMS_SOURCE, _HOST_ENUMS_OVERRIDE
+    previous = _HOST_ENUMS_OVERRIDE
+    _HOST_ENUMS_OVERRIDE = str(path) if path not in (None, "") else None
+    _HOST_ENUMS = None
+    _HOST_ENUMS_SOURCE = None
+    return previous
+
+
+def get_host_enums_path():
+    """Return the programmatic local catalog override (None means use PEV_HOST_ENUMS_PATH)."""
+    return _HOST_ENUMS_OVERRIDE
+
+
+def _configured_host_enums_path():
+    if _HOST_ENUMS_OVERRIDE is not None:
+        return _HOST_ENUMS_OVERRIDE
+    configured = os.environ.get("PEV_HOST_ENUMS_PATH", "").strip()
+    return configured or None
+
+
 def _host_enums():
-    """Load the committed r152 host enum catalog shared with Studio validation."""
-    global _HOST_ENUMS
-    if _HOST_ENUMS is not None:
+    """Load an explicitly configured local host enum catalog (never auto-discovered)."""
+    global _HOST_ENUMS, _HOST_ENUMS_SOURCE
+    configured = _configured_host_enums_path()
+    if configured is None:
+        raise ValueError(
+            "Enum validation requires an explicit local host enum catalog: set "
+            "PEV_HOST_ENUMS_PATH or pass --host-enums <path> (generate it locally with "
+            "tools/HostEnumCatalog; nothing is auto-discovered)")
+    source_key = str(Path(configured).resolve())
+    if _HOST_ENUMS is not None and _HOST_ENUMS_SOURCE == source_key:
         return _HOST_ENUMS
-    here = Path(__file__).resolve()
-    candidates = [here.parent.parent / "docs" / "host-enums.json",
-                  here.parent.parent / "host-enums.json",
-                  here.parent / "host-enums.json"]
-    path = next((p for p in candidates if p.is_file()), None)
-    if path is None:
-        raise ValueError("host enum catalog missing (docs/host-enums.json or host-enums.json)")
-    data = json.loads(path.read_text(encoding="utf-8"))
-    source = data.get("source") if isinstance(data.get("source"), dict) else {}
-    if (data.get("format") != "pev-host-enums-v1" or not isinstance(data.get("enums"), dict) or
+    try:
+        data = json.loads(Path(configured).read_text(encoding="utf-8"))
+    except OSError as error:
+        raise ValueError(f"local host enum catalog is not readable: {configured} ({error})") from error
+    except (ValueError, UnicodeError) as error:
+        raise ValueError(f"invalid host enum catalog: {configured} ({error})") from error
+    source = data.get("source") if isinstance(data, dict) and isinstance(data.get("source"), dict) else {}
+    if (not isinstance(data, dict) or data.get("format") != "pev-host-enums-v1" or
+            not isinstance(data.get("enums"), dict) or
             source.get("enumCount") != len(data["enums"]) or
             type(source.get("assembliesScanned")) is not int):
-        raise ValueError("invalid host enum catalog")
+        raise ValueError(f"invalid host enum catalog: {configured}")
     _HOST_ENUMS = data["enums"]
+    _HOST_ENUMS_SOURCE = source_key
     return _HOST_ENUMS
 
 
@@ -718,9 +759,13 @@ def pack(src_dir: str, out_path: str) -> str:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Validate or pack a PEV 2.0 .event package.")
     parser.add_argument("--check", action="store_true", help="Validate without writing archive")
+    parser.add_argument("--host-enums", metavar="PATH",
+                        help="Local host enum catalog JSON generated with tools/HostEnumCatalog "
+                             "(overrides PEV_HOST_ENUMS_PATH; never auto-discovered)")
     parser.add_argument("source", help="Source .event directory")
     parser.add_argument("output", nargs="?", help="Output .event archive path")
     args = parser.parse_args()
+    set_host_enums_path(args.host_enums)
 
     try:
         if args.check:

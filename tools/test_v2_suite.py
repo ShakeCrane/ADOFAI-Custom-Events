@@ -5,11 +5,14 @@ import base64
 import json
 import os
 import re
+import subprocess
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
 
+import build_release
 import check_contracts_abi
 import pack_event
 
@@ -19,8 +22,80 @@ FORBIDDEN_WORDS = re.compile(
     re.IGNORECASE,
 )
 
+# Minimal SYNTHETIC host enum fixture authored for tests only. It is not derived from
+# the game, Unity or any assembly. Real catalogs are generated locally with
+# tools/HostEnumCatalog outside the repository and passed explicitly via --host-enums
+# or PEV_HOST_ENUMS_PATH; they never enter the repository or release artifacts.
+HOST_ENUM_FIXTURE = {
+    "format": "pev-host-enums-v1",
+    "source": {
+        "game": "synthetic test fixture (not game-derived)",
+        "mode": "test fixture authored in tools/test_v2_suite.py",
+        "generator": "tools/test_v2_suite.py",
+        "assembliesScanned": 6,
+        "assembliesWithEnums": 6,
+        "enumCount": 8,
+        "memberCount": 28,
+    },
+    "inputs": [],
+    "enums": {
+        "DOTween:DG.Tweening.Ease": {
+            "name": "Ease",
+            "members": {"Unset": "0", "Linear": "1", "InSine": "2", "OutSine": "3",
+                        "InQuad": "5", "OutQuad": "6", "InOutQuad": "7"},
+        },
+        "UnityEngine.ParticleSystemModule:UnityEngine.ParticleSystemShapeMultiModeValue": {
+            "name": "ParticleSystemShapeMultiModeValue",
+            "members": {"Random": "0", "Loop": "1", "PingPong": "2", "BurstSpread": "3"},
+        },
+        "Assembly-CSharp:DecPlacementType": {
+            "name": "DecPlacementType",
+            "members": {"Tile": "0", "Path": "1"},
+        },
+        "Assembly-CSharp:LevelEventType": {
+            "name": "LevelEventType",
+            "members": {"SetSpeed": "0", "Twirl": "1"},
+        },
+        "mscorlib:System.DayOfWeek": {
+            "name": "DayOfWeek",
+            "members": {"Sunday": "0", "Monday": "1", "Tuesday": "2", "Wednesday": "3",
+                        "Thursday": "4", "Friday": "5", "Saturday": "6"},
+        },
+        "System:System.Net.HttpStatusCode": {
+            "name": "HttpStatusCode",
+            "members": {"OK": "200", "Processing": "102"},
+        },
+        "mscorlib:System.ExceptionResource": {
+            "name": "ExceptionResource",
+            "members": {"Arg_ArrayPlusOffTooSmall": "1", "Arg_ArrayTypeMismatchException": "2"},
+        },
+        "System.Runtime:System.ExceptionResource": {
+            "name": "ExceptionResource",
+            "members": {"Arg_ArrayPlusOffTooSmall": "1", "Arg_ArrayTypeMismatchException": "2"},
+        },
+    },
+}
+
 
 class V2PurityAndPackagingTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        # Explicit synthetic local fixture outside the repository; no game install needed.
+        cls._enum_dir = tempfile.TemporaryDirectory(prefix="pev-enum-fixture-")
+        cls._enum_fixture = Path(cls._enum_dir.name) / "host-enums.json"
+        cls._enum_fixture.write_text(json.dumps(HOST_ENUM_FIXTURE), encoding="utf-8")
+        cls._previous_override = pack_event.set_host_enums_path(str(cls._enum_fixture))
+        cls._previous_env = os.environ.pop("PEV_HOST_ENUMS_PATH", None)
+
+    @classmethod
+    def tearDownClass(cls):
+        pack_event.set_host_enums_path(cls._previous_override)
+        if cls._previous_env is None:
+            os.environ.pop("PEV_HOST_ENUMS_PATH", None)
+        else:
+            os.environ["PEV_HOST_ENUMS_PATH"] = cls._previous_env
+        cls._enum_dir.cleanup()
+
     def test_shared_v2_and_content_fingerprints(self):
         vector = json.loads((REPO / "tools/abi/package-vector.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as td:
@@ -372,6 +447,95 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 self.skipTest("hard links are not supported on this filesystem")
             with self.assertRaises(ValueError):
                 pack_event.collect_files(str(p))
+
+    def test_enum_validation_requires_explicit_local_catalog(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "script").mkdir()
+            (p / "script" / "main.js").write_text("", encoding="utf-8")
+
+            def manifest(params):
+                return {
+                    "schema": 2, "id": "test.enums", "version": "1.0.0",
+                    "runtime": {"tier": "script", "script": "script/main.js"},
+                    "params": params,
+                }
+
+            non_enum = manifest([{"name": "count", "type": "Int", "default": 1}])
+            enum_param = [{"name": "ease", "type": "Enum:Ease", "default": "OutQuad"}]
+            (p / "manifest.json").write_text(json.dumps(non_enum), encoding="utf-8")
+            pack_event.validate_package(str(p))
+            (p / "manifest.json").write_text(json.dumps(manifest(enum_param)), encoding="utf-8")
+
+            previous_override = pack_event.set_host_enums_path(None)
+            try:
+                os.environ.pop("PEV_HOST_ENUMS_PATH", None)
+                # Without a catalog, non-Enum packages still validate and Enum fails closed.
+                (p / "manifest.json").write_text(json.dumps(non_enum), encoding="utf-8")
+                pack_event.validate_package(str(p))
+                (p / "manifest.json").write_text(json.dumps(manifest(enum_param)), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "explicit local host enum catalog"):
+                    pack_event.validate_package(str(p))
+                # A configured but missing/unreadable or malformed catalog is fail-closed too.
+                os.environ["PEV_HOST_ENUMS_PATH"] = str(p / "missing.json")
+                with self.assertRaisesRegex(ValueError, "not readable"):
+                    pack_event.validate_package(str(p))
+                (p / "manifest.json").write_text(json.dumps(non_enum), encoding="utf-8")
+                pack_event.validate_package(str(p))
+                bad = p / "bad-host-enums.json"
+                bad.write_text(json.dumps({"format": "not-a-catalog", "enums": {}}), encoding="utf-8")
+                pack_event.set_host_enums_path(str(bad))
+                (p / "manifest.json").write_text(json.dumps(manifest(enum_param)), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "invalid host enum catalog"):
+                    pack_event.validate_package(str(p))
+                # PEV_HOST_ENUMS_PATH is an accepted explicit local path.
+                pack_event.set_host_enums_path(None)
+                os.environ["PEV_HOST_ENUMS_PATH"] = str(self._enum_fixture)
+                pack_event.validate_package(str(p))
+            finally:
+                os.environ.pop("PEV_HOST_ENUMS_PATH", None)
+                if self._previous_env is not None:
+                    os.environ["PEV_HOST_ENUMS_PATH"] = self._previous_env
+                pack_event.set_host_enums_path(previous_override)
+
+            # CLI: --host-enums is accepted explicitly; without it and without the env
+            # variable an Enum package is rejected instead of silently skipping validation.
+            env = os.environ.copy()
+            env.pop("PEV_HOST_ENUMS_PATH", None)
+            script = str(REPO / "tools" / "pack_event.py")
+            (p / "manifest.json").write_text(json.dumps(manifest(enum_param)), encoding="utf-8")
+            missing = subprocess.run(
+                [sys.executable, "-B", script, "--check", str(p)],
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(missing.returncode, 1, missing.stdout + missing.stderr)
+            self.assertIn("PEV_HOST_ENUMS_PATH", missing.stderr)
+            explicit = subprocess.run(
+                [sys.executable, "-B", script, "--host-enums", str(self._enum_fixture), "--check", str(p)],
+                env=env, capture_output=True, text=True, encoding="utf-8", errors="replace")
+            self.assertEqual(explicit.returncode, 0, explicit.stdout + explicit.stderr)
+            self.assertIn("VALID test.enums", explicit.stdout)
+
+    def test_release_negative_assertions_reject_host_enum_catalog_or_markers(self):
+        # Runtime validation may still name the format; shipping the catalog data may not.
+        build_release.assert_no_host_enums("clean", [
+            ("PEV.Studio/Info.json", b"{}"),
+            ("PEV.Studio/studio/server/bridge.mjs", b"if (parsed.format !== 'pev-host-enums-v1') throw new Error();"),
+        ])
+        raw = json.dumps(HOST_ENUM_FIXTURE).encode("utf-8")
+        escaped = b'var catalog = "' + raw.replace(b'"', b'\\"') + b'";'
+        for label, entries in (
+            ("file name", [("PEV.Studio/host-enums.json", b"{}")]),
+            ("raw json", [("PEV.Studio/studio/server/bridge.mjs", raw)]),
+            ("escaped json", [("PEV.Studio/studio/server/mcp.mjs", escaped)]),
+            ("embedding marker", [("PEV.Studio/studio/server/bridge.mjs", b"PEV_HOST_ENUMS_TEXT")]),
+            ("bundle path reference", [("PEV.Studio/studio/server/bridge.mjs", b"read('docs/host-enums.json')")]),
+            ("event package file", [("assets/host-enums.json", b"{}")]),
+        ):
+            with self.subTest(label=label), self.assertRaises(RuntimeError):
+                build_release.assert_no_host_enums(label, entries)
+        # The seven shipped event archives must also stay free of host enum data.
+        for archive in sorted((REPO / "template-events").glob("*.event")):
+            build_release._check_zip_has_no_host_enums("template " + archive.name, archive)
 
 
     def test_colorgrading_gamma_clamp_matches_manifest(self):

@@ -1,0 +1,448 @@
+{
+  "algorithm": {
+    "assemblySha256": "SHA-256 over runtime/**/*.dll sorted by ordinal-ignore-case key; for each DLL in order: invariant-lowercase relative path UTF-8 bytes + NUL byte, then DLL bytes. Uppercase hex; null for script-only packages.",
+    "contentSha256V1": "SHA-256 over entries sorted by UTF-16BE code units; for each entry in order: uint32 little-endian length + UTF-8 name bytes, then uint32 little-endian length + uncompressed file bytes. Uppercase hex."
+  },
+  "contract": 1,
+  "kind": "pev-legacy-fingerprint-ledger",
+  "note": "Provenance ledger for official package fingerprints recomputed from real release assets with the production contentSha256V1 and assemblySha256 algorithms. A manifest's legacyContentSha256V1 / legacyAssemblySha256V1 entries are accepted only when they belong to the same packageId and appear under a legacyEligible source. Unverified or unknown fingerprints are never allowed. unverified[] records claimed fingerprints that could not be verified, together with a reason; entries there are documentation only and never enter any allowed set. This ledger proves provenance only; it does not by itself add compatibility for any release (in particular v3.0.0-rc.1 manifests stay withdrawn).",
+  "productVersion": "3.0.0",
+  "sources": [
+    {
+      "id": "release-2.0.0",
+      "legacyEligible": true,
+      "note": "Published v2.0.0 release event packages.",
+      "packages": [
+        {
+          "assemblySha256": "25BD1A73415D42FC8FCF6D2B73673F1141D566390763E8F4013FE211B254A1BD",
+          "asset": "BlackHole.event",
+          "assetPath": "dist/release-2.0.0/BlackHole.event",
+          "assetSha256": "5D54A3126285DD60AE1428D5E91FD8BFDAE7359D8D5DF721366236729088F486",
+          "contentSha256V1": "BE22444A2EB806DEE00C6E1818E20E892F58D38B333D5EF1BAD42247A327DF46",
+          "manifestSha256": "2D16B56DB088D9F6453C8222B41EB952A4039E2B6FF3A9C5DD688639132E558B",
+          "packageId": "pev.black-hole",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "CameraWarp.event",
+          "assetPath": "dist/release-2.0.0/CameraWarp.event",
+          "assetSha256": "360770DEECE66B7444339AB363C185637B88400627D7195FD27CFAA2D2B35D09",
+          "contentSha256V1": "B5283252F5D4779CA6965F13BB144CB2C046E2106EF7ACD8DF9802671985F0B3",
+          "manifestSha256": "BBC56AAA18D9EDFFA3BAB744393C47F7809D3BAE46EB7502EBF7CAB0226A838A",
+          "packageId": "pev.camera-warp",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "B9AB96CD5A08192BC6FF8F339C08BC1757FF7080894217E951ECE63E779A0B1D",
+          "asset": "ColorGrading.event",
+          "assetPath": "dist/release-2.0.0/ColorGrading.event",
+          "assetSha256": "F3A6E26CB00C193F8FBFBA9062EF29A502B508F4596119E00050AD63F5AE6042",
+          "contentSha256V1": "1BBD329C0407542315051429D2E574F10E42EFF3C0D2029502F27A3F2165D49C",
+          "manifestSha256": "30A6C99F631B4E0F9BF776A4147CFDF8E7A01B445CB176A1396ACC381670E8E1",
+          "packageId": "pev.color-grading",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": "51AB81EA14567F267782F0A5290FF4687F29C681C7532772300136D2E127EC35",
+          "asset": "NoiseField.event",
+          "assetPath": "dist/release-2.0.0/NoiseField.event",
+          "assetSha256": "22DEF783C54896FE195C971ACD78E6FAFEA629F4A02DC33F9350A73F85693E9A",
+          "contentSha256V1": "D6FF6283BAE38AE9E99347A78977AB6022AD8E65544519C6BCD551220F089935",
+          "manifestSha256": "3D5F590CBA593F9C440FCED7A18C4FF957EA5A3F9D9DD1147E67E7A01B65B8A7",
+          "packageId": "pev.noise-field",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "Pulse.event",
+          "assetPath": "dist/release-2.0.0/Pulse.event",
+          "assetSha256": "6E7F6AA3BAEA004A286879910459C8E747428759DEFC42CC30685AF0A5A5C46D",
+          "contentSha256V1": "F44DB057A1BBDBA2494FEA3946A48FF35814C938D647D5176D406BC02F2183A6",
+          "manifestSha256": "57773FDC91A51A7FF1CE42AF5F749429558A0D425174CC397EA0B8FB6B55DCAC",
+          "packageId": "pev.pulse",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "ScreenShake.event",
+          "assetPath": "dist/release-2.0.0/ScreenShake.event",
+          "assetSha256": "70F0AD7B83425A4484B781CA823B66B7902E4E7182A0978D87DED6A28D1A1F13",
+          "contentSha256V1": "E722E2926BFE3141B1BD3BD064E089AC25B451F47FDBF6CE529D44D796D10199",
+          "manifestSha256": "B6E872E95DDC95245967B65912F556FCBA2AA3A09E7B7E5311EE7CA8DAF2BD6D",
+          "packageId": "pev.screen-shake",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "AA11A25841DC21936767807E7502C5A4B1877E8F25E23B94A1806765970D0434",
+          "asset": "Video.event",
+          "assetPath": "dist/release-2.0.0/Video.event",
+          "assetSha256": "77A1DDD4BCCCF03041F34C9ABF0907E1F1167259D893C4177A24730ABEC07A93",
+          "contentSha256V1": "C69397C1F59DA25559A81C4EC4EC14FAB969292C040DD156E98DF85267DE6022",
+          "manifestSha256": "338BDAD0A57DA8FA9D4F254BC2E25C44A31459340885AB6C783BCF6C637368AC",
+          "packageId": "pev.video",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        }
+      ],
+      "root": "dist/release-2.0.0",
+      "rootKind": "repo",
+      "status": "historical-release"
+    },
+    {
+      "id": "release-2.1.0",
+      "legacyEligible": true,
+      "note": "Published v2.1.0 (lts-2.1.0) release event packages.",
+      "packages": [
+        {
+          "assemblySha256": "B3CEB52E5282B41E688AB7123E62705A2DE371F2CF7DEB12EFC978C1F569D7B8",
+          "asset": "BlackHole.event",
+          "assetPath": "dist/release-2.1.0/BlackHole.event",
+          "assetSha256": "386C970923F312BA87BBFF443B85F3CFA14C81032A86E6A114474DD396FE1472",
+          "contentSha256V1": "4D3F620BD8C766437D14680F65E3C6C6226024B63DE37AA1A14C46E71B544526",
+          "manifestSha256": "A33505F5A406CA78A4965DDD44C261B0FF634FD73B008179E922AFB5260BA1E5",
+          "packageId": "pev.black-hole",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "CameraWarp.event",
+          "assetPath": "dist/release-2.1.0/CameraWarp.event",
+          "assetSha256": "923B32BB669B8F84C4B510539335654D4F7A85C53E31180AF5EB1570E0FC2425",
+          "contentSha256V1": "1D918A55FB54DD0B029B7E88FC7E08AB28F026AB93EDDE6F78E1E72B472D1C66",
+          "manifestSha256": "0DA8DE73846A851644539F1D58857A43ECEC0F3114570F6F710874D92A11808D",
+          "packageId": "pev.camera-warp",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "E6DB2127930ABD254560EF6423562C82ABA191B38509EE7B06D1C4B66A76E454",
+          "asset": "ColorGrading.event",
+          "assetPath": "dist/release-2.1.0/ColorGrading.event",
+          "assetSha256": "0D29E28D3CFB1C592F3B587D82C5253BB22020CE7197C01F9568B7CC019C45E4",
+          "contentSha256V1": "A6A945962B7B2572518F99D67DD04A5ECBA5C521542766D77E440AEAB19965E6",
+          "manifestSha256": "C3A731B8B6E87EFE679AB0C270824CDA5542EBBFD7A67AD15193A5F0609B6539",
+          "packageId": "pev.color-grading",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": "FFCB1CD992E77862C63B9D569B45682000B11C9D6240570DD09AE6AA3D5B461E",
+          "asset": "NoiseField.event",
+          "assetPath": "dist/release-2.1.0/NoiseField.event",
+          "assetSha256": "3BF4D4A0C5D3E31EFA98BA2FB31D0D007C8178AB09AB78BDBA07D1F3DE502D98",
+          "contentSha256V1": "88BA4000443DAB750288AD0E4AFA29BDB959EC97D8D4A2A33051008F5C788AB8",
+          "manifestSha256": "B3C70434552F4CA38C86D546D62CEF575FC24644D778D0AC0F773DC2C90E5F06",
+          "packageId": "pev.noise-field",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "Pulse.event",
+          "assetPath": "dist/release-2.1.0/Pulse.event",
+          "assetSha256": "29C69EA883A77C093171C8A5DDD500023E26D4FAEA38AFDA25FD9BD85D2C6D6A",
+          "contentSha256V1": "781F5515D2E0E131C66704495FD438684DAC6C59A369D116FB85C6B2BA564520",
+          "manifestSha256": "EE2A65BE7176776F191713289A6CAA31057470DC8A871CC3D476DBA55157BB67",
+          "packageId": "pev.pulse",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "ScreenShake.event",
+          "assetPath": "dist/release-2.1.0/ScreenShake.event",
+          "assetSha256": "61F9B527BD996B2E23FD9A0F11D89C938F99B1213DF5FDDA0BE67C3184D88386",
+          "contentSha256V1": "ADA11BF3C46271E2B9DE2BA83669F911B53DE252325BF129186776AC564AC8A7",
+          "manifestSha256": "6294C2994F7EB0FEC867A49C63FB1154E4371C35555891DB2046BDE1DC11BAE3",
+          "packageId": "pev.screen-shake",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "58AAE6FCB5B4ABF5EA53F04D06C0074270202561151F7907B9FD9D977389CA12",
+          "asset": "Video.event",
+          "assetPath": "dist/release-2.1.0/Video.event",
+          "assetSha256": "72371D5CFCFB322ACF2EA4A850288894750262EEA9C40F992121761BDF1EE299",
+          "contentSha256V1": "A4AE91ECC655F02854885D067AA05D148F05E49B9FEC21226ABC6E73AA1F0D63",
+          "manifestSha256": "5269013121438E128F99F81DE0436E999AD44097831701CEC06DD95711163326",
+          "packageId": "pev.video",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        }
+      ],
+      "root": "dist/release-2.1.0",
+      "rootKind": "repo",
+      "status": "historical-release"
+    },
+    {
+      "id": "v3.0.0-rc.1",
+      "legacyEligible": true,
+      "note": "Historical v3.0.0-rc.1 prerelease assets preserved outside the repository (%TEMP%/pev-rc1-assets). Recorded for provenance only; nothing in this ledger adds rc.1 compatibility to any manifest.",
+      "packages": [
+        {
+          "assemblySha256": "F2DFCB4D73D86C4A9AAB24095C38DD0737E1FB9248C666AAC674C8647B18CF6B",
+          "asset": "BlackHole.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/BlackHole.event",
+          "assetSha256": "213DED836DBC90D0E71BDE8B88A9D3B189132F9113BCD4615B3C7AA9EA93874B",
+          "contentSha256V1": "0F780253E3A321790348F9B6B885E6D8A5B4BCCA15452116387C637B4D7283B5",
+          "manifestSha256": "29A8AD870E81742D2FD105598D47F38DA0945B694F453BF41248D291F2991DC3",
+          "packageId": "pev.black-hole",
+          "packageVersion": "3.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "CameraWarp.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/CameraWarp.event",
+          "assetSha256": "496614993B9CA53BEB62DD2304E08CB07A1AC9559AE8BF778D148A85B77BE2D7",
+          "contentSha256V1": "4F78548A40990F97D7F20B58E73CED32F4C9E8242DB2AA1D7558C77445EA3119",
+          "manifestSha256": "749E99F3FAD15C494E73B1E228A428BAA1CD84B0F31949CCD2A753C7FA89BEA5",
+          "packageId": "pev.camera-warp",
+          "packageVersion": "3.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "35C1AFAEA76CEF21139783FE47640683B4DBA18147E8DBA1A21155AFA1CC1D5F",
+          "asset": "ColorGrading.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/ColorGrading.event",
+          "assetSha256": "2DA5A06EFA86421707201B36F46121501979C48CA2CD2B6740BD2C8B3D731BBE",
+          "contentSha256V1": "E58116632AD830AD8A3B45FC5F1F775C61456E2F4CF601C1EAAB37A3AF0C5B21",
+          "manifestSha256": "62F8A4D986C062380ACCCF37FC3E09490BA12EE980C5CA8A746519EAED42C654",
+          "packageId": "pev.color-grading",
+          "packageVersion": "3.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": "9FC015E75D057F02710D3A735981FDE14BBE076B135C899D1DB6E0FFE4469875",
+          "asset": "NoiseField.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/NoiseField.event",
+          "assetSha256": "ADFB3DFE5E3BD1FD23D060EB751E5C8EED79DA617EBAFACBEEDD7D0E9325FB2B",
+          "contentSha256V1": "5662E6A3C72A1EB7D9A08AF2523680DA20EA7FC96DBB6B9019C7A817373E8BC9",
+          "manifestSha256": "F7CB880F188C108AEAB0F0F9DB469191AB91FCDAB6E24C513180815AB99C2230",
+          "packageId": "pev.noise-field",
+          "packageVersion": "3.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "Pulse.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/Pulse.event",
+          "assetSha256": "9FB55537CC13D7F825B7CD6F79515B8A75D48E7BF68D765431A5CCB960E66A26",
+          "contentSha256V1": "62D740E484CF1E8B7F2BD2C74D937758C9686F16E649A070D490459F45EEC97B",
+          "manifestSha256": "F88D1DF7B0296247BA065D3A7DD68FBC5264336610D28741E60EDD069BBEB215",
+          "packageId": "pev.pulse",
+          "packageVersion": "3.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "ScreenShake.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/ScreenShake.event",
+          "assetSha256": "447CD9789932CBF1856BEDEF7012B13A6D43AAC968A4BFCEC8C831AF7269EF5D",
+          "contentSha256V1": "688CE14676DB99B4D6FF90BD8FB9BB77431BF927B20FCB29EDC6817B5BA6A63E",
+          "manifestSha256": "43F7EA4F0A7E480F06ED19DA4B4489D53A44F6BE073D13DB14C05426DCBE49FD",
+          "packageId": "pev.screen-shake",
+          "packageVersion": "3.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "AD6414FDC0FB8FFBAE379CCB4D7D64420C0D0BD9B041FB052EBB97F47288A1DD",
+          "asset": "Video.event",
+          "assetPath": "%TEMP%/pev-rc1-assets/Video.event",
+          "assetSha256": "85831C23A56D6EC8F88DA881D2258FF5D478EDE5A227668AA50FE6E769F5EE9C",
+          "contentSha256V1": "AAA5AE073AC60AEC1D5623B2EA8C910EAE6C8AE230186C370FE960D2B5A051F0",
+          "manifestSha256": "9DBF92E11252946C7A80C11F6C63DD84447C1C1170AC15D3011A3D2BB82BDFCB",
+          "packageId": "pev.video",
+          "packageVersion": "3.0.0",
+          "tier": "native"
+        }
+      ],
+      "root": "%TEMP%/pev-rc1-assets",
+      "rootKind": "temp",
+      "status": "historical-prerelease"
+    },
+    {
+      "id": "release-3.0.0-20261231",
+      "legacyEligible": true,
+      "note": "Withdrawn 2026-12-31 release kept under dist/withdrawn for forensics only. Current legacyContentSha256V1 lists reference these content fingerprints.",
+      "packages": [
+        {
+          "assemblySha256": "E6C2BC251675780B7112C72E8A7B72FA29716BDE9257B59DC7A07894E85F32B1",
+          "asset": "BlackHole.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/BlackHole.event",
+          "assetSha256": "97D5BEC7A84E46B8B11E6E929C0B7F5AD1468EE13BC98D52284A127D2C47BF7F",
+          "contentSha256V1": "D1D2270610C5C8238B1C404689B8F1FD1D23BE3346D0A94CAC59AAFBCA278BA1",
+          "manifestSha256": "1522FB294A2C7CD94CA577CF5CEDAF0541F3CE43443F93851B2092FAE4245124",
+          "packageId": "pev.black-hole",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "CameraWarp.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/CameraWarp.event",
+          "assetSha256": "9B20B223D6124332D06B9041A6A6FDE61B81531ABBF8B3A9C74D6074BDCBFDD8",
+          "contentSha256V1": "FF3EBF71E883EB019DFFBCEE6B68A85A929694DDF5751A94A5C3D3D18F3F55BF",
+          "manifestSha256": "BBC56AAA18D9EDFFA3BAB744393C47F7809D3BAE46EB7502EBF7CAB0226A838A",
+          "packageId": "pev.camera-warp",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "C81334FAA29C9C546D57DBF683DA3060543139AB9CF3413D9C514C332E1D3D03",
+          "asset": "ColorGrading.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/ColorGrading.event",
+          "assetSha256": "E329163F94738009DB97D4EC587CE44F192D9EFD1DAFDEDEA23BE57797B35F10",
+          "contentSha256V1": "2A06D687360624F7965168E1B267A1448BE7493DF45EA2E2C0832C4B1CA10AC1",
+          "manifestSha256": "30A6C99F631B4E0F9BF776A4147CFDF8E7A01B445CB176A1396ACC381670E8E1",
+          "packageId": "pev.color-grading",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": "E24AF9284FEA1CF96B450FF82C3787C1E2BD9EDD3472960FD3DA5D8F466F9572",
+          "asset": "NoiseField.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/NoiseField.event",
+          "assetSha256": "F1BCFA26E5720CEE6258DFACE0C44373622C3A785A89148967C0DEAE2D7E153F",
+          "contentSha256V1": "0CAC8CE3FCFBDEA0765D477FB6448011DC99B8B248F8681800B361F71FF5FE14",
+          "manifestSha256": "6B74F5DAFA9D9FF6065EAEAC1BC2607C27D1CECC978C3DF6B252D93F8910AA64",
+          "packageId": "pev.noise-field",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "Pulse.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/Pulse.event",
+          "assetSha256": "EC358D70CAE5A2A78D394CDD6389E92CCDE395141690D7E0A39442BB7E49A2B0",
+          "contentSha256V1": "E792552502D9AB3857DC072B7841A5987494974F31125ABDD7C01A00CE060776",
+          "manifestSha256": "57773FDC91A51A7FF1CE42AF5F749429558A0D425174CC397EA0B8FB6B55DCAC",
+          "packageId": "pev.pulse",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "ScreenShake.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/ScreenShake.event",
+          "assetSha256": "9CD643F5A8F9887046C8A3BA08F61BD180F594BFB5D0D9FF4E50F9AE62D15EC7",
+          "contentSha256V1": "644E227014E171F2EA95E7E08E0A08D0402CC9018B51406BD00F02A92CCD9624",
+          "manifestSha256": "B6E872E95DDC95245967B65912F556FCBA2AA3A09E7B7E5311EE7CA8DAF2BD6D",
+          "packageId": "pev.screen-shake",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "08A724B6A8FDA88E471FD90CCE6C81A0E091880EE3EEAF723610185901D92B59",
+          "asset": "Video.event",
+          "assetPath": "dist/withdrawn/release-3.0.0-20261231/Video.event",
+          "assetSha256": "F97EC891E4A70F5AA3D74C9F28687F32456F714AD0504E0227F25A1CC7D1FAE3",
+          "contentSha256V1": "D13AE636DDACCFE1831EEA7B9B07271AF26795410B13E8D68788DFC725AFD041",
+          "manifestSha256": "338BDAD0A57DA8FA9D4F254BC2E25C44A31459340885AB6C783BCF6C637368AC",
+          "packageId": "pev.video",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        }
+      ],
+      "root": "dist/withdrawn/release-3.0.0-20261231",
+      "rootKind": "repo",
+      "status": "withdrawn-release"
+    },
+    {
+      "id": "release-3.0.0",
+      "legacyEligible": false,
+      "note": "Current candidate rebuilt from source (dist/release-3.0.0). Its own fingerprints are recorded but are not legacy-eligible until this build is superseded.",
+      "packages": [
+        {
+          "assemblySha256": "5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6",
+          "asset": "BlackHole.event",
+          "assetPath": "dist/release-3.0.0/BlackHole.event",
+          "assetSha256": "339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C",
+          "contentSha256V1": "071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1",
+          "manifestSha256": "D01F2F75F817D5219D814CCE48A9F84130D00CF07ABC0B9C49B798D9ACAF05C1",
+          "packageId": "pev.black-hole",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "CameraWarp.event",
+          "assetPath": "dist/release-3.0.0/CameraWarp.event",
+          "assetSha256": "FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73",
+          "contentSha256V1": "D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA",
+          "manifestSha256": "1D3716F001D8582BB8C937E7DC3316B3D7E317E3DBDA15FB14952297D9C6A826",
+          "packageId": "pev.camera-warp",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "7C4A9F14D6730B4FC92F034946A1E6EC11E59C420FFF97EC8EE653C00011F314",
+          "asset": "ColorGrading.event",
+          "assetPath": "dist/release-3.0.0/ColorGrading.event",
+          "assetSha256": "86E86F6BEF225D458273F4C70E03C7DE5F01DAD6CDFDA509D0D8FBDA3EEC5A95",
+          "contentSha256V1": "62C318661F645E3E9D9FCA4BB080654B5EF1B5533AE8ECC4725F11A78CA18C94",
+          "manifestSha256": "B38627B19CD3CCD7F940626A4367B1DF5ED89E9C017B31F5B9AC47989DFBAD2A",
+          "packageId": "pev.color-grading",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": "A6249770E3A991764F6C1F868BEC785317AF47A21786C6ADCE6F97A6DCFE4729",
+          "asset": "NoiseField.event",
+          "assetPath": "dist/release-3.0.0/NoiseField.event",
+          "assetSha256": "F855A003D1C52745799E58A6FD8BC2257C9D6B9C9FC2E55EDB791ACF8979329A",
+          "contentSha256V1": "F9A449CE0EB7FAC14F29F9DFDB296C7E696F1A735C34373F52281FA702948478",
+          "manifestSha256": "5D2706E5CFD19A1BC33C451F8EE5166AE7D149C1D37237CD85CE898DC96B4D30",
+          "packageId": "pev.noise-field",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "Pulse.event",
+          "assetPath": "dist/release-3.0.0/Pulse.event",
+          "assetSha256": "223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE",
+          "contentSha256V1": "1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63",
+          "manifestSha256": "A0CE8512094EB54198C3C752BEB4AD71E8A90B6F3DABB8A020C5E46921352886",
+          "packageId": "pev.pulse",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": null,
+          "asset": "ScreenShake.event",
+          "assetPath": "dist/release-3.0.0/ScreenShake.event",
+          "assetSha256": "D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A",
+          "contentSha256V1": "147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373",
+          "manifestSha256": "801FEA1ECE9874D252846F645479B32859085B4680D6AA40CA15C1176FDCA306",
+          "packageId": "pev.screen-shake",
+          "packageVersion": "2.0.0",
+          "tier": "script"
+        },
+        {
+          "assemblySha256": "84B3272CF112632FAF31F180B8580337F292D37265E72A371064F82E790C35B7",
+          "asset": "Video.event",
+          "assetPath": "dist/release-3.0.0/Video.event",
+          "assetSha256": "1DAE8EBEBF1D0281E355ED71D96937B27D84E592FB455D132C531F9636AEFC2B",
+          "contentSha256V1": "F197CFC3C92214F04297DD586A773AE00F88D5E8AD57DFC4B05F2BAF5B6F280A",
+          "manifestSha256": "162BF1F805681AD19BA0C198CB9FA75FC044B0F87E25464370CEA3A7D00184EB",
+          "packageId": "pev.video",
+          "packageVersion": "2.0.0",
+          "tier": "native"
+        }
+      ],
+      "root": "dist/release-3.0.0",
+      "rootKind": "repo",
+      "status": "current-candidate"
+    }
+  ],
+  "unverified": []
+}

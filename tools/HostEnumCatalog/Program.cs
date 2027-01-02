@@ -1,7 +1,10 @@
-// Generates docs/host-enums.json from raw CLR metadata in an ADOFAI installation.
+// Generates a LOCAL-ONLY host enum catalog from raw CLR metadata in an ADOFAI installation.
 // Never loads the game assemblies into the running desktop runtime: reflection there
 // resolves framework types from the desktop .NET Framework instead of the game's Mono
 // mscorlib/System.Core/System.Data copies and produces a polluted enum catalog.
+// The catalog is derived from locally installed game/Unity assemblies: it must stay
+// outside the repository and is never committed, bundled into Studio, or shipped in a
+// release. The output JSON path is always explicit; nothing defaults to docs/.
 using System.Collections.Immutable;
 using System.Globalization;
 using System.Reflection;
@@ -13,12 +16,24 @@ using System.Text.Json;
 
 if (args.Length != 2 && args.Length != 3)
 {
-    Console.Error.WriteLine("usage: HostEnumCatalog <ADOFAI Managed directory> <output.json> [game-label]");
+    Console.Error.WriteLine("usage: HostEnumCatalog <ADOFAI Managed directory> <output.json outside repository> [game-label]");
     return 2;
 }
 
 string managedDir = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(args[1]);
+string? repoRoot = FindRepoRoot(Environment.CurrentDirectory) ?? FindRepoRoot(AppContext.BaseDirectory);
+if (repoRoot != null && IsInside(repoRoot, output))
+{
+    Console.Error.WriteLine("refusing to write the host enum catalog inside the repository; " +
+        "pass an explicit local path outside the repo, for example under a temporary directory: " + output);
+    return 2;
+}
+if (!Directory.Exists(managedDir))
+{
+    Console.Error.WriteLine("ADOFAI Managed directory not found: " + managedDir);
+    return 2;
+}
 string gameLabel = args.Length >= 3 ? args[2] : "ADOFAI r152 (Assembly-CSharp build 3e8c565)";
 if (string.IsNullOrWhiteSpace(gameLabel))
 {
@@ -105,6 +120,38 @@ File.WriteAllText(output, json, new UTF8Encoding(false));
 Console.WriteLine($"assembliesScanned={assembliesScanned} assembliesWithEnums={assembliesWithEnums} " +
     $"enums={enums.Count} members={memberCount} bytes={new FileInfo(output).Length}");
 return 0;
+
+static string? FindRepoRoot(string start)
+{
+    DirectoryInfo? current;
+    try
+    {
+        current = new DirectoryInfo(Path.GetFullPath(start));
+    }
+    catch
+    {
+        return null;
+    }
+    if (!current.Exists) current = current.Parent;
+    for (; current != null; current = current.Parent)
+    {
+        if (Directory.Exists(Path.Combine(current.FullName, ".git")) ||
+            File.Exists(Path.Combine(current.FullName, ".git")) ||
+            File.Exists(Path.Combine(current.FullName, "tools", "HostEnumCatalog", "Program.cs")))
+            return current.FullName;
+    }
+    return null;
+}
+
+static bool IsInside(string root, string path)
+{
+    StringComparison comparison = OperatingSystem.IsWindows()
+        ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+    string fullRoot = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+    string candidate = Path.GetFullPath(path);
+    return candidate.Equals(fullRoot, comparison) ||
+        candidate.StartsWith(fullRoot + Path.DirectorySeparatorChar, comparison);
+}
 
 static bool IsEnum(MetadataReader reader, TypeDefinition type)
 {

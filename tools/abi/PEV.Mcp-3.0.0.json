@@ -681,68 +681,6 @@
           }
         }
       },
-      "simulate_script": {
-        "required": [
-          "id",
-          "name"
-        ],
-        "properties": {
-          "bpm": {
-            "exclusiveMinimum": 0,
-            "type": "number"
-          },
-          "durationSeconds": {
-            "exclusiveMinimum": 0,
-            "maximum": 30,
-            "type": "number"
-          },
-          "floor": {
-            "maximum": 4095,
-            "minimum": 0,
-            "type": "integer"
-          },
-          "id": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "name": {
-            "minLength": 1,
-            "type": "string"
-          },
-          "params": {
-            "additionalProperties": {},
-            "propertyNames": {
-              "type": "string"
-            },
-            "type": "object"
-          },
-          "spectrum": {
-            "items": {
-              "type": "number"
-            },
-            "type": "array"
-          },
-          "stepSeconds": {
-            "exclusiveMinimum": 0,
-            "maximum": 1,
-            "type": "number"
-          },
-          "testEditorPreview": {
-            "type": "boolean"
-          },
-          "testPause": {
-            "type": "boolean"
-          },
-          "testStartReplay": {
-            "type": "boolean"
-          },
-          "tileCount": {
-            "maximum": 4096,
-            "minimum": 2,
-            "type": "integer"
-          }
-        }
-      },
       "undo": {
         "required": [
           "name",
