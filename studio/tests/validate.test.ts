@@ -214,6 +214,7 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'enumAssembly', type: 'Enum:NoSuch.Type, NoSuchAssembly', default: 'A' },
     { name: 'ambiguousType', type: 'Enum:Type', default: 'All' },
     { name: 'ambiguousPropertyType', type: 'Enum:PropertyType', default: 'Bool' },
+    { name: 'ambiguousFullName', type: 'Enum:System.ExceptionResource', default: 'Argument_CannotExtractScalar' },
     { name: 'floatPairMissing', type: 'FloatPair' },
     { name: 'badUnit', type: 'Float', default: 0, unit: { x: 1 } },
     { name: 'badGroup', type: 'Float', default: 0, group: ['g'] },
@@ -233,6 +234,7 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'day', type: 'Enum:System.DayOfWeek', default: 1 },
     { name: 'day2', type: 'Enum:DayOfWeek', default: 'Monday' },
     { name: 'http', type: 'Enum:System.Net.HttpStatusCode', default: 'Processing' },
+    { name: 'exceptionResource', type: 'Enum:System.ExceptionResource, mscorlib', default: 'Arg_ArrayPlusOffTooSmall' },
     { name: 'pair', type: 'FloatPair', default: [1, 2], min: -4, max: 4 },
   ]
   assert.deepEqual(validate(project({ params: valid })), [])
@@ -260,6 +262,20 @@ test('visibility comparison values match host Int/Float/Bool conversion rules', 
   }
   for (const [field, value] of [['rotation', '45.5'], ['depth', '5'], ['opacity', 0]] as const) {
     assert.deepEqual(validate(native(field, value)), [], `valid native condition rejected: ${field}=${value}`)
+  }
+  const styled = (nativeType: string, field: string, value: unknown) => project({ kind: 'decoration', params: [
+    { name: 'guard', type: 'Int', default: 0, showIf: [field, value] },
+  ], decoration: { nativeType } })
+  for (const [nativeType, field, value] of [
+    ['AddParticle', 'opacity', '50'], ['AddParticle', 'tile', 'Start'], ['AddText', 'hitbox', 'None'],
+    ['AddText', 'tile', 'Start'], ['AddObject', 'color', 'abc'], ['AddObject', 'opacity', '50'],
+  ] as const) {
+    assert.ok(errors(styled(nativeType, field, value)).length > 0, `native field absent from family passed: ${nativeType}/${field}`)
+  }
+  for (const [nativeType, field, value] of [
+    ['AddParticle', 'depth', '5'], ['AddText', 'opacity', '50'], ['AddObject', 'rotation', '45.5'],
+  ] as const) {
+    assert.deepEqual(validate(styled(nativeType, field, value)), [], `valid family native condition rejected: ${nativeType}/${field}`)
   }
 })
 

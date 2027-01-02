@@ -409,9 +409,12 @@ namespace PEV.Model
                 m.DecorationDefaultColor = defaultColor;
                 if (!string.IsNullOrEmpty(nativeType))
                 {
-                    if (!Enum.TryParse<ADOFAI.LevelEventType>(nativeType, true, out var parsed) ||
-                        (parsed != ADOFAI.LevelEventType.AddDecoration && parsed != ADOFAI.LevelEventType.AddParticle &&
-                         parsed != ADOFAI.LevelEventType.AddText && parsed != ADOFAI.LevelEventType.AddObject))
+                    ADOFAI.LevelEventType parsed;
+                    if (nativeType == "AddDecoration") parsed = ADOFAI.LevelEventType.AddDecoration;
+                    else if (nativeType == "AddParticle") parsed = ADOFAI.LevelEventType.AddParticle;
+                    else if (nativeType == "AddText") parsed = ADOFAI.LevelEventType.AddText;
+                    else if (nativeType == "AddObject") parsed = ADOFAI.LevelEventType.AddObject;
+                    else
                     {
                         error = $"{id}: decoration.nativeType must be AddDecoration, AddParticle, AddText or AddObject";
                         return null;
@@ -514,7 +517,7 @@ namespace PEV.Model
                         if (!byName.TryGetValue(reference, out var target))
                         {
                             if (manifest.DecorationBacked &&
-                                Registry.DecorationParams.IsNativeConditionReference(reference))
+                                Registry.DecorationParams.IsNativeConditionReference(manifest, reference))
                             {
                                 string nativeType = Registry.DecorationParams.NativeConditionValueType(reference);
                                 if (nativeType != null && !IsSafeConditionValue(nativeType, expected, out string nativeReason))
@@ -700,8 +703,7 @@ namespace PEV.Model
                 if (!(token is JArray conditionArray) ||
                     conditionArray.Any(t => t.Type == JTokenType.Object || t.Type == JTokenType.Array || t.Type == JTokenType.Null))
                 { error = $"{owner.Id}: '{name}' {conditionName} must be an array of scalar name/value pairs"; return null; }
-                var values = conditionArray.Select(t => t.Type == JTokenType.Boolean
-                    ? (t.Value<bool>() ? "true" : "false") : t.ToString()).ToList();
+                var values = conditionArray.Select(ConditionTokenText).ToList();
                 if (conditionName == "showIf") p.ShowIf = values; else p.HideIf = values;
             }
             if ((p.ShowIf?.Count ?? 0) % 2 != 0 || (p.HideIf?.Count ?? 0) % 2 != 0)
@@ -1131,6 +1133,17 @@ namespace PEV.Model
             if (token.Type != JTokenType.String) return false;
             value = TrimOrNull(token.Value<string>());
             return true;
+        }
+
+        private static string ConditionTokenText(JToken token)
+        {
+            if (token.Type == JTokenType.Boolean) return token.Value<bool>() ? "true" : "false";
+            if (token.Type == JTokenType.Integer || token.Type == JTokenType.Float)
+            {
+                object raw = ((JValue)token).Value;
+                return Convert.ToString(raw, CultureInfo.InvariantCulture);
+            }
+            return token.ToString();
         }
     }
 

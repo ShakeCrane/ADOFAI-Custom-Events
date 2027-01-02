@@ -171,6 +171,14 @@ namespace PEV.Core.Tests
                     ChoiceEnumFactory.Prepare(new EventManifest { Id = "pkg.fill" }, spec);
                 }
                 Assert(ChoiceEnumFactory.EmittedTypeCount == 4094, "failed to fill Choice budget fixture");
+                var publicBad = new EventManifest { Id = "pkg.publicOverflow", PackageId = "pkg.publicOverflow" };
+                for (int i = 0; i < 3; i++) publicBad.Params.Add(Choice("p" + i, "Pub" + start + "X" + i));
+                bool registerRejected = false;
+                try { EventRegistry.RegisterAll(new[] { publicBad }); }
+                catch (InvalidOperationException) { registerRejected = true; }
+                Assert(registerRejected && ChoiceEnumFactory.EmittedTypeCount == 4094 &&
+                       !EventRegistry.TryGetById(publicBad.Id, out _),
+                    "public RegisterAll bypassed Choice budget preflight or emitted before rejection");
 
                 var good = new EventManifest { Id = "pkg.good", PackageId = "pkg.good" };
                 good.Params.Add(Choice("one", "G" + start + "One"));

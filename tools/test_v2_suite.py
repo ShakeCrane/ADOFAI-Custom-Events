@@ -3,6 +3,7 @@
 
 import base64
 import json
+import os
 import re
 import tempfile
 import unittest
@@ -205,12 +206,15 @@ class V2PurityAndPackagingTests(unittest.TestCase):
             (p / "script").mkdir()
             (p / "script" / "main.js").write_text("", encoding="utf-8")
 
-            def check(params, kind="action"):
-                (p / "manifest.json").write_text(json.dumps({
+            def check(params, kind="action", decoration=None):
+                manifest = {
                     "schema": 2, "id": "test.params", "version": "1.0.0", "kind": kind,
                     "runtime": {"tier": "script", "script": "script/main.js"},
                     "params": params,
-                }), encoding="utf-8")
+                }
+                if decoration is not None:
+                    manifest["decoration"] = decoration
+                (p / "manifest.json").write_text(json.dumps(manifest), encoding="utf-8")
                 return pack_event.validate_package(str(p))
 
             bad = [
@@ -235,6 +239,7 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 {"name": "x", "type": "Float", "default": 0, "group": ["g"]},
                 {"name": "x", "type": "File", "default": "", "fileKind": {"k": 1}},
                 {"name": "x", "type": "Enum:Type", "default": "All"},
+                {"name": "x", "type": "Enum:System.ExceptionResource", "default": "Argument_CannotExtractScalar"},
                 {"name": "guard", "type": "Int", "default": 0, "showIf": ["missing", "1"]},
                 [{"name": "n", "type": "Int", "default": 0},
                  {"name": "guard", "type": "Int", "default": 0, "showIf": ["n", "1.5"]}],
@@ -287,11 +292,32 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                         "runtime": {"tier": "script", "script": "script/main.js"},
                     }), encoding="utf-8")
                     pack_event.validate_package(str(p))
+            for family, field, value in (
+                ("AddParticle", "opacity", "50"), ("AddParticle", "tile", "Start"),
+                ("AddText", "hitbox", "None"), ("AddText", "tile", "Start"),
+                ("AddObject", "color", "abc"), ("AddObject", "opacity", "50"),
+            ):
+                with self.subTest(family=family, field=field), self.assertRaises(ValueError):
+                    check([{"name": "x", "type": "Float", "default": 1,
+                            "showIf": [field, value]}], kind="decoration", decoration={"nativeType": family})
+            for family, field, value in (
+                ("AddParticle", "depth", "5"), ("AddText", "opacity", "50"), ("AddObject", "rotation", "45.5"),
+            ):
+                (p / "manifest.json").write_text(json.dumps({
+                    "schema": 2, "id": "test.deco.ok", "version": "1.0.0", "kind": "decoration",
+                    "decoration": {"nativeType": family},
+                    "runtime": {"tier": "script", "script": "script/main.js"},
+                    "params": [{"name": "x", "type": "Float", "default": 1, "showIf": [field, value]}],
+                }), encoding="utf-8")
+                self.assertTrue(pack_event.validate_package(str(p))[0]["params"])
+            with self.assertRaises(ValueError):
+                check([{"name": "c", "type": "Choice", "options": [{"value": 5}, "A"], "default": "A"}])
 
     def test_collect_files_uses_package_allowlist(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)
             for directory in ("script", "assets", "src", "notes", "included", "shaders", "locales", "data",
+                              "Bin", "OBJ",
                               "assets/dir.log", "assets/private.key", "assets/leak.env"):
                 (p / directory).mkdir(parents=True, exist_ok=True)
             files = {
@@ -303,6 +329,7 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 "README.md": "docs", "LICENSE.txt": "license", "icon.PNG": "png",
                 "script/main.js": "onStart(){}", "assets/data.txt": "asset",
                 "shaders/fx.bundle": "bundle", "locales/en.json": "{}", "data/table.bin": "bin",
+                "shaders/dialog.log.json": "{}",
                 "LICENSE": "license", "NOTICE": "notice",
                 "included/extra.png": "png", "audit-leak.log": "secret", "audit-leak.key": "secret",
                 "assets/audit-leak.log": "secret", ".env": "secret", "notes/data.txt": "payload",
@@ -311,18 +338,40 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 "assets/credentials.json": "secret", "assets/audit-leak.log.1": "secret",
                 "assets/Unity_lic.ulf": "secret", "assets/chart-cache.adofai": "secret",
                 "assets/private.adozip": "secret", "assets/old.zip": "secret", "included/old.event": "secret",
+                "assets/private.ppk": "secret", "assets/prod.env.local": "secret",
+                "assets/credentials.json": "secret", "Bin/leak.txt": "secret", "OBJ/leak.txt": "secret",
             }
             for name, data in files.items():
                 (p / name).write_text(data, encoding="utf-8")
             collected = set(pack_event.collect_files(str(p)))
             self.assertEqual(collected, {"manifest.json", "README.md", "LICENSE.txt", "icon.PNG",
                                          "script/main.js", "assets/data.txt",
-                                         "shaders/fx.bundle", "locales/en.json", "data/table.bin",
+                                         "shaders/fx.bundle", "shaders/dialog.log.json", "locales/en.json", "data/table.bin",
                                          "LICENSE", "NOTICE", "included/extra.png", "notes/data.txt"})
             # The real validator resolves manifest resource paths case-insensitively.
             self.assertTrue(pack_event.validate_package(str(p))[0]["id"] == "test.allowlist")
             self.assertFalse(any(name.endswith((".log", ".key", ".ulf", ".zip", ".event")) or
                                  name.startswith(".env") for name in collected))
+
+    def test_collect_files_rejects_hardlinks(self):
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            p = root / "src"
+            (p / "script").mkdir(parents=True)
+            (p / "assets").mkdir(parents=True)
+            (p / "script" / "main.js").write_text("", encoding="utf-8")
+            (p / "manifest.json").write_text(json.dumps({
+                "schema": 2, "id": "test.hardlink", "version": "1.0.0",
+                "runtime": {"tier": "script", "script": "script/main.js"},
+            }), encoding="utf-8")
+            outside = root / "outside-secret.log"
+            outside.write_text("PRIVATE KEY OUTSIDE MARKER", encoding="utf-8")
+            try:
+                os.link(outside, p / "assets" / "ordinary.txt")
+            except OSError:
+                self.skipTest("hard links are not supported on this filesystem")
+            with self.assertRaises(ValueError):
+                pack_event.collect_files(str(p))
 
 
     def test_colorgrading_gamma_clamp_matches_manifest(self):

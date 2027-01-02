@@ -99,8 +99,42 @@ namespace PEV.Registry
         /// showIf/hideIf (for example a read-only native property). Those names are allowed
         /// by the manifest model; unknown custom names are rejected there.
         /// </summary>
-        internal static bool IsNativeConditionReference(string name) =>
-            !string.IsNullOrEmpty(name) && NativePassthroughWhitelist.Contains(name);
+        private static readonly HashSet<string> DecorationNativeFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+            "tile", "color", "opacity", "depth", "parallax", "parallaxOffset", "tag",
+            "hitbox", "hitboxEventTag", "failHitboxType", "failHitboxScale", "failHitboxOffset", "failHitboxRotation"
+        };
+        private static readonly HashSet<string> TextNativeFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+            "color", "opacity", "depth", "parallax", "parallaxOffset", "tag"
+        };
+        private static readonly HashSet<string> ParticleNativeFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+            "color", "depth", "parallax", "parallaxOffset", "tag"
+        };
+        private static readonly HashSet<string> ObjectNativeFields = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+            "depth", "parallax", "parallaxOffset", "tag"
+        };
+
+        internal static bool IsNativeConditionReference(EventManifest manifest, string name)
+        {
+            if (manifest == null || string.IsNullOrEmpty(name) || !NativePassthroughWhitelist.Contains(name)) return false;
+            HashSet<string> fields;
+            switch (manifest.NativeDecorationType)
+            {
+                case LevelEventType.AddDecoration: fields = DecorationNativeFields; break;
+                case LevelEventType.AddText: fields = TextNativeFields; break;
+                case LevelEventType.AddParticle: fields = ParticleNativeFields; break;
+                case LevelEventType.AddObject: fields = ObjectNativeFields; break;
+                default: return false;
+            }
+            return fields.Contains(name);
+        }
 
         /// <summary>
         /// ValueMatch converts these undeclared native carrier fields with

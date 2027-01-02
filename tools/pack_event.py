@@ -38,6 +38,21 @@ NATIVE_PASSTHROUGH = {
     "tile", "color", "opacity", "depth", "parallax", "parallaxOffset", "tag", "hitbox",
     "hitboxEventTag", "failHitboxType", "failHitboxScale", "failHitboxOffset", "failHitboxRotation",
 }
+NATIVE_FIELDS_BY_FAMILY = {
+    "AddDecoration": NATIVE_PASSTHROUGH,
+    "AddText": {
+        "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+        "color", "opacity", "depth", "parallax", "parallaxOffset", "tag",
+    },
+    "AddParticle": {
+        "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+        "color", "depth", "parallax", "parallaxOffset", "tag",
+    },
+    "AddObject": {
+        "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+        "depth", "parallax", "parallaxOffset", "tag",
+    },
+}
 _HOST_ENUMS = None
 KNOWN_SIMPLE_ENUMS = {"DecPlacementType", "LevelEventType", "TileRelativeTo", "DayOfWeek"}
 NATIVE_CONDITION_TYPES = {
@@ -99,9 +114,11 @@ def _resolve_host_enum(declared: str):
 
     candidates = [(k, v) for k, v in entries.items()
                   if not assembly or assembly_of(k).lower() == assembly.lower()]
-    for key, info in candidates:
-        if full_of(key) == type_name:
-            return info
+    direct = [info for key, info in candidates if full_of(key) == type_name]
+    if len(direct) == 1:
+        return direct[0]
+    if len(direct) > 1:
+        return None
     if "." not in type_name and (assembly or type_name in KNOWN_SIMPLE_ENUMS):
         simple = [info for _, info in candidates if info.get("name") == type_name]
         if len(simple) == 1:
@@ -153,6 +170,8 @@ def _choice_options(param):
             values.append(item)
         elif isinstance(item, dict):
             value = item.get("value")
+            if value is not None and not isinstance(value, str):
+                raise ValueError("Choice option value must be a string")
             if not isinstance(value, str):
                 continue
             value = value.strip()
@@ -262,8 +281,9 @@ def _validate_param(param: dict, kind: str, eid: str):
         raise ValueError(f"{label} has invalid {ptype} default: {value!r}")
 
 
-def _validate_conditions(params: list[dict], decoration: bool, eid: str):
+def _validate_conditions(params: list[dict], family, eid: str):
     by_name = {}
+    family_fields = NATIVE_FIELDS_BY_FAMILY.get(family, set()) if family else set()
     for param in params:
         name = _text(param.get("name", ""))
         ptype = _text(param.get("type", ""))
@@ -284,7 +304,7 @@ def _validate_conditions(params: list[dict], decoration: bool, eid: str):
                     raise ValueError(f"{eid}: param {pname!r} {field} reference must be a parameter name")
                 target = by_name.get(ref)
                 if target is None:
-                    if decoration and ref in NATIVE_PASSTHROUGH:
+                    if ref in family_fields:
                         native_type = NATIVE_CONDITION_TYPES.get(ref)
                         if native_type is not None:
                             text = _condition_text(value)
@@ -361,6 +381,8 @@ def _check_entry(path: str) -> os.stat_result:
     if (stat.S_ISLNK(info.st_mode) or
             getattr(info, "st_file_attributes", 0) & stat.FILE_ATTRIBUTE_REPARSE_POINT):
         raise ValueError(f"linked package entry: {path}")
+    if not stat.S_ISDIR(info.st_mode) and getattr(info, "st_nlink", 1) != 1:
+        raise ValueError(f"hard-linked package entry: {path}")
     return info
 
 
@@ -406,17 +428,20 @@ def collect_files(src_dir: str) -> dict[str, str]:
     # hidden/system entries and known secret/log/package caches are excluded.
     secret_suffixes = (
         ".log", ".key", ".pem", ".pfx", ".p12", ".env", ".tmp", ".bak", ".swp", ".swo",
-        ".ulf", ".adofai", ".adozip", ".event", ".zip",
+        ".ulf", ".adofai", ".adozip", ".event", ".zip", ".ppk", ".kdbx", ".jks", ".gpg", ".ovpn",
     )
     sensitive_names = {
-        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", "secrets.json",
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
+        "id_rsa.txt", "private-key.txt", "credentials.json", "secrets.json",
+        "service-account.json", "token.json",
     }
     hidden_mask = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
     def excluded_name(name: str) -> bool:
         lower = name.lower()
         return (name.startswith(".") or lower.endswith(dev_suffixes) or
-                lower.endswith(secret_suffixes) or ".log." in lower or
+                lower.endswith(secret_suffixes) or bool(re.search(r"\.log(?:\.\d+)?$", lower)) or
+                ".env." in lower or lower.startswith(("id_rsa.", "id_dsa.", "id_ecdsa.", "id_ed25519.")) or
                 lower in sensitive_names or lower.startswith("unity_lic"))
 
     def visible(info: os.stat_result) -> bool:
@@ -428,7 +453,7 @@ def collect_files(src_dir: str) -> dict[str, str]:
     for root, dirs, names in os.walk(src_dir, onerror=fail):
         kept = []
         for directory in sorted(dirs):
-            if directory in ("obj", "bin", ".vs", "__pycache__") or excluded_name(directory):
+            if directory.lower() in ("obj", "bin", ".vs", "__pycache__") or excluded_name(directory):
                 continue
             info = _check_entry(os.path.join(root, directory))
             if visible(info):
@@ -618,7 +643,10 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
             for field in ("showIf", "hideIf"):
                 if field in param and param[field] is not None and (not isinstance(param[field], list) or len(param[field]) % 2):
                     raise ValueError(f"{eid}: {field} requires name/value pairs")
-        _validate_conditions(params, kind == "decoration", eid)
+        family = None
+        if kind == "decoration":
+            family = deco.get("nativeType", "AddDecoration") if isinstance(deco, dict) else "AddDecoration"
+        _validate_conditions(params, family, eid)
 
     return manifest, files, sha_hex
 

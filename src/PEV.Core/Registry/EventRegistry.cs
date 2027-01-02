@@ -96,6 +96,12 @@ namespace PEV.Registry
                     if (EventManifest.IsReservedParam(m.Kind, spec.Name))
                         throw new ArgumentException($"{m.Id}: reserved parameter '{spec.Name}'");
             }
+            // Public registration/publish entry points must not bypass the per-package
+            // process budget that ChartPackages applies before catalog activation.
+            var plannedChoices = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var m in batch)
+                if (!ChoiceEnumFactory.TryReservePackage(new[] { m }, plannedChoices, out string choiceProblem))
+                    throw new InvalidOperationException($"{m.Id}: {choiceProblem}");
             foreach (var m in batch) ById[m.Id] = m;
         }
 

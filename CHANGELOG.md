@@ -20,7 +20,7 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 - 6 native-family parameter tests (NF01–NF06), 8 NoiseField mask contract tests, V3-09 legacy lock test, 19 Python packaging/contract tests and 74 Studio tests (72 pass + 2 skipped without game assets).
 - Complete local release entry `tools/build_release.py`: staged build of Core ZIP + Studio ZIP + 7 events + `SHA256SUMS.txt`, Studio root/templates/notices/host-enum checks, explicit `docs/third-party` allowlist, refusal of non-empty output, restricted transactional `--replace` (dist/release-* only), template rollback on failed `--sync-templates`.
 - Default-deny MCP regression test for `simulate_script`; Core runtime parameter-type boundary test (NF06), 117 headless Core tests total, including Choice 4096/4097 budget preflight/isolation and direct ParamSpec Choice/fallback Enum normalization.
-- r152 host enum catalog (`docs/host-enums.json`: 176 Managed assemblies, 3355 CLR enums) shared by Studio validate bundle and `pack_event.py` for strict Enum type/member/default checks.
+- r152 host enum catalog (`docs/host-enums.json`: 182 Managed DLLs scanned, 110 with enums, 3419 CLR enums, 32953 members) shared by Studio validate bundle and `pack_event.py` for strict Enum type/member/default checks.
 
 ### Fixed
 

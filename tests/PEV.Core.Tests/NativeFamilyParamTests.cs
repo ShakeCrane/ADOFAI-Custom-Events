@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Runtime.Serialization;
@@ -649,6 +650,48 @@ namespace PEV.Core.Tests
                                   "conditions.event", out _) == null,
                             "invalid native decoration condition accepted: " + badNativeCondition);
                     }
+                    string FamilyConditionManifest(string family, string extra) =>
+                        DecorationConditionManifest(extra).Replace("\"kind\": \"decoration\"",
+                            "\"kind\": \"decoration\", \"decoration\": { \"nativeType\": \"" + family + "\" }");
+                    foreach (var badFamilyCondition in new[] {
+                        new[] { "AddParticle", "opacity", "50" }, new[] { "AddParticle", "tile", "Start" },
+                        new[] { "AddText", "hitbox", "None" }, new[] { "AddText", "tile", "Start" },
+                        new[] { "AddObject", "color", "abc" }, new[] { "AddObject", "opacity", "50" },
+                        new[] { "AddObject", "hitboxEventTag", "x" } })
+                    {
+                        string condition = @"""showIf"": [""" + badFamilyCondition[1] + @""", """ + badFamilyCondition[2] + @"""]";
+                        Assert(EventManifest.ParsePackage(FamilyConditionManifest(badFamilyCondition[0], condition),
+                                  "conditions.event", out _) == null,
+                            "native field absent from family accepted: " + string.Join("/", badFamilyCondition));
+                    }
+                    foreach (var goodFamilyCondition in new[] {
+                        new[] { "AddParticle", "depth", "5" }, new[] { "AddParticle", "color", "abc" },
+                        new[] { "AddText", "opacity", "50" }, new[] { "AddText", "color", "abc" },
+                        new[] { "AddObject", "depth", "5" }, new[] { "AddObject", "rotation", "45.5" } })
+                    {
+                        string condition = @"""showIf"": [""" + goodFamilyCondition[1] + @""", """ + goodFamilyCondition[2] + @"""]";
+                        Assert(EventManifest.ParsePackage(FamilyConditionManifest(goodFamilyCondition[0], condition),
+                                  "conditions.event", out string familyError) != null,
+                            "valid family native condition rejected: " + string.Join("/", goodFamilyCondition) + " " + familyError);
+                    }
+                    Assert(EventManifest.ParsePackage(
+                              DecorationConditionManifest(@"""hideIf"": [""amount"", ""0""]").Replace("\"kind\": \"decoration\"",
+                                  "\"kind\": \"decoration\", \"decoration\": { \"nativeType\": \"addtext\" }"),
+                              "conditions.event", out _) == null, "lower-case nativeType accepted");
+                    var previousCulture = CultureInfo.CurrentCulture;
+                    try
+                    {
+                        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                        Assert(EventManifest.ParsePackage(
+                                  ConditionManifest(@"""showIf"": [""mode"", 1.0, ""amount"", 0.5]"),
+                                  "conditions.event", out string cultureError) != null,
+                            "JSON numeric conditions rejected under decimal-comma culture: " + cultureError);
+                        Assert(EventManifest.ParsePackage(
+                                  DecorationConditionManifest(@"""showIf"": [""rotation"", 0.5]"),
+                                  "conditions.event", out string nativeCultureError) != null,
+                            "JSON native numeric condition rejected under decimal-comma culture: " + nativeCultureError);
+                    }
+                    finally { CultureInfo.CurrentCulture = previousCulture; }
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();

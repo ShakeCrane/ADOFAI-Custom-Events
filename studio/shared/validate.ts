@@ -244,8 +244,9 @@ function resolveHostEnum(declared: string): ResolvedHostEnum | undefined {
     return entries.find(([key]) => fullNameOf(key) === aliasFull)?.[1]
   }
   const candidates = assemblyName ? entries.filter(([key]) => same(assemblyOf(key), assemblyName)) : entries
-  const direct = candidates.find(([key]) => fullNameOf(key) === typeName)
-  if (direct) return direct[1]
+  const direct = candidates.filter(([key]) => fullNameOf(key) === typeName)
+  if (direct.length === 1) return direct[0][1]
+  if (direct.length > 1) return undefined
   if (!typeName.includes('.') && (assemblyName || knownSimpleEnums.has(typeName))) {
     const simple = candidates.filter(([, info]) => info.name === typeName)
     return simple.length === 1 ? simple[0][1] : undefined
@@ -323,12 +324,28 @@ function defaults(p: Fields, type: string, path: string, report: Report) {
 }
 
 const reserved = new Set(['eventtype', 'floor', 'active', 'visible', 'locked', 'selecttarget'])
-// DecorationParams.PanelKey also resolves these undeclared AddDecoration properties.
-const passthrough = new Set([
-  'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
-  'tile', 'color', 'opacity', 'depth', 'parallax', 'parallaxOffset', 'tag', 'hitbox',
-  'hitboxEventTag', 'failHitboxType', 'failHitboxScale', 'failHitboxOffset', 'failHitboxRotation',
-])
+// Exact r152 LevelEditorProperties field sets for the four decoration families.
+// A showIf/hideIf reference to an undeclared native field is only valid if that family
+// actually owns the property; otherwise host ValueMatch's propertiesInfo[key] throws.
+const nativeFields: Record<string, Set<string>> = {
+  AddDecoration: new Set([
+    'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
+    'tile', 'color', 'opacity', 'depth', 'parallax', 'parallaxOffset', 'tag', 'hitbox',
+    'hitboxEventTag', 'failHitboxType', 'failHitboxScale', 'failHitboxOffset', 'failHitboxRotation',
+  ]),
+  AddText: new Set([
+    'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
+    'color', 'opacity', 'depth', 'parallax', 'parallaxOffset', 'tag',
+  ]),
+  AddParticle: new Set([
+    'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
+    'color', 'depth', 'parallax', 'parallaxOffset', 'tag',
+  ]),
+  AddObject: new Set([
+    'position', 'relativeTo', 'pivotOffset', 'rotation', 'lockRotation', 'scale', 'lockScale',
+    'depth', 'parallax', 'parallaxOffset', 'tag',
+  ]),
+}
 // Native carrier fields whose host ValueMatch branch calls Convert.ToInt32/ToSingle.
 const nativeConditionTypes: Record<string, string> = {
   rotation: 'Float', opacity: 'Float', depth: 'Int', failHitboxRotation: 'Float',
@@ -348,7 +365,8 @@ const conditionFloat = (v: unknown) => {
   return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s) && finite(Number(s))
 }
 
-function conditions(p: Fields, path: string, params: Map<string, Parameter>, decoration: boolean, report: Report) {
+function conditions(p: Fields, path: string, params: Map<string, Parameter>, family: string, report: Report) {
+  const familyFields = family ? nativeFields[family] : undefined
   for (const key of ['showIf', 'hideIf']) {
     const pairs = p[key]
     const at = path + '/' + key
@@ -360,7 +378,7 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
     for (let i = 0; i < pairs.length; i += 2) {
       const name = pairs[i], value = pairs[i + 1]
       const ref = params.get(name)
-      if (!ref && !(decoration && passthrough.has(name))) {
+      if (!ref && !(familyFields?.has(name))) {
         report('condition.ref', `${at}/${i}`, `请引用当前事件中已有的参数，找不到「${text(name)}」。`)
       } else if (name === text(p.name)) {
         report('condition.self', `${at}/${i}`, '参数依赖自身的值，隐藏后可能无法再次显示。', 'warning')
@@ -376,7 +394,7 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
         if (!conditionFloat(value)) report('condition.float', target, `「${name}」是 Float 参数，比较值须为有限数值字符串。`)
       } else if (ref?.type === 'Bool' && !/^(true|false|Enabled)$/.test(conditionText(value))) {
         report('condition.bool', target, `「${name}」是布尔参数，请与 true 或 false 比较。`)
-      } else if (!ref && decoration && passthrough.has(name)) {
+      } else if (!ref && familyFields?.has(name)) {
         const nativeType = nativeConditionTypes[name]
         if (nativeType === 'Int' && !conditionInt(value)) {
           report('condition.int', target, `原生字段「${name}」比较值须为 32 位整数。`)
@@ -390,7 +408,8 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
 
 const knownTypes = new Set([...strings, 'Float', 'Rating', 'Int', 'Bool', 'Color', 'Vector2', 'FloatPair', 'Tile', 'Choice', 'Note'])
 
-function parameters(value: unknown, path: string, decoration: boolean, report: Report) {
+function parameters(value: unknown, path: string, family: string, report: Report) {
+  const decoration = family !== ''
   const params = new Map<string, Parameter>()
   const entries: [Fields, string][] = []
   objects(value, path, report, (p, at) => {
@@ -426,7 +445,7 @@ function parameters(value: unknown, path: string, decoration: boolean, report: R
     if (name) params.set(name, { type, keys })
   })
   // Conditions may refer to a parameter declared later in the same event.
-  for (const [p, at] of entries) conditions(p, at, params, decoration, report)
+  for (const [p, at] of entries) conditions(p, at, params, family, report)
 }
 
 function decorationFields(value: unknown, path: string, report: Report) {
@@ -471,7 +490,12 @@ function eventFields(event: Fields, path: string, ids: Set<string>, markers: Set
   localized(event.name, path + '/name', report)
   decorationFields(event.decoration, path + '/decoration', report)
   namedEntries(event.groups, path + '/groups', report)
-  parameters(event.params, path + '/params', decoration, report)
+  const deco = object(event.decoration) ? event.decoration : undefined
+  const family = decoration
+    ? (deco && typeof deco.nativeType === 'string' && Object.prototype.hasOwnProperty.call(nativeFields, deco.nativeType)
+      ? deco.nativeType : 'AddDecoration')
+    : ''
+  parameters(event.params, path + '/params', family, report)
 }
 
 /** Validate authored data without compiling graphs or running package code. */

@@ -19,6 +19,7 @@ if (args.Length != 2)
 
 string managedDir = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(args[1]);
+string gameLabel = args.Length >= 3 ? args[2] : "ADOFAI r152 (Assembly-CSharp build 3e8c565)";
 string[] files = Directory.GetFiles(managedDir, "*.dll")
     .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray();
 var enums = new SortedDictionary<string, EnumInfo>(StringComparer.Ordinal);
@@ -77,7 +78,7 @@ var document = new Catalog
     Format = "pev-host-enums-v1",
     Source = new SourceInfo
     {
-        Game = "ADOFAI r152 (Assembly-CSharp build 3e8c565)",
+        Game = gameLabel,
         Mode = "raw CLR metadata via System.Reflection.Metadata (no desktop reflection load)",
         Generator = "tools/HostEnumCatalog/Program.cs",
         AssembliesScanned = assembliesScanned,
