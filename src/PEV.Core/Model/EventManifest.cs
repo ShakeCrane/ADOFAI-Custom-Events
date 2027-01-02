@@ -72,6 +72,10 @@ namespace PEV.Model
 
         public Dictionary<string, object> ToPropertyDict()
         {
+            // Public API callers can construct ParamSpec directly. Revalidate/normalize at
+            // this boundary too so the real PropertyInfo never receives malformed metadata.
+            if (!EventManifest.EnsureHostReady(this, out string metadataError))
+                throw new ArgumentException(metadataError ?? "invalid parameter metadata", Name);
             // ADOFAI's PropertyInfo constructor spells the multi-line type "Text" and maps
             // it to PropertyType.LongString; passing the enum name "LongString" leaves it
             // NotAssigned. Keep the public manifest name, translate at the host boundary.
@@ -84,8 +88,8 @@ namespace PEV.Model
                 { "type", hostType }
             };
             if (Default != null) d["default"] = Default;
-            if (Min.HasValue) d["min"] = (float)Min.Value;
-            if (Max.HasValue) d["max"] = (float)Max.Value;
+            if (Min.HasValue) d["min"] = HostBound(EffectiveType, Min.Value);
+            if (Max.HasValue) d["max"] = HostBound(EffectiveType, Max.Value);
             if (!string.IsNullOrEmpty(Unit)) d["unit"] = Unit;
             if (!string.IsNullOrEmpty(NoteKey)) d["noteKey"] = NoteKey;
             // The real PropertyInfo constructor indexes dict["fileType"] unconditionally for
@@ -102,6 +106,14 @@ namespace PEV.Model
             if (ShowIf != null && ShowIf.Count > 0) d["showIf"] = ShowIf.Cast<object>().ToList();
             if (HideIf != null && HideIf.Count > 0) d["hideIf"] = HideIf.Cast<object>().ToList();
             return d;
+        }
+
+        private static object HostBound(string type, double value)
+        {
+            // Real PropertyInfo converts Int/Rating/Tile bounds via Convert.ToInt32 and
+            // Float/FloatPair bounds via Convert.ToSingle.
+            if (type == "Int" || type == "Rating" || type == "Tile") return (int)value;
+            return (float)value;
         }
     }
 
@@ -502,11 +514,7 @@ namespace PEV.Model
                 }
             }
 
-            if (type == "Choice" && !Registry.ChoiceEnumFactory.ValidOptions(p))
-            { error = $"{owner.Id}: '{name}' requires unique Choice options and a matching default"; return null; }
-            if (type.StartsWith("Enum:", StringComparison.Ordinal) && !NormalizeEnum(specName: name, ownerId: owner.Id, p: p, out error))
-                return null;
-            if (!ValidateDefaultValue(name, owner.Id, p, out error)) return null;
+            if (!EnsureHostReady(p, out error)) { error = owner.Id + ": " + error; return null; }
             if (string.Equals(type, "Note", StringComparison.OrdinalIgnoreCase))
             {
                 string key = $"pev.note.{owner.Id}.{name}";
@@ -551,6 +559,17 @@ namespace PEV.Model
                 : typeName == "ParticleArcMode" ? "UnityEngine.ParticleSystemShapeMultiModeValue" : null;
             if (aliasName != null)
             {
+                string aliasAssembly = aliasName == "DG.Tweening.Ease" ? "DOTween" : "UnityEngine.ParticleSystemModule";
+                if (string.IsNullOrEmpty(assemblyName) ||
+                    string.Equals(assemblyName, aliasAssembly, StringComparison.OrdinalIgnoreCase))
+                {
+                    try
+                    {
+                        Type loaded = Type.GetType(aliasName + ", " + aliasAssembly, false);
+                        if (loaded != null) return loaded;
+                    }
+                    catch { }
+                }
                 foreach (var assembly in assemblies)
                 {
                     if (assembly.IsDynamic) continue;
@@ -563,6 +582,9 @@ namespace PEV.Model
                     }
                     catch { }
                 }
+                // Built-in aliases never fall through to a global type scan: an extension
+                // assembly declaring its own global `Ease` must not hijack them.
+                return null;
             }
             foreach (var assembly in assemblies)
             {
@@ -597,7 +619,8 @@ namespace PEV.Model
         private static bool NormalizeEnum(string specName, string ownerId, ParamSpec p, out string error)
         {
             error = null;
-            string enumName = p.Type.Substring(5).Trim();
+            string rawEnumName = p.Type.Substring(5);
+            string enumName = rawEnumName.Trim();
             Type enumType = ResolveEnumType(enumName);
             if (enumType == null)
             {
@@ -619,7 +642,7 @@ namespace PEV.Model
             // localization keys. Preserve declarations the host itself resolves; only
             // rewrite names the host could not resolve (for example a cross-assembly full
             // name without an assembly suffix) to a canonical AQN.
-            if (!HostResolvesRawEnum(enumName, enumType))
+            if (!HostResolvesRawEnum(rawEnumName, enumType))
                 p.HostEnumQualifiedName = "Enum:" + enumType.AssemblyQualifiedName;
             if (p.Default == null)
             {
@@ -668,8 +691,11 @@ namespace PEV.Model
 
         private static bool HostResolvesRawEnum(string raw, Type enumType)
         {
-            string text = (raw ?? string.Empty).Trim();
+            // The real PropertyInfo compares the raw text (no trim) for its alias branches and
+            // passes untrimmed text to Type.GetType, so whitespace/aliases must stay exact.
+            string text = raw ?? string.Empty;
             if (text == "Ease" || text == "ParticleArcMode") return true;
+            if (text != text.Trim()) return false;
             if (text.Contains(","))
             {
                 try { return ReferenceEquals(Type.GetType(text, false), enumType); }
@@ -680,8 +706,7 @@ namespace PEV.Model
                 return string.Equals(text, enumType.FullName, StringComparison.Ordinal);
             // Type.GetType searches the calling assembly (Assembly-CSharp) and mscorlib/System.Private.CoreLib.
             if (assemblyName == "mscorlib" || assemblyName == "System.Private.CoreLib")
-                return string.Equals(text, enumType.FullName, StringComparison.Ordinal) ||
-                       string.Equals(text, enumType.Name, StringComparison.Ordinal);
+                return string.Equals(text, enumType.FullName, StringComparison.Ordinal);
             return false;
         }
 
@@ -693,9 +718,14 @@ namespace PEV.Model
             switch (p.Type)
             {
                 case "Float":
-                case "Rating":
                     if (!TryFiniteSingle(p.Default, out _))
                     { error = $"{ownerId}: '{specName}' default must be a finite number"; return false; }
+                    return true;
+                case "Rating":
+                    if (!TryFiniteSingle(p.Default, out _))
+                    { error = $"{ownerId}: '{specName}' Rating default must be a finite number"; return false; }
+                    try { Convert.ToInt32(p.Default, CultureInfo.InvariantCulture); }
+                    catch { error = $"{ownerId}: '{specName}' Rating default is outside Int32 range"; return false; }
                     return true;
                 case "Int":
                     if (!(p.Default is sbyte || p.Default is byte || p.Default is short || p.Default is ushort ||
@@ -747,6 +777,57 @@ namespace PEV.Model
                     error = $"{ownerId}: '{specName}' has unsupported default type";
                     return false;
             }
+        }
+
+        internal static bool EnsureHostReady(ParamSpec p, out string error)
+        {
+            error = null;
+            if (p == null) { error = "parameter metadata is missing"; return false; }
+            string name = p.Name ?? string.Empty;
+            if (string.IsNullOrEmpty(p.Type)) { error = $"'{name}' missing type"; return false; }
+            if (p.Type == "Choice")
+            {
+                if (!Registry.ChoiceEnumFactory.ValidOptions(p))
+                { error = $"'{name}' requires unique Choice options and a matching default"; return false; }
+                return true;
+            }
+            if (p.Type.StartsWith("Enum:", StringComparison.Ordinal))
+            {
+                if (!NormalizeEnum(name, string.Empty, p, out error)) return false;
+            }
+            else if (!ValidateDefaultValue(name, string.Empty, p, out error)) return false;
+            return ValidateBounds(name, p, out error);
+        }
+
+        private static bool ValidateBounds(string specName, ParamSpec p, out string error)
+        {
+            error = null;
+            if (!p.Min.HasValue && !p.Max.HasValue) return true;
+            string type = p.EffectiveType ?? p.Type;
+            bool integral = type == "Int" || type == "Rating" || type == "Tile";
+            bool single = type == "Float" || type == "FloatPair";
+            if (!integral && !single)
+            {
+                error = $"'{specName}' min/max are not supported for type {type}";
+                return false;
+            }
+            foreach (var bound in new[] { p.Min, p.Max })
+            {
+                if (!bound.HasValue) continue;
+                double value = bound.Value;
+                if (double.IsNaN(value) || double.IsInfinity(value))
+                { error = $"'{specName}' bound must be finite"; return false; }
+                if (integral)
+                {
+                    if (value != Math.Truncate(value) || value < int.MinValue || value > int.MaxValue)
+                    { error = $"'{specName}' {type} bounds must be exact Int32 values"; return false; }
+                }
+                else if (value < -float.MaxValue || value > float.MaxValue)
+                { error = $"'{specName}' {type} bounds are outside Single range"; return false; }
+            }
+            if (p.Min.HasValue && p.Max.HasValue && p.Min.Value > p.Max.Value)
+            { error = $"'{specName}' min cannot exceed max"; return false; }
+            return true;
         }
 
         private static bool TryFiniteSingle(object value, out float result)

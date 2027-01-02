@@ -496,6 +496,55 @@ namespace PEV.Core.Tests
                     var validDefaults = EventManifest.ParsePackage(defaultJson("Tile", "[0, \"ThisTile\"]"),
                         "defaults.event", out string validDefaultError);
                     Assert(validDefaults != null, "valid Tile default rejected: " + validDefaultError);
+                    foreach (string ratingBad in new[] { "2147483648", "1e30", "\"abc\"" })
+                    {
+                        var ratingRejected = EventManifest.ParsePackage(defaultJson("Rating", ratingBad),
+                            "defaults.event", out string ratingError);
+                        Assert(ratingRejected == null && !string.IsNullOrEmpty(ratingError),
+                            "invalid Rating default accepted: " + ratingBad);
+                    }
+                    Assert(EventManifest.ParsePackage(defaultJson("Rating", "2.5"), "defaults.event", out _) != null,
+                        "finite in-range Rating default rejected");
+                    foreach (string badBounds in new[] {
+                        "\"min\": 2147483647, \"max\": 2147483648",
+                        "\"min\": 1e20" })
+                    {
+                        var boundsRejected = EventManifest.ParsePackage(
+                            defaultJson("Int", "0").Replace("\"default\": 0", "\"default\": 0, " + badBounds),
+                            "defaults.event", out string boundsError);
+                        Assert(boundsRejected == null && !string.IsNullOrEmpty(boundsError),
+                            "invalid Int bound accepted: " + badBounds);
+                    }
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Float", "0").Replace("\"default\": 0", "\"default\": 0, \"max\": 1e300"),
+                              "defaults.event", out _) == null,
+                        "Float bound outside Single range accepted");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Vector2", "[0,0]").Replace("\"default\": [0,0]", "\"default\": [0,0], \"min\": 1"),
+                              "defaults.event", out _) == null,
+                        "scalar Vector2 bound accepted");
+                    string spacedEase = enumJson.Replace("Enum:DecPlacementType", "Enum: Ease")
+                        .Replace("\"default\": 0", "\"default\": \"OutQuad\"");
+                    var spacedDefs = EventManifest.ParsePackage(spacedEase, "types.event", out string spacedError);
+                    Assert(spacedDefs != null &&
+                           (spacedDefs[0].Params[0].ToPropertyDict()["type"] as string ?? "").StartsWith("Enum:DG.Tweening.Ease,", StringComparison.Ordinal),
+                        "Enum with whitespace after colon leaked raw text to real PropertyInfo: " + spacedError);
+                    string coreShort = enumJson.Replace("Enum:DecPlacementType", "Enum:DayOfWeek")
+                        .Replace("\"default\": 0", "\"default\": \"Monday\"");
+                    var coreDefs = EventManifest.ParsePackage(coreShort, "types.event", out string coreError);
+                    Assert(coreDefs != null &&
+                           string.Equals(coreDefs[0].Params[0].ToPropertyDict()["type"] as string,
+                               "Enum:" + typeof(DayOfWeek).AssemblyQualifiedName, StringComparison.Ordinal),
+                        "corelib short enum kept unresolvable text: " + coreError);
+                    bool directRejected = false;
+                    try { new ParamSpec { Name = "bad", Type = "Bool", Default = "true" }.ToPropertyDict(); }
+                    catch (ArgumentException) { directRejected = true; }
+                    Assert(directRejected, "direct ParamSpec with malformed default reached ToPropertyDict");
+                    var directEnum = new ParamSpec { Name = "dir", Type = "Enum:DecPlacementType", Default = 0 };
+                    var directDict = directEnum.ToPropertyDict();
+                    Assert(directEnum.Default is string && (string)directEnum.Default == Enum.GetNames(typeof(DecPlacementType))[0] &&
+                           string.Equals(directDict["type"] as string, "Enum:DecPlacementType", StringComparison.Ordinal),
+                        "direct ParamSpec enum was not normalized/validated at ToPropertyDict");
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();
