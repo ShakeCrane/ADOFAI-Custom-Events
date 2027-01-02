@@ -259,12 +259,32 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
     if template_backup or dirty or allow_dirty:
         print(f"DIRTY/CANDIDATE OUTPUT WRITTEN (not a release-ready build): {out_dir}")
     else:
-        print(f"RELEASE DIR READY: {out_dir}")
+    print(f"RELEASE DIR READY: {out_dir}")
+
+
+def _clean_build_outputs() -> None:
+    """Remove gitignored build outputs so stale/tampered bin, obj, runtime or dist content
+    can never be packed instead of a fresh build from the verified source tree."""
+    for root in (REPO / "src", REPO / "studio" / "mod"):
+        if not root.exists():
+            continue
+        candidates = sorted(root.rglob("*"), key=lambda p: len(p.parts))
+        for path in candidates:
+            if path.exists() and path.is_dir() and path.name in ("bin", "obj"):
+                shutil.rmtree(path)
+    for event_dir in (REPO / "src" / "Events").glob("*.event"):
+        runtime = event_dir / "runtime"
+        if runtime.is_dir():
+            shutil.rmtree(runtime)
+    studio_dist = REPO / "studio" / "dist"
+    if studio_dist.exists():
+        shutil.rmtree(studio_dist)
 
 
 def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool, npm: str,
                 template_backup: dict[Path, bytes | None]) -> None:
 
+    _clean_build_outputs()
     # Reinstall Studio dependencies from package-lock before every build. node_modules is
     # gitignored, so a clean git status cannot prove it is untampered; npm ci removes the
     # tree and restores the lockfile-pinned packages before they can influence Studio ZIP.
@@ -293,6 +313,9 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
     for p in (core_dll, contracts_dll, jint_dll, acornima_dll, host_dll):
         if not p.is_file():
             raise FileNotFoundError(f"missing release output: {p}")
+    if (sha256_file(jint_dll) != PINNED_DLL_SHA256["Jint.dll"] or
+            sha256_file(acornima_dll) != PINNED_DLL_SHA256["Acornima.dll"]):
+        raise RuntimeError("freshly built Jint/Acornima output does not match the pinned SHA-256")
 
     if os.name == "nt":
         run([sys.executable, "-B", str(REPO / "tools" / "check_contracts_abi.py"),
