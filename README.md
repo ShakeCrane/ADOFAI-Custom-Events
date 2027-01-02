@@ -51,7 +51,7 @@ The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages 
 </p>
 
 - **Lean, feature-free core** — storage, UIDs, loading, trust isolation, lifecycle, and minimal arbitration. Every concrete effect lives in its own `.event`; nothing is hard-coded into `PEV.Core`.
-- **Native first** — actions live on native tile events; decorations attach to native `AddDecoration` / `AddParticle` / `AddText` / `AddObject` rows so drag, transform, depth, duplication, undo/redo, and export come from the game itself. (Current in-game evidence covers `AddDecoration` rows; the other three families' metadata injection is tested separately — see KNOWN-ISSUES.)
+- **Native first** — actions live on native tile events; decorations attach to native `AddDecoration` / `AddParticle` / `AddText` / `AddObject` rows so drag, transform, depth, duplication, undo/redo, and export come from the game itself. (The v3.0.0 in-game evidence covers all four native families — AddText/AddParticle/AddObject through synthetic native-family probe fixtures — including real rows, Inspector panels, undo/redo and save/reopen/export; the seven official packages still ship `AddDecoration`/action carriers. See KNOWN-ISSUES for the exact scope.)
 - **Clean for players** — a single `pev3:` carrier token lives in native `tag` and is stripped from inputs, lists, names, and tags. Missing packages stay as lossless read-only records.
 - **Stable developer language** — the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) is additive-only; game-specific adaptation sits in `PEV.Host.ADOFAI`, and Core/Host internals are not frozen.
 - **Two tiers** — `script` (Jint JS, zero prompt) for most effects; `native` / `hybrid` C# when real GPU, audio, editor, or object capabilities are required.

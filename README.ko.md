@@ -51,7 +51,7 @@ python tools/test_v2_suite.py
 </p>
 
 - **기능 없는 경량 코어** — 저장, UID, 로딩, 신뢰 격리, 수명주기, 최소 중재만 담당합니다. 노이즈 필드, 비디오, 컬러 그레이딩, 블랙홀 같은 구체적 효과는 모두 각자 `.event`에 있으며 `PEV.Core`에 하드코딩되지 않습니다.
-- **네이티브 우선** — 액션은 네이티브 타일 이벤트에, 장식은 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 네이티브 행에 붙어 드래그, 변형, 깊이, 복제, 실행 취소/재실행, 내보내기를 게임 원래 능력으로 누립니다. (현재 실기 증거는 `AddDecoration` 행을 다루며, 나머지 세 계열은 메타데이터 주입을 별도로 테스트합니다 — KNOWN-ISSUES 참고.)
+- **네이티브 우선** — 액션은 네이티브 타일 이벤트에, 장식은 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 네이티브 행에 붙어 드래그, 변형, 깊이, 복제, 실행 취소/재실행, 내보내기를 게임 원래 능력으로 누립니다. (v3.0.0 실기 증거는 네 가지 네이티브 계열 모두를 다루며, AddText/AddParticle/AddObject는 합성 네이티브 계열 프로브 픽스처로 실제 행·Inspector 패널·Undo/Redo·저장/재열기/내보내기를 검증했습니다. 공식 7개 패키지는 계속 `AddDecoration`/액션 캐리어를 사용합니다. 정확한 범위는 KNOWN-ISSUES 참고.)
 - **플레이어에게 깨끗하게** — `pev3:` 캐리어 토큰 하나만 네이티브 `tag` 끝에 두고 입력창, 목록, 오브젝트 이름, 태그에서 제거합니다. 패키지가 없으면 읽기 전용 무손실 레코드로 남습니다.
 - **안정적인 개발자 언어** — [Translator Contract](./docs/TRANSLATOR-CONTRACT.md)는 추가만 허용하며, 게임 고유 적응은 `PEV.Host.ADOFAI`에 모읍니다. Core/Host 내부 구현은 동결되지 않습니다.
 - **2계층** — 대부분의 효과는 `script`(Jint JS, 신뢰 창 없음). GPU, 오디오, 에디터, 네이티브 오브젝트 능력이 꼭 필요할 때만 `native` / `hybrid` C#을 씁니다.

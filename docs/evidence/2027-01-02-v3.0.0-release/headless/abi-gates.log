@@ -1,0 +1,5 @@
+PEV.Contracts v2 ABI OK (497 entries); v3 public ABI OK (621 entries, src\PEV.Core\bin\Release\PEV.Contracts.dll)
+PEV.Host.ADOFAI public ABI OK (762 entries, src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll)
+JS pev.* ABI OK (21 signatures, 9 callbacks)
+PEV.Core boundary debt: files=33, adofai_files=12, unity_files=7, harmony_files=5, umm_files=1, harmony_patch_markers=19
+Boundary debt did not increase (zero is the eventual target).

@@ -253,7 +253,7 @@ class OfficialEventsGateTests(unittest.TestCase):
         self.assertTrue(additions)
         ledger_errors = []
         gate.validate_manifest_fingerprints(current, allowed, ledger_errors, "manifest")
-        self.assertEqual(ledger_errors, [])
+        self.assertTrue(any("not backed by a legacyEligible" in error for error in ledger_errors), ledger_errors)
 
 
 class LegacyLedgerTests(unittest.TestCase):

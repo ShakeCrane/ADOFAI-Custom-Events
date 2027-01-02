@@ -1,0 +1,4 @@
+npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run pev-studio@3.0.0 check:mcp
+npm notice run tsx scripts/mcp-surface.ts
+PEV MCP public surface OK (15 tools, 2 prompts, 6 resources, additive=0)

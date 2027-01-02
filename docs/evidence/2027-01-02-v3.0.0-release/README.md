@@ -1,7 +1,7 @@
 # PEV v3.0.0 LTS — 2027-01-02 发布证据
 
 本目录是 **PEV v3.0.0 LTS 正式发布**的封存证据。产物由干净提交
-`9938dcf1f20051df2b2a0d231572c74b91c9c315`（C1，冻结所有打包输入）构建；随后只追加本目录与非打包发布文档（C2），并由 C2 干净重建逐字节复验一致（见 [candidate-build.txt](./candidate-build.txt) 与仓库 Release 说明）。唯一正式 tag `v3.0.0` 指向 C2。
+`9938dcf1f20051df2b2a0d231572c74b91c9c315`（C1，冻结所有打包输入）构建；随后只追加本目录、非打包发布文档与 clean-checkout 测试/规范门禁修正，唯一正式 tag `v3.0.0` 指向包含本目录的最终提交（该提交相对 C1 不修改任何打包输入）。C1 构建日志见 [candidate-build.txt](./candidate-build.txt)；从干净 clone 的 `1f9ef0ad104e8c3e788c6e9a30b3c31d821be26d`（打包输入与最终 tag 提交相同）重新恢复依赖并构建后，10/10 文件与 C1 封存件 SHA-256 及长度逐一相同，见 [c2-rebuild.log](./c2-rebuild.log) 与 [c2-rebuild-compare.txt](./c2-rebuild-compare.txt)。
 
 ## 1. 发布构件（9 个 + SHA256SUMS.txt）
 
@@ -34,52 +34,53 @@
 - 游戏：*A Dance of Fire and Ice* Steam r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20）；Unity `6000.3.25f1`；UMM `0.33.0.0`。
 - 真实游戏文件只读指纹：`Assembly-CSharp.dll` SHA-256 `5D0C94F05E757844FA6EF43E0BF8912F393160AC7EB123C5A36CC929D9D8E68D`；`globalgamemanagers` SHA-256 `4CCF077B4335CD85A8446D7410078605D16EF65D895DAB429A70287A55223539`。
 - 所有实机测试只在 GUID 命名的一次性临时游戏副本中执行；真实游戏 `Mods/` 与谱面未被修改。
-- 干净树构建、重建产物与 `dist/release-3.0.0` 的逐字节一致性由发布流水线复验；本目录证据全部来自上述封存哈希。
+- 可复验来源是外部封存目录 `D:\Project\pev-release-20270102-C1` 与 `D:\Project\pev-verify-C2-release` 的 10/10 逐字节比对；GitHub Release 上传只取封存件。`dist/release-3.0.0` 是 gitignored 的本地构建缓存，未作为本证据或发布上传的来源（本地缓存可能滞后于封存件）。
 
-## 3. 无头门禁（C1 及 C2 复验）
+## 3. 无头门禁（最终冻结代码复验）
 
-- Core：**128 / 128**（`HEADLESS SUMMARY pass=128 fail=0 total=128`；含 117 项原回归 + 11 项新增 `Budget_*` 聚合预算/资源上限策略回归；事件模块已先 Release 构建）。
-- Python：**22 / 22**（`tools/test_v2_suite.py`）。
-- NoiseField mask 合约：**8 / 8**（源码正则 + 手写 CPU 模型，**不执行 HLSL**，仅作静态合约补充）。
-- Studio：`npm run check` 通过；无游戏目录 **75 pass / 2 skip**，带 `ADOFAI_GAME_DIR` **77 pass / 0 skip**；`npm run docs` 后生成物无漂移。
-- Contracts ABI：v2 **497** / v3 **621**；Host ABI **762**（含摘要）；JS `pev.*` **21 signatures + 9 callbacks**；Core boundary debt 未增加（`33/12/7/5/1/19`，实现规模指标，不是规范冻结对象）。
-- 规范冻结门禁：`check_official_events.py` **7 packages / additive=0 / legacy 台账校验通过**；`check_manifest_contract.py` **187 frozen vectors / 7 official manifests / source parity**（无本地枚举目录时 5 个 Enum 成员样例跳过；本机有目录时全部执行）；`check_storage_contract.py` **76 golden vectors**；`test_official_events.py` **26** 项；`test_manifest_storage.py` **13** 项；MCP 公共面 **15 tools / 2 prompts / 6 resources / additive=0**。
-- 本机真实枚举目录（由 r152 Managed DLL 生成，位于仓库外）仅用于本地校验/打包显式输入，未进入本目录、仓库当前树或任何发布 ZIP。
+- Core：**128 / 128**（`HEADLESS SUMMARY pass=128 fail=0 total=128`；含 117 项原回归 + 11 项新增 `Budget_*` 聚合预算/资源上限策略回归；事件模块已先 Release 构建）。原始输出见 [headless/core-tests.log](./headless/core-tests.log)。
+- Python：**22 / 22**（`tools/test_v2_suite.py`，[headless/python-suite.log](./headless/python-suite.log)）。
+- NoiseField mask 合约：**8 / 8**（[headless/mask-contract.log](./headless/mask-contract.log)；源码正则 + 手写 CPU 模型，**不执行 HLSL**，仅作静态合约补充）。
+- Studio：`npm run check` 通过；无游戏目录 **75 pass / 2 skip**，带 `ADOFAI_GAME_DIR` **77 pass / 0 skip**（[headless/studio-no-game.log](./headless/studio-no-game.log)、[headless/studio-with-game.log](./headless/studio-with-game.log)）；`npm run docs` 后生成物无漂移。
+- Contracts ABI：v2 **497** / v3 **621**；Host ABI **762**（含摘要）；JS `pev.*` **21 signatures + 9 callbacks**；Core boundary debt 未增加（`33/12/7/5/1/19`，实现规模指标，不是规范冻结对象）。见 [headless/abi-gates.log](./headless/abi-gates.log)。
+- 规范冻结门禁：`check_official_events.py` **7 packages / additive=0 / legacy 台账校验通过**；`check_manifest_contract.py` **187 frozen vectors / 7 official manifests / source parity**（构建器未配置本地枚举目录时跳过 5 个 Enum 成员样例；[headless/spec-gates-enum-local.log](./headless/spec-gates-enum-local.log) 使用仓库外本地临时目录执行全部 187 项）；`check_storage_contract.py` **76 golden vectors**；`test_official_events.py` **26** 项（本地含历史资产时；干净 CI 无历史资产时两项自动跳过，其余 24 项通过）；`test_manifest_storage.py` **13** 项；MCP 公共面 **15 tools / 2 prompts / 6 resources / additive=0**。见 [headless/spec-gates.log](./headless/spec-gates.log)。
+- 本机真实枚举目录（由 r152 Managed DLL 生成，位于仓库外）仅用于本地校验/打包显式输入，未进入本目录、仓库当前树或任何发布 ZIP。仓库当前树与发布 ZIP 中均无 `host-enums.json` 目录文件或嵌入枚举数据（仅有校验代码的格式标记与历史说明文本）。
 
 ## 4. 隔离实机：旧兼容 9 模式（`compat/`）
 
-用最终封存 `PEV.Core-3.0.0.zip` 与 `dist/release-2.0.0` 旧包运行 `tools/test_game.ps1`（实际命令退出码 0）：9 个模式 `vanilla`、`core`、`create`、`save`、`absent`、`restore`、`return`、`world`、`vanilla-return` 全部完成，报告末行 `DONE`，无 fatal/异常；报告、原始 `.log`、保存谱/PNG/adozip 均在 `compat/`。
+用最终封存 `PEV.Core-3.0.0.zip` 与 `dist/release-2.0.0` 旧包运行 `tools/test_game.ps1`（实际命令退出码 0）：9 个模式 `vanilla`、`core`、`create`、`save`、`absent`、`restore`、`return`、`world`、`vanilla-return` 全部完成，报告末行 `DONE`，无 FAIL/致命/非预期异常；负向用例日志包含预期注入的 IOException（替换失败）、文件共享冲突与缺资产导出失败。报告、原始 `.log`、保存谱/PNG/adozip 均在 `compat/`；`compat` 报告文件不含进程退出码，退出码 0 来自运行命令本身。
 
 `compat/before.sha256` / `after.sha256` 记录候选与旧包/旧谱对照；该组证明旧 2.0 兼容、`PEV.Proof` 对象、注释撤销、保存、world/sublevel 导出与恢复、缺包只读保留等。它不加载当前 7 个官方包——当前官方包由第 5 节覆盖。
 
 ## 5. 隔离实机：官方七包 / 原生对象 / 遮罩 / 迁移 / 信任（`noise/`）
 
-用最终封存 `PEV.Core-3.0.0.zip` + 最终 7 个 `.event` 运行 `tools/test_noise_probe.ps1`（新一次性副本，默认 16 模式）。**16/16 PASS**，`run-summary.txt` 中每模式 `terminal=DONE`、`shaderBundleWarnings=0 otherWarnings=0`、`benignHostNoise=1`（`Discord was not initialized` 宿主噪音）；`legacy-*` 各允许并实际出现 1 次预期的备份失败测试异常。原始报告、`.log`、PNG、导出 ZIP/谱面均在 `noise/`。
+用最终封存 `PEV.Core-3.0.0.zip` + 最终 7 个 `.event` 运行 `tools/test_noise_probe.ps1`（新一次性副本，默认 16 模式）。**16/16 PASS**，`run-summary.txt` 中每模式 `terminal=DONE`、`shaderBundleWarnings=0 otherWarnings=0`、`benignHostNoise=1`（`Discord was not initialized` 宿主噪音）；`legacy-*` 各允许并实际出现 1 次预期的备份失败测试异常。隔离运行器在观察到 `DONE` 后终止自有临时副本进程（`run-summary.txt` 记为 `exit=-1 killedAfterDone=True`，不是进程自然退出码）。原始报告、`.log`、PNG、导出 ZIP/谱面均在 `noise/`。
 
 关键结果：
 
 - **`all-loaded` / `all-roundtrip`**：7 包/8 官方事件注册、加载；8 个事件全部以非默认参数插入→保存→重开→导出 ZIP并解包逐值断言。参数覆盖如 BlackHole `distortion=1.65`、CameraWarp `strength=1.35,ease=InOutQuad,color=80c0ff`、ColorGrading `exposure=0.75,contrast=0.25`、NoiseField `shape=Circle,coastWidth=0.8,animationSpeed=0.25`、NoiseFieldState `action=WarnThenActive,warningDuration=1.35`、Pulse `duration=5.5,color=ff8800`、ScreenShake `strength=2.25`、Video `speed=1.75,start=1.5,loop=true,muted=false`。导出包含 7 个官方 `.event` 与 `main.adofai`。
-- **`native-e2e`**：AddText / AddParticle / AddObject 三类原生对象通过真实 `scEditor.AddEventAtSelected` 落行；逐家族断言：`row.eventType` 精确为原生家族、`row.IsDecoration`、真实运行时类型 `scrTextDecoration` / `scrParticleDecoration` / `scrObjectDecoration` active、原生字段类型（AddParticle `color` 为 `MinMaxGradient`/`SerializedMinMaxGradient`；AddText `decText` String、`font:FontName`、`color:Color`；AddObject `objectType:ObjectDecorationType` 默认 Floor 等），按真实 r152 元数据确认各家族字段存在性（AddText 无 `decorationImage/maskingTarget`、AddParticle 无 `maskingTarget`、AddObject 无 `decorationImage/maskingType/maskingTarget`）；4 个自定义参数（Float/LongString/Enum:Ease/Color）面板 key 存在并有默认值；设非默认值→Undo 恢复默认→Redo 恢复编辑→`RemoveEvent`+Undo 恢复 UID/参数/活动装饰；保存→重开→导出解包逐值、UID、版本、参数断言（三行真实原生载体），`NATIVE_E2E_DONE`。
+- **`native-e2e`**：使用合成探针包 `test.native-families`（含 text/particle/object 三个事件，不是官方 7 包）——AddText / AddParticle / AddObject 三类原生对象通过真实 `editor.AddEventAtSelected` 落行；逐家族断言：`row.eventType` 精确为原生家族、`row.IsDecoration`、真实运行时类型 `scrTextDecoration` / `scrParticleDecoration` / `scrObjectDecoration` active、原生字段类型（AddParticle `color` 为 `MinMaxGradient`/`SerializedMinMaxGradient`；AddText `decText` String、`font:FontName`、`color:Color`；AddObject `objectType:ObjectDecorationType` 默认 Floor 等），按真实 r152 元数据确认各家族字段存在性（AddText 无 `decorationImage/maskingTarget`、AddParticle 无 `maskingTarget`、AddObject 无 `decorationImage/maskingType/maskingTarget`）；4 个自定义参数（Float/LongString/Enum:Ease/Color）面板 key 存在并有默认值；设非默认值→Undo 恢复默认→Redo 恢复编辑→`RemoveEvent`+Undo 恢复 UID/参数/活动装饰；保存→重开→导出解包逐值、UID、版本、参数断言（三行真实原生载体，导出包含 `NativeFamilyFixture.event` + `main.adofai`），`NATIVE_E2E_DONE`。
 - **`trust-revoke`**：4 个原生包预置信任后加载；撤销 `pev.noise-field` 后重载，`activeNative=3 pending=1 targetRegistered=false targetRows=2 placeholders`；调用与生产提示相同的内部 `ApprovePermanently(PendingRequest)` 再 reload 后 `activeNative=4 pending=0 allEventsRegistered=true uidPreserved=true`，`trusted-modules.json` 含目标指纹。**如实边界**：已加载程序集在撤销后不能被 .NET Framework 卸载，撤销在下次加载/重启后完全生效，不是即时停用正在运行的代码。
 - **`legacy-v20` / `legacy-v21`**：明确的**产物派生旧格式夹具**（`SYNTHETIC ... NOT saved by the old runtime`，由真实 `dist/release-2.0.0`/`2.1.0` 包指纹与旧 `pev2:`/`@PEV2` 载体格式构造，不是旧 Core 实际保存的文件）。两版均：8 事件非默认参数与 UID/用户 tag 恢复；虚拟 `decorationImage`/`maskingTarget` 旧标记清除；`SaveLevel` 生成 `.pev3-migration.bak` 且字节等于原谱；占用备份路径模拟失败时旧谱字节不变且临时文件清理；SaveAs 旧源文件字节保持、目标迁移并重开；`legacy_restored_* = 8/8`。参见 `noise/legacy-v20.txt`、`legacy-v21.txt`。
-- **NoiseField 遮罩像素断言**：同一帧关闭/开启 `PEV.NF.Layer.*`，禁用 HUD Canvas 后对比；两次 OFF 基线为稳定参考。`outside_changed`/`inside_changed` 为超过通道阈值 8 的稳定变化像素。6 个 mask 场景全部通过：
+- **真实旧包结构兼容探针（`legacy-packages/`）**：用真实 `dist/release-2.0.0` 与 `dist/release-2.1.0` 的 7 个旧 `.event` 包分别运行 `legacy-packages` 模式。两份报告均达到 `LEGACY_PACKAGES_DONE` / `DONE`：8 个事件注册、经真实编辑器 API 插入、保存、重开后 8/8、导出 7 包+`main.adofai` 全部 PASS。**同时如实披露**：隔离运行器因历史 native 模块（ColorGrading/NoiseField/BlackHole）对自带旧 r150 时代 bundle 在 r152 打印 missing-shader WARN 而返回非零；即真实旧包的结构性 load/insert/save/reopen/export 通过，但**旧 native bundle 自身在 r152 的完整视觉效果未验证**。旧锁图表在当前 LTS 中选择的是当前 3.0.0 provider 包（其渲染与 mask 像素已由 `noise/` 验证）。详见 `legacy-packages/README.txt`、`v20.txt`、`v21.txt`。
+- **NoiseField 遮罩像素断言**：同一帧关闭/开启 `PEV.NF.Layer.*`，禁用 HUD Canvas 后对比；两次 OFF 基线为稳定参考。`outside_changed`/`inside_changed` 为通道阈值 8 下的稳定变化像素数；断言计数阈值 `threshold_gt` 在 star 场景为 24、text 场景为 8。inside/outside 分区基于合成 `mask_circle.png` 圆形 SpriteMask（中心/半径由真实 mask 装饰投影得到），`star`/`text` 只是被遮罩的目标；4 px 抗锯齿/解析半径边界带被排除。6 个场景全部通过：
 
 | 模式 | 内部变化 | 外部变化 | 备注 |
 |---|---:|---:|---|
-| `star-mask-inside` | 501 | **0** | `inside_total=1696`，`boundary_ignored=1368` |
-| `star-mask-inside-invert` | 571 | **0** | 反转 |
-| `star-mask-outside` | **0** | 10046 | 圆外可见 |
-| `text-mask-inside` | 1696 | **0** | 文本遮罩 |
-| `text-mask-inside-invert` | 1695 | **0** | 文本反转 |
-| `text-mask-outside` | **0** | 3382 | 文本圆外 |
+| `star-mask-inside` | 501 | **0** | 圆形 SpriteMask 内/外的星形目标；`inside_total=1696`，`boundary_ignored=1368`，`threshold_gt=24` |
+| `star-mask-inside-invert` | 571 | **0** | 星形目标 + invert；`threshold_gt=24` |
+| `star-mask-outside` | **0** | 10046 | 星形目标圆外可见；`threshold_gt=24` |
+| `text-mask-inside` | 1696 | **0** | 圆形 SpriteMask 内/外的文本目标；`threshold_gt=8` |
+| `text-mask-inside-invert` | 1695 | **0** | 文本目标 + invert；`threshold_gt=8` |
+| `text-mask-outside` | **0** | 3382 | 文本目标圆外可见；`threshold_gt=8` |
 
-  （4 px 边界带因解析半径近似/抗锯齿而排除；该带外任何泄漏会硬失败。`DisableV15Features=True`，实机走 legacy SpriteMask provider 路径；报告中的 `pixel_provider` 记录 `compute=NoiseFieldCoverage`、10 个 `Hidden/PEV/PEVNoise_*` shader 变体，无缺失 shader。`*-alpha.png` 是 CPU 目标形状缓存，仅作 alpha 抓取证据，不代表合成结果。）
+  （4 px 边界带因解析半径近似/抗锯齿而排除；该带外任何泄漏会硬失败。`DisableV15Features=True`，实机走 legacy SpriteMask provider 路径；报告中的 `pixel_provider` 记录 `compute=NoiseFieldCoverage`、10 个 `Hidden/PEV/PEVNoise_*` shader 变体，无缺失 shader。`*-alpha.png` 是 CPU 目标形状缓存，仅作 alpha 抓取证据，不代表合成结果；文本目标的变化验证的是圆形遮罩裁剪，不是字形 alpha 轮廓遮罩。）
 - **`native-families`**：三合成事件 probe key 注入真实 `GCS.levelEventsInfo` 家族表（附带旧元数据检查）；产品行为由 `native-e2e` 真实落行覆盖。
 - **正常/反转/无遮罩对照**：`star-normal-flat`、`star-invert-flat`、`text-normal-flat` 全部 PASS，证明渲染层/参数改动生效且非空图。
 
 ## 6. 真实 Inspector / UGUI 截图（`ui/`）
 
-在最终封存产物上用 `-VisibleWindow` 重跑 `native-e2e`（一次真实可见游戏窗口，非隐藏窗口），三家族均 `selected=True inspectorOpen=True panelActive=True controlsActive=4`，并由游戏 `ScreenCapture` 捕获 960×540 非黑 UI 图：
+在最终封存产物上用 `-VisibleWindow` 重跑 `native-e2e`（同一合成探针包 `test.native-families`；一次真实可见游戏窗口，非隐藏窗口），三家族均 `selected=True inspectorOpen=True panelActive=True controlsActive=4`，并由游戏 `ScreenCapture` 捕获 960×540 非黑 UI 图：
 
 - `native-e2e-text-ui.png`：非黑像素 **198334**，真实「添加文本」Inspector 面板与选中文本原生对象。
 - `native-e2e-particle-ui.png`：非黑像素 **198706**，真实「粒子发射器」Inspector 面板与原生粒子对象。
@@ -97,9 +98,10 @@
 
 ## 8. 已知未覆盖 / 诚实边界
 
-- 三个官方包 `BlackHole`（`blendMode/maskingType/maskingTarget`）、`Video`（`maskingType/maskingTarget/syncFloorDepth`）、`NoiseField`（`blendMode`）的 `hideNative` 是明确规范边界：自定义渲染器未实现这些原生语义；未声称所有原生字段已归还。普通载体不再被宿主强制隐藏 `decorationImage/maskingTarget`，`native-e2e` 与 `star-mask-*` 已验证相关字段/可见性状态。
-- 旧 2.0/2.1 迁移用真实旧包指纹派生的旧格式夹具（非旧 Core 实际保存谱）；`rc.1` 是历史预发布、不支持，不在白名单，旧 rc.1 谱含官方事件行需删除重加或显式迁移。
-- 无人工 OS 鼠标点击录像；有真实可见窗口 Inspector 状态断言与非黑截图。
+- 三个官方包 `BlackHole`（`blendMode/maskingType/maskingTarget`）、`Video`（`maskingType/maskingTarget/syncFloorDepth`）、`NoiseField`（`blendMode`）的 `hideNative` 是明确规范边界：自定义渲染器未实现这些原生语义；未声称所有原生字段已归还。普通载体不再被宿主强制隐藏 `decorationImage/maskingTarget`，`native-e2e` 与 `star-mask-*` 已验证相关字段/可见性状态。官方七个事件包当前不含 AddParticle/AddText/AddObject 类型事件；这三类原生对象的真实能力由合成 `test.native-families` 探针验证。
+- 旧 2.0/2.1 迁移用真实旧包指纹派生的旧格式夹具（非旧 Core 实际保存谱）；最终证据没有由旧 Core 运行时实际保存后再升级的旧谱文件记录。`rc.1` 是历史预发布、不支持，不在白名单（legacy 台账标记为不可 `legacyEligible`，门禁拒绝将其指纹加入 manifest），旧 rc.1 谱含官方事件行需删除重加或显式迁移。
+- 真实 2.0/2.1 旧包的结构性兼容（注册/插入/保存/重开/导出）已通过；旧包内嵌的 r150 时代 native bundle 在 r152 会对其自身 shader 打印缺失 WARN，旧 native 二进制自身的完整视觉渲染不在已验证范围内。旧锁图表由当前 provider 包承接渲染。
+- 无人工 OS 鼠标点击录像；有真实可见窗口 Inspector 状态断言与非黑截图；`native-e2e` 及 UI 截图基于合成探针夹具，官方七包由 `all-loaded/all-roundtrip/trust-revoke/mask` 覆盖。
 - 无代码签名证书/SLSA 声明；发布以 SHA-256 校验和与 GitHub 资产摘要为准；没有 SBOM/签名附件。
 - 真实游戏仅在 Windows x64 r152/UMM 0.33.0.0 验证；其他平台/版本未承诺。未来 ADOFAI/Unity 更新只围绕 Contract 1 做两端适配。
 

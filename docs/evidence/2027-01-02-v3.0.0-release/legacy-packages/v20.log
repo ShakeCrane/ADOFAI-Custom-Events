@@ -1,0 +1,146 @@
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e/A Dance of Fire and Ice_Data/UnitySubsystems
+GfxDevice: creating device client; kGfxThreadingModeThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Intel(R) Arc(TM) B370 GPU (ID=0xb081)
+    Vendor:   Intel
+    VRAM:     18413 MB
+    Driver:   32.0.101.8509
+Begin MonoManager ReloadAssembly
+
+
+[Manager] Injection...
+[Manager] Initialize.
+[Manager] Version: 0.33.0.0.
+[Manager] OS: Microsoft Windows NT 10.0.26200.0 AMD64.
+[Manager] Net Framework: 4.0.30319.42000.
+[Manager] Unity Engine: 6000.3.251.
+[Manager] Game: A Dance of Fire and Ice.
+[Manager] IsSupportOnSessionStart: False.
+[Manager] IsSupportOnSessionStop: False.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e\Mods.
+[Manager] Injection successful.
+- Loaded All Assemblies, in  0.585 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+<RI> Initializing input.
+<RI> Input initialized.
+UnloadTime: 0.618400 ms
+[Manager] Starting.
+[Manager] Parsing mods.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e\Mods\PEV.Core\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e\Mods\PEV.NoiseProbe\Info.json'.
+[Manager] Sorting mods.
+[Manager] Loading mods.
+[PEV.Core] Version '3.0.0'. Loading.
+[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-5d5b50666cc94f2fbd074f2e5554d05e\Mods\PEV.Core\
+[PEV2] PEV.Host.ADOFAI services installed
+[PEV2] PEV.Core 3.0.0 ready
+[PEV.Core] Active.
+[PEV.Core] Loading time 0.64 s.
+[PEV.NoiseProbe] Version '1.0.0'. Loading.
+[PEV.NoiseProbe] Active.
+[PEV.NoiseProbe] Loading time 0.01 s.
+[Manager] FINISH. SUCCESSFUL LOADED 2/2 MODS.
+
+
+Startup: GetPlatform
+Startup: Setting platform to Windows.
+Startup: DetermineAppLocation
+Startup: isInSteamLibrary: False
+Startup: SetBuildDateAndCommit
+Startup: Version r152, (3e8c565, 2026/12/20 12:36 PM)
+Startup: SetLocale
+Startup: LoadSaveData
+Startup: SetupSystems
+setting language to: English
+Startup: Initialize Steam SDK
+Has license for 1977570: True
+Has license for 2016430: False
+Has license for 0: False
+Startup: FixResolution
+Startup: SetupLevelEventsInfo
+Startup: SetSettings
+Startup: ForceResolutionOnLofi
+Startup: LoadCalibration
+Startup: SetupSfxHandler
+Startup: GetSteamBranch
+Startup: SetupDLCs
+Startup: DLCManagers count: 3
+Startup: DLC: CheckUpToDate
+Startup: Releases.buildCommit: 3e8c565, Neo Cosmos buildCommit: 3e8c565, upToDate: True
+Startup: Neo Cosmos: owns True, installed True
+Startup: CacheShaderPropertyIDs
+Startup: DeleteTempUnzippingFolder
+Startup: Setup Discord
+Initializing Discord: InternalError
+Discord was not initialized: Discord.ResultException: InternalError
+  at Discord.Discord..ctor (System.Int64 clientId, System.UInt64 flags) [0x00343] in <5c568f80277b4d1ab011fab77e1b720e>:0 
+  at DiscordController.OnEnable () [0x0001f] in <162256db7a5c4444800322fe606d4c38>:0 
+Startup: Give Steam Achievements
+Startup: Rewired Init
+Startup: RDInput Setup
+Mods detected! Disabling exception capturing
+Startup: Setup Loading Screen
+Startup: ADOStartup done!
+[Manager] Spawning.
+Go to Menu
+Startup: Setup Audio Settings
+Startup: Setup Audio Settings End 
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 4.152200 ms
+Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
+Total: 22.907200 ms (FindLiveObjects: 3.196300 ms CreateObjectMapping: 1.653400 ms MarkObjects: 15.456100 ms  DeleteObjects: 2.601000 ms)
+
+Shader.WarmupAllShaders ();
+Shader warmup: 125 shaders 1373 combinations 0.142s
+Skipping audio break checking. Detected delta time: 1.044706
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 38.073100 ms
+Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
+Total: 58.318500 ms (FindLiveObjects: 0.600000 ms CreateObjectMapping: 0.244100 ms MarkObjects: 55.215100 ms  DeleteObjects: 2.258900 ms)
+
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
+Total: 26.090200 ms (FindLiveObjects: 1.986100 ms CreateObjectMapping: 0.770500 ms MarkObjects: 18.376700 ms  DeleteObjects: 4.956600 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+[PEV2] decoration params: 22 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 183337.
+Total: 49.484400 ms (FindLiveObjects: 9.164400 ms CreateObjectMapping: 3.097400 ms MarkObjects: 36.971800 ms  DeleteObjects: 0.250500 ms)
+
+[PEV2] placed 'pev.camera-warp' uid=da964dfb942c4a80b17c67b99537a0bc at floor 1
+[PEV2] placed 'pev.color-grading' uid=3b7621cee74a4b3993e21307735b3e17 at floor 1
+[PEV2] placed 'pev.noise-field-state' uid=c21dfc3affac45e0ad3b0e6979ba4f75 at floor 1
+[PEV2] placed 'pev.pulse' uid=c421b3b699ab43e08ef4babae02b5f2d at floor 1
+[PEV2] placed 'pev.screen-shake' uid=0fd0ba2a960546ff84575d40d129f94e at floor 1
+[PEV2] encode: written=5, removedStale=5
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+[PEV2] decoration params: 22 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 56 unused Assets to reduce memory usage. Loaded Objects now: 183532.
+Total: 56.821200 ms (FindLiveObjects: 10.250800 ms CreateObjectMapping: 3.358000 ms MarkObjects: 42.848600 ms  DeleteObjects: 0.363400 ms)
+
+[PEV2] encode: written=5, removedStale=5
+[PEV2] [pev.color-grading] WARN: ColorGrading shader not found in assets/color-grading.bundle
+[PEV2] [pev.noise-field] WARN: NoiseField compute or shaders missing from assets/noise-field.bundle
+[PEV2] [pev.black-hole] WARN: BlackHole fragment shader missing from assets/blackhole.bundle

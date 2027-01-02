@@ -111,6 +111,11 @@ namespace PEV.Tests
             yield return Ready();
             _editor = ADOBase.editor;
             Require(_editor != null && _editor.initialized && !_editor.isLoading, "editor ready");
+            if (string.Equals(_mode, "legacy-packages", StringComparison.Ordinal))
+            {
+                yield return LegacyPackages();
+                yield break;
+            }
 
             if (string.Equals(_mode, "all-roundtrip", StringComparison.Ordinal))
             {

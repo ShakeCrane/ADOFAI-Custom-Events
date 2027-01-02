@@ -42,17 +42,17 @@ PEV 宿主**已不再对普通载体强制隐藏** `decorationImage`/`maskingTar
 
 - **只增不减的面**：Contract 1、Contracts ABI、`pev.*`、manifest/storage、官方事件公开面、MCP 公共工具面。**Core/Host 内部实现不冻结**，下一次 ADOFAI/Unity 更新需要时允许修改 Host/Core 适配与私有映射，但不得改变开发者语言的名字、签名、默认值或可观察语义。
 - **LTS 支持范围**：仅承诺 Contract 1 内事件与 2.0/2.1 旧包/旧谱兼容。`v3.0.0-rc.1` 是历史预发布、整体不受支持；其 7 个包的指纹/清单不在支持范围，用 rc.1 保存过且含官方事件行的谱面须删除并重加受影响事件或显式迁移。旧 `legacyContentSha256V1`/`legacyAssemblySha256V1` 字段只用于旧锁选择，由包 manifest 自报、由 provenance 台账支撑，但不绑定来源/签名，安全上仍可被同 `packageId` 包抄用公开旧哈希自证；legacy 台账记录真实资产不等于运行时能验证资产来源。
-- **旧锁/迁移证据边界**：已有旧 2.0/2.1 包与旧谱兼容报告，但真实旧 2.0/2.1 锁谱的完整实机迁移、`.pev3-migration.bak` 的自动化/恢复实机证据仍有限；V3-09/V3-10 等旧锁回归仍含合成指纹；compat 的原始日志/谱面/adozip 未全部入库，原始报告与候选 DLL 哈希的时间线绑定依赖发布证据而非日志内哈希。
+- **旧锁/迁移证据边界**：最终封存产物通过了旧 2.0 包 compat 9 模式，并在隔离实机中通过 `legacy-v20` / `legacy-v21`（8/8 行、旧 `pev2:`/`@PEV2` 载体、旧包指纹旧锁、`.pev3-migration.bak` 字节等于输入、备份失败不写盘、SaveAs 保留旧源、重开）。这两套旧谱夹具是**由真实旧包指纹派生的旧格式夹具**，不是旧 Core 运行时实际保存的文件；V3-09/V3-10 旧锁单测也含合成指纹。真实 2.0.0/2.1.0 旧包还通过了结构性 `legacy-packages` 实机探针（8 事件注册/插入/保存/重开/导出 PASS），但其 r150 时代内嵌 native bundle 在 r152 会打印缺失 shader WARN，旧 native 二进制自身完整视觉渲染未验证；旧锁图表由当前 3.0.0 provider 包渲染。`compat/`、`noise/`、`legacy-packages/` 的原始日志、谱面、adozip 已随 [最终发布证据](./evidence/2027-01-02-v3.0.0-release/README.md) 入库；日志不含独立候选 DLL 哈希，候选绑定由证据目录中的构件哈希/构建日志/封存件提供。
 - **不承诺**：任意未来游戏版本无需适配、非 Windows 平台、直接 `Native`/Unity API 长期二进制兼容、永久资源隔离、固定日历 SLA 或 EOL 日期、所有原生字段在 Inspector 中可见可编辑、或对 `v3.0.0-rc.1` 的任何支持。
 
 ## 五、仍存的已知限制、工具差异与残余债务
 
-### 5.1 实机/编辑器证据仍不完整
+### 5.1 实机/编辑器证据范围与残余边界
 
-- **没有真实 Inspector 点击/截图**，也没有非默认参数的编辑器往返；`all-roundtrip` 的 8 个事件均为默认空参数，实际谱面为 5 个 `EditorComment @PEV2` 动作载体 + 3 个 `AddDecoration` 装饰载体；重开只检查 Id 存活（占位符也可能保留 Id），导出只查文件名。
-- **AddParticle/AddText/AddObject 只验证了元数据 key 注入**（`native-families` 的 `probeParam`），未实际创建这三类行并做编辑、撤销、保存重开、面板/视觉验证；官方 7 包实机只走 `AddDecoration` 载体。
-- **NoiseField GPU/像素证据不足**：实机走 legacy SpriteMask；缺 text mask、multi-tag 同层、双 cutoff、glow/coast 外漏、非对称 mask 的像素断言；`test_noisefield_mask_contract.py` 是源码正则 + 手写 CPU 模型，不执行 HLSL。`*-alpha.png` 是 RGB 灰度目标形状 dump（alpha 恒 255），不是遮罩合成图；shader/bundle WARN 消失只说明只读导出上下文不再打印误导性告警，不证明 live GPU 着色成功。
-- 候选 y 第 1 次 `test_game` 曾在 `create` 报告 DONE 后出现 UnityPlayer 退出期崩溃（非零退出码，原始日志未入库），后续候选重跑通过但**退出期崩溃根因仍未定位**，不能视为关闭。
+- **最终 v3.0.0 已实机验证**（见 [发布证据](./evidence/2027-01-02-v3.0.0-release/README.md)）：封存 `Core-3.0.0.zip` + 7 官方包通过 `all-loaded` / `all-roundtrip`（8 个官方事件非默认参数逐值保存、重开、导出）、`native-e2e`、`trust-revoke`、`legacy-v20/v21` 与 6 个遮罩像素场景。`all-roundtrip` 报告 413 PASS / 0 FAIL；`native-e2e` 报告 502 PASS / 0 FAIL；NoiseProbe 16/16 `DONE`（由隔离运行器在 `DONE` 后终止进程）。
+- **真实 Inspector 证据**：可见窗口 `native-e2e` 的 AddText / AddParticle / AddObject 三张真实 UGUI Inspector 截图非黑像素为 198334 / 198706 / 199489，三个家族均 `selected=True inspectorOpen=True panelActive=True controlsActive=4`；覆盖真实原生行创建、原生字段类型、非默认编辑、Undo/Redo、Remove+Undo、保存/重开/导出。**边界**：选择与打开面板由真实编辑器 API 触发，不是人工 OS 鼠标点击录像；三家族落行由合成 `test.native-families` 探针事件覆盖（非官方 7 包新增类型）；官方 7 包实机仍使用 `AddDecoration` 或 `@PEV2` action 载体。AddText/AddParticle/AddObject 家族本身已具备真实行/面板/编辑能力，但官方事件目录未把它们作为新增官方装饰事件发布。
+- **NoiseField 像素证据**：同一帧关闭 HUD Canvas 后对比 OFF/ON 帧；`star-mask-inside`、`star-mask-inside-invert`、`text-mask-inside`、`text-mask-inside-invert` 外部变化均为 **0**、内部变化大于阈值；`star-mask-outside` / `text-mask-outside` 内部变化为 **0**、外部可见变化。**边界**：圆形遮罩来自 `mask_circle.png` SpriteMask，`star`/`text` 只是被遮罩的目标；r152 实机 `DisableV15Features=True` 走 legacy SpriteMask provider，未证明 live SpriteAlphaMask 路径。未覆盖官方外的 multi-tag 同层、双 cutoff、非对称 mask 的像素断言；`test_noisefield_mask_contract.py` 仍是源码正则 + 手写 CPU 模型，不执行 HLSL。`*-alpha.png` 是 RGB 灰度目标形状 dump（alpha 恒 255），不是遮罩合成图。
+- **历史注意**：候选 y 第 1 次 `test_game` 曾在 `create` 报告 DONE 后出现 UnityPlayer 退出期崩溃（非零退出码，原始日志未入库），后续候选及最终封存件重跑通过，但**退出期崩溃根因仍未定位**，仍作为历史风险保留披露。
 
 ### 5.2 Core 边界债务（维护边界，不是零耦合）
 

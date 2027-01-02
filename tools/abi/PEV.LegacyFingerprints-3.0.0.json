@@ -184,8 +184,8 @@
     },
     {
       "id": "v3.0.0-rc.1",
-      "legacyEligible": true,
-      "note": "Historical v3.0.0-rc.1 prerelease assets preserved outside the repository (%TEMP%/pev-rc1-assets). Recorded for provenance only; nothing in this ledger adds rc.1 compatibility to any manifest.",
+      "legacyEligible": false,
+      "note": "Historical v3.0.0-rc.1 prerelease assets preserved outside the repository (%TEMP%/pev-rc1-assets). Recorded for provenance only; v3.0.0-rc.1 is not supported and NOT legacyEligible, so adding its fingerprints to a manifest is rejected.",
       "packages": [
         {
           "assemblySha256": "F2DFCB4D73D86C4A9AAB24095C38DD0737E1FB9248C666AAC674C8647B18CF6B",

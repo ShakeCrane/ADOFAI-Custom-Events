@@ -1,0 +1,143 @@
+  正在确定要还原的项目…
+  所有项目均是最新的，无法还原。
+  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
+  PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
+  PEV.Host.ADOFAI -> D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll
+  PEV.Core.Tests -> D:\Project\ADOFAI-Custom-Events\tests\PEV.Core.Tests\bin\Release\PEV.Core.Tests.exe
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:01.38
+PEV.Host.ADOFAI services installed
+PASS  Host_GatewayForwardsToHostAssembly_AndCoreHasNoHostReference
+PASS  S1_CompileRuntime_DoesNotClearMainRuntimeResources
+PASS  S1_EditorPreview_ScopedIsolation_And_ModuleDisposeSweep
+PASS  S2_Signals_OwnerCleanup_OnFaultAndDispose
+PASS  S3_PackageMigrator_TriggersOnSameTypeVersionRename
+PASS  S3_IncompatibleTypes_Vector2AndChoice_PreservedAsPlaceholder
+PASS  S4_PlaceholderCopy_WritesUniqueUidAndPreservesOriginalMetadata
+PASS  S4_EnsureUniqueIdentities_PreservesOriginalWhenClonePrecedesOriginal
+PASS  S6_JudgmentHost_ReentrancyGuard_PreventsDoubleFire
+PASS  S7_TrustGate_RollsBackInMemoryApprovalOnSaveFailure
+PASS  S10_RewindContext_PreservesDistinctReasons
+PASS  S11_EventLoader_RejectsDuplicateEntriesTraversalAndNestedJunction
+PASS  S11_ScriptSandbox_SetControl_EnforcesDepthAndBoundedStack
+PASS  S11_OptionalHooksFault_DoNotTripModule
+PASS  S12_ZeroParamManifest_RejectsUndeclaredKey_And_SnapshotReaderTypes
+PASS  Core_ChartDependencies_PreservesOpaqueRootAndExtraFields
+PASS  Core_DecorationManifest_RejectsReservedCarrierFieldNames
+PASS  Core_LevelStorage_Bake_PreservesSameFloorOrderAndRefusesSilentDrop
+PASS  Core_ChangeOfProvider_DoesNotOverwriteSameTypeLegacyValues
+PASS  Core_EventInstanceData_DepthLimitAndNaNRejection
+PASS  A1_ClipboardPaste_CrossChartProviderMismatchStaysPlaceholder
+PASS  A2_TrustedUpgrade_DifferentShaWithMatchingMigratorSucceeds
+PASS  A3_ZeroEdit_OutOfRangeInt_PreservedLosslessly
+PASS  A4_StaleMutationHandle_RejectedAfterReconcileActiveIndex
+PASS  A5_RejectedMigration_LeavesOriginalV1PayloadUntouched
+PASS  A6_SuccessfulMigration_PreservesUntouchedNestedJsonObject
+PASS  A7_Bake_MissingEncodedRowForLiveVirtualAction_Throws
+PASS  A8_JudgmentInterceptor_ThrowAfterWrite_RollsBackOverride
+PASS  A9_NullFactoryReturn_CleansRegisteredResourcesImmediately
+PASS  A10_InspectorWidgetFactory_ReceivesScopedResourceOwnerId
+PASS  A11_ChartDependencies_Schema2PerPackageExtraFieldsRoundtrip
+PASS  A12_CopyShallowPrefix_MissingProviderProducesPortableComment
+PASS  A13_JudgmentDegPatch_MatchesHostRadianSignAndUnits
+PASS  A14_Bake_RejectsBareVirtualNumericEventTypeAfterRegistryClear
+PASS  F21_F34_ExtensionRegistry_FrozenCaps_And_ControlHandleIdentity
+OK       C01 Pulse portable copy
+OK       C02 Pulse save guard
+OK       P01 ScreenShake portable copy
+OK       P02 ScreenShake save guard
+OK       C03 known tile
+OK       P03 unknown tile origin
+OK       P04 explicit null
+OK       P05 large finite float
+OK       C04 mixed versions valid first
+OK       P06 mixed versions invalid first
+OK       P07 clipboard across trusted upgrade
+OK       P08 live host edit then copy with missing provider
+OK       P09 overwrite removal
+OK       P10 index a different level
+OK       P11 mutation exact Int
+OK       P12 distinct decoration keys
+OK       P13 native dependency vs script
+OK       P14 decoration cross-provider mutation
+OK       P15 injected dropped decoration
+OK       P16 validly parsed action param eventType
+OK       P17 unsupported chart schema
+OK       C05 single runtime order
+OK       P18 global chart order
+OK       P19 package and scoped owner separation
+OK       P20 action tag persistence
+OK       P21 malformed payload suffix
+OK       P22 export failure distinguishable from empty
+OK       P23 decoration submitted as tile action
+OK       C06 plain chart: art/logo.png
+OK       P24 plain chart: pev/logo.png
+OK       P25 effective control matches actual arbitration
+PASS  O1 object-only document, missing module, independent undo copy
+PASS  O2 conflicting UID and unknown formats cannot be overwritten
+PASS  O3 explicit dependencies, traversal, missing and replaced assets
+PASS  Storage_OpaqueObjectPartition
+PASS  Storage_PanelProjectionIsNotAnEdit
+PASS  Storage_UndoCopyKeepsIdentityButRevokesMutation
+PASS  Storage_PasteMissingPackageKeepsEditsAndIdentity
+PASS  Storage_PasteRejectsConflictingLockBeforeOverwrite
+PASS  Storage_DecorationOutputMatchesCarrier
+PASS  Storage_EditorCopyCannotStealAnOriginalUid
+OK       V3-01 four object families roundtrip with pev3 tag
+OK       V3-02 empty and unicode user tags survive
+OK       V3-03 maskingTarget and real decorationImage stay player-owned
+OK       V3-04 pev3 token is legal URL-safe unpadded base64 and restores user tags
+OK       V3-05 legacy pev2 chart reads once and saves as pev3 with old fields cleared
+OK       V3-06 legacy real image/maskingTarget are never wiped
+OK       V3-07 user tag edit/reempty recomposes token only at encode
+OK       V3-08 clone gets fresh UID and clean tag; legacy clipboard payload survives
+OK       V3-09 declared legacy contentSha256 accepts old frozen package locks
+OK       V3-10 v2.0 native locks without contentSha match declared legacy AssemblySha
+OK       V3-11 multiple trailing pev3 tokens are hidden and not resurrected on save
+OK       V3-12 valid v3 row keeps a real decorationImage named pev/<eventId>
+OK       V3-13 copied missing-provider placeholder writes its new UID
+OK       NF01 AddParticle params publish into the AddParticle table only
+OK       NF02 native passthrough is family-specific and preserves AddDecoration keys
+OK       NF03 condition keys, visibility and ownership follow the AddParticle family
+OK       NF04 replaced family metadata invalidates and republishes all families
+OK       NF05 all four declared families inject into their own metadata
+OK       NF06 runtime parameter boundaries map LongString/File and reject native-only coercions
+PASS  LTS_ObjectAndModuleGrants
+PASS  LTS_EnabledScriptSlicesAndTimedTriggers
+PASS  LTS_ScriptControlBudgetAndRewind
+PASS  LTS_CompilerBatchAndScriptFeedback
+PASS  Budget_ScriptSandbox_NormalMultiEngine_NotMisKilled
+PASS  Budget_ScriptSandbox_AggregateMemory_IsolatesExcessEngine
+PASS  Budget_ScriptSandbox_AggregateCpu_IsolatesOffender
+PASS  Budget_ColorGrading_LutReadLimit_RejectsOversizeBeforeParse
+PASS  Budget_ColorGrading_LutCachePolicy_CountByteAndLru
+PASS  Budget_Video_Converter_FfmpegDiscovery_OnlyTrustedAbsolutePath
+PASS  Budget_Video_Converter_GlobalFfmpegGate_ConcurrencyQueueReject
+PASS  Budget_Video_Converter_SuccessReclaimsJob_CleansTmp_LruEvictsCache
+PASS  Budget_Video_RenderTexture_PixelsInstancesBytes
+PASS  Budget_Video_Converter_RealFfmpegRemux_WhenAvailable
+PASS  Budget_NoiseField_GlobalLayersAndEstimatedRtBytes
+PASS  Editor_RegistrationAndPlacement
+PASS  Bridge_Judgment_RealSecAndDegScaleOnce
+PASS  Bridge_Settlement_NoFailDeathAndSynthetic
+PASS  Bridge_Lock_SampleNotSyntheticAdvance
+PASS  Bridge_Camera_RevokeAndRegisterDuringPass
+PASS  Bridge_Audio_RestoreLatestNativeGain
+PASS  Bridge_Control_InvalidReplacementAndBounds
+PASS  Export_PlainCommentsAndSubworld
+PASS  Export_SourceAndArchive
+PASS  Export_ProviderOnDisabledSubworldOnly
+PASS  Export_PackageFingerprint
+PASS  Loading_DecodeScope
+PASS  Loading_SaveAsMissingProvider
+PASS  Loading_ExplicitSourceAndAmbiguity
+PASS  Loading_TrustBatchAndPersistenceFailure
+PASS  Loading_NativeMetadata
+PASS  Loading_SnapshotAndCapabilities
+PASS  Loading_ChoiceBudget_IsolatesOversizedPackageBeforePublish
+
+HEADLESS SUMMARY pass=128 fail=0 total=128

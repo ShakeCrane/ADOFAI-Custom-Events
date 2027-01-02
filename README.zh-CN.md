@@ -51,7 +51,7 @@ python tools/test_v2_suite.py
 </p>
 
 - **内核精简、不绑具体功能** —— 只管无损存储、UID、加载、信任隔离、生命周期与最小仲裁；噪域、视频、调色、黑洞等全部在各自 `.event` 中，`PEV.Core` 不硬编码任何特效业务。
-- **原生优先** —— 动作事件寄生于原生轨道事件；装饰事件附着在原生 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 行上，拖动、变换、深度、复制、撤销/重做与导出由游戏原生能力提供。（当前实机证据覆盖 `AddDecoration` 行；其余三族的元数据注入另行测试——详见 KNOWN-ISSUES。）
+- **原生优先** —— 动作事件寄生于原生轨道事件；装饰事件附着在原生 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 行上，拖动、变换、深度、复制、撤销/重做与导出由游戏原生能力提供。（v3.0.0 实机证据覆盖全部四类原生家族：AddText/AddParticle/AddObject 通过合成原生家族探针夹具验证真实落行、Inspector 面板、撤销/重做与保存重开导出；七个官方包仍使用 `AddDecoration`/动作载体。确切范围见 KNOWN-ISSUES。）
 - **对玩家干净** —— 单个 `pev3:` 载体令牌藏在原生 `tag` 末尾，并从输入框、列表、对象名和标签中剥离；缺包保留为只读、无损占位记录。
 - **稳定的开发者语言** —— [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 只增不改；游戏相关适配集中在 `PEV.Host.ADOFAI`，Core/Host 内部实现不冻结。
 - **双档运行** —— 大多数效果用 `script`（Jint JS、零信任弹窗）；确需 GPU、音频、编辑器或原生对象能力时用 `native` / `hybrid` C#。

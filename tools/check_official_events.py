@@ -53,10 +53,10 @@ SOURCE_SPECS = [
     {
         "id": "v3.0.0-rc.1",
         "status": "historical-prerelease",
-        "legacyEligible": True,
+        "legacyEligible": False,
         "rootKind": "temp",
         "root": "%TEMP%/pev-rc1-assets",
-        "note": "Historical v3.0.0-rc.1 prerelease assets preserved outside the repository (%TEMP%/pev-rc1-assets). Recorded for provenance only; nothing in this ledger adds rc.1 compatibility to any manifest.",
+        "note": "Historical v3.0.0-rc.1 prerelease assets preserved outside the repository (%TEMP%/pev-rc1-assets). Recorded for provenance only; v3.0.0-rc.1 is not supported and NOT legacyEligible, so adding its fingerprints to a manifest is rejected.",
     },
     {
         "id": "release-3.0.0-20261231",

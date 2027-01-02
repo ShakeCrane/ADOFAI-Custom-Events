@@ -19,7 +19,7 @@ param(
     [string] $EventDir = '',
     [Parameter(Mandatory)][string] $Output,
     [string[]] $Modes = @(
-        'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke',
+        'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke', 'legacy-packages',
         'legacy-v20', 'legacy-v21',
         'star-mask-inside', 'star-mask-outside', 'star-mask-inside-invert',
         'text-mask-inside', 'text-mask-outside', 'text-mask-inside-invert',
@@ -35,7 +35,7 @@ $ErrorActionPreference = 'Stop'
 $repo = Split-Path -Parent $PSScriptRoot
 $gameTitle = 'A Dance of Fire and Ice'
 $supportedModes = @(
-    'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke',
+    'all-loaded', 'all-roundtrip', 'native-families', 'native-e2e', 'trust-revoke', 'legacy-packages',
     'legacy-v20', 'legacy-v21',
     'star-target', 'text-target', 'star-normal', 'star-normal-flat', 'star-invert', 'star-invert-flat',
     'text-normal', 'text-normal-flat', 'text-invert', 'text-invert-flat',
