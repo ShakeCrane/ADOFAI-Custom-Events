@@ -32,7 +32,7 @@ PASS target SHA-256 is 64-hex
 PASS target trusted before revoke
 PASS four native modules active before revoke, got 4
 PASS trusted-modules.json contains target before revoke
-trust_target_sha=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F
+trust_target_sha=9FF219DE73A9448A54347A6F8B60845354783446C4ADCBD9A92E7DFFF1C43120
 PASS TrustGate.Revoke(target) returns true
 PASS target untrusted in memory after revoke
 PASS three trust records remain after revoke

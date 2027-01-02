@@ -1,33 +1,33 @@
-21:58:30.578  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-21:58:30.601  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\
-21:58:30.601  PEV.Host.ADOFAI services installed
-21:58:31.135  PEV.Core 3.0.0 ready
-21:58:38.015  decoration params: 27 added to AddDecoration
-21:58:38.015  decoration params: 4 added to AddParticle
-21:58:38.016  decoration params: 4 added to AddText
-21:58:38.016  decoration params: 4 added to AddObject
-21:58:38.022  published 12 event types to the editor
-21:58:39.235  encode: written=5, removedStale=5
-21:58:39.249  Saved pre-migration chart backup: D:\Project\pev-live-final-noise\legacy-v21\level.adofai.pev3-migration.bak
-21:58:39.808  decoration params: 27 added to AddDecoration
-21:58:39.808  decoration params: 4 added to AddParticle
-21:58:39.808  decoration params: 4 added to AddText
-21:58:39.810  decoration params: 4 added to AddObject
-21:58:39.812  published 12 event types to the editor
-21:58:40.455  decoration params: 27 added to AddDecoration
-21:58:40.455  decoration params: 4 added to AddParticle
-21:58:40.456  decoration params: 4 added to AddText
-21:58:40.456  decoration params: 4 added to AddObject
-21:58:40.459  published 12 event types to the editor
-21:58:41.082  encode: written=5, removedStale=5
-21:58:41.733  decoration params: 27 added to AddDecoration
-21:58:41.733  decoration params: 4 added to AddParticle
-21:58:41.733  decoration params: 4 added to AddText
-21:58:41.733  decoration params: 4 added to AddObject
-21:58:41.737  published 12 event types to the editor
-21:58:42.345  encode: written=5, removedStale=5
-21:58:43.092  decoration params: 27 added to AddDecoration
-21:58:43.093  decoration params: 4 added to AddParticle
-21:58:43.093  decoration params: 4 added to AddText
-21:58:43.093  decoration params: 4 added to AddObject
-21:58:43.094  published 12 event types to the editor
+22:37:57.925  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+22:37:57.953  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\
+22:37:57.953  PEV.Host.ADOFAI services installed
+22:37:58.516  PEV.Core 3.0.0 ready
+22:38:05.567  decoration params: 27 added to AddDecoration
+22:38:05.568  decoration params: 4 added to AddParticle
+22:38:05.568  decoration params: 4 added to AddText
+22:38:05.569  decoration params: 4 added to AddObject
+22:38:05.574  published 12 event types to the editor
+22:38:06.705  encode: written=5, removedStale=5
+22:38:06.719  Saved pre-migration chart backup: D:\Project\pev-live-nf-fix-noise\legacy-v21\level.adofai.pev3-migration.bak
+22:38:07.282  decoration params: 27 added to AddDecoration
+22:38:07.282  decoration params: 4 added to AddParticle
+22:38:07.284  decoration params: 4 added to AddText
+22:38:07.284  decoration params: 4 added to AddObject
+22:38:07.286  published 12 event types to the editor
+22:38:07.932  decoration params: 27 added to AddDecoration
+22:38:07.933  decoration params: 4 added to AddParticle
+22:38:07.933  decoration params: 4 added to AddText
+22:38:07.933  decoration params: 4 added to AddObject
+22:38:07.935  published 12 event types to the editor
+22:38:08.566  encode: written=5, removedStale=5
+22:38:09.231  decoration params: 27 added to AddDecoration
+22:38:09.231  decoration params: 4 added to AddParticle
+22:38:09.231  decoration params: 4 added to AddText
+22:38:09.232  decoration params: 4 added to AddObject
+22:38:09.234  published 12 event types to the editor
+22:38:09.825  encode: written=5, removedStale=5
+22:38:10.573  decoration params: 27 added to AddDecoration
+22:38:10.573  decoration params: 4 added to AddParticle
+22:38:10.575  decoration params: 4 added to AddText
+22:38:10.575  decoration params: 4 added to AddObject
+22:38:10.577  published 12 event types to the editor

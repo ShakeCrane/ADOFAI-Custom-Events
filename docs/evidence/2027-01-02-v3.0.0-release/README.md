@@ -1,20 +1,20 @@
 # PEV v3.0.0 LTS — 2027-01-02 发布证据
 
-本目录是 **PEV v3.0.0 LTS 正式发布（2027-01-02 第三方复核后覆盖封存版）**的封存证据。产物由干净提交
-`400d61f2205550111363c873a2c7e25e2a1d8cdd`（C1，冻结所有打包输入）构建；随后只追加 `tools/abi/PEV.LegacyFingerprints-3.0.0.json` 的 `release-3.0.0` 条目与本目录证据，唯一正式 tag `v3.0.0` 指向包含本目录的最终提交（该提交相对 C1 不修改任何打包输入）。C1 构建日志见 [candidate-build.txt](./candidate-build.txt)；干净 clone 重新恢复依赖并构建的 10/10 逐字节比对见 [c2-rebuild.log](./c2-rebuild.log) 与 [c2-rebuild-compare.txt](./c2-rebuild-compare.txt)。
+本目录是 **PEV v3.0.0 LTS 正式发布（2027-01-02 噪域遮罩边缘重算修复后覆盖封存版）**的封存证据。产物由干净提交
+`b68a6bddf5ffbfcb0e041657028cbd75d154a4f7`（C1，冻结所有打包输入）构建；随后只追加本目录证据，唯一正式 tag `v3.0.0` 指向包含本目录的最终提交（该提交相对 C1 不修改任何打包输入）。C1 构建日志见 [candidate-build.txt](./candidate-build.txt)；干净 clone 重新恢复依赖并构建的 10/10 逐字节比对见 [c2-rebuild.log](./c2-rebuild.log) 与 [c2-rebuild-compare.txt](./c2-rebuild-compare.txt)。
 
 ## 1. 发布构件（9 个 + SHA256SUMS.txt）
 
-全部字节与 `PEV.Core-3.0.0.zip` / `PEV.Studio-3.0.0.zip` / 7 个 `.event` 的 SHA-256 见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)（该文件本身 SHA-256：`48A5F39571C95A2E29E662677FE137DC66CB7178FB1E1C467B2327848F022E8A`）。
+全部字节与 `PEV.Core-3.0.0.zip` / `PEV.Studio-3.0.0.zip` / 7 个 `.event` 的 SHA-256 见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)（该文件本身 SHA-256：`F5E10C77AB8F23C331B9B55D4540183D4B2CBCEF1BEFC8BBD9A3FDB6549D5857`）。
 
 | 构件 | SHA-256 |
 |---|---|
 | `PEV.Core-3.0.0.zip` | `A5A60630B6DEA73CECB68FD838097C73F2BBEC39CC81E8CD65DDD21FBEA6BBE2` |
-| `PEV.Studio-3.0.0.zip` | `77137CE42A392B27A689E4551E62D2216C6DA42800F98BF2B62327741E50D6DA` |
+| `PEV.Studio-3.0.0.zip` | `C8F41DC00CE05C5EC72E78188635C294BD4E8D36E4AA725AC0A3DB78B9D90050` |
 | `BlackHole.event` | `339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C` |
 | `CameraWarp.event` | `FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73` |
 | `ColorGrading.event` | `4E949E1FA7C95006E6AC1451F56E1879376E74BF2EAB19ED2C25C47AAC94FD13` |
-| `NoiseField.event` | `AD0958579C571B4A21E28E671E6C1CE783DAD0A0433B02D0EB84C984FF90B724` |
+| `NoiseField.event` | `68F18BB1AA70CAA917412FDBBB0774F8A28603752E029C491B4496563C29E9EF` |
 | `Pulse.event` | `223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE` |
 | `ScreenShake.event` | `D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A` |
 | `Video.event` | `85B25AB1AF255E529D2C96FB030F1572FE7D716442902E9AFBAD655977A1C076` |
@@ -63,18 +63,18 @@
 - **`trust-revoke`**：4 个原生包预置信任后加载；撤销 `pev.noise-field` 后重载，`activeNative=3 pending=1 targetRegistered=false targetRows=2 placeholders`；调用与生产提示相同的内部 `ApprovePermanently(PendingRequest)` 再 reload 后 `activeNative=4 pending=0 allEventsRegistered=true uidPreserved=true`，`trusted-modules.json` 含目标指纹。**如实边界**：已加载程序集在撤销后不能被 .NET Framework 卸载，撤销在下次加载/重启后完全生效，不是即时停用正在运行的代码。
 - **`legacy-v20` / `legacy-v21`**：明确的**产物派生旧格式夹具**（`SYNTHETIC ... NOT saved by the old runtime`，由真实 `dist/release-2.0.0`/`2.1.0` 包指纹与旧 `pev2:`/`@PEV2` 载体格式构造，不是旧 Core 实际保存的文件）。两版均：8 事件非默认参数与 UID/用户 tag 恢复；虚拟 `decorationImage`/`maskingTarget` 旧标记清除；`SaveLevel` 生成 `.pev3-migration.bak` 且字节等于原谱；占用备份路径模拟失败时旧谱字节不变且临时文件清理；SaveAs 旧源文件字节保持、目标迁移并重开；`legacy_restored_* = 8/8`。参见 `noise/legacy-v20.txt`、`legacy-v21.txt`。
 - **真实旧包结构兼容探针（`legacy-packages/`）**：用真实 `dist/release-2.0.0` 与 `dist/release-2.1.0` 的 7 个旧 `.event` 包分别运行 `legacy-packages` 模式。两份报告均达到 `LEGACY_PACKAGES_DONE` / `DONE`：8 个事件注册、经真实编辑器 API 插入、保存、重开后 8/8、导出 7 包+`main.adofai` 全部 PASS。**同时如实披露**：隔离运行器因历史 native 模块（ColorGrading/NoiseField/BlackHole）对自带旧 r150 时代 bundle 在 r152 打印 missing-shader WARN 而返回非零；即真实旧包的结构性 load/insert/save/reopen/export 通过，但**旧 native bundle 自身在 r152 的完整视觉效果未验证**。旧锁图表在当前 LTS 中选择的是当前 3.0.0 provider 包（其渲染与 mask 像素已由 `noise/` 验证）。详见 `legacy-packages/README.txt`、`v20.txt`、`v21.txt`。
-- **NoiseField 遮罩像素断言**：同一帧关闭/开启 `PEV.NF.Layer.*`，禁用 HUD Canvas 后对比；两次 OFF 基线为稳定参考。`outside_changed`/`inside_changed` 为通道阈值 8 下的稳定变化像素数；断言计数阈值 `threshold_gt` 在 star 场景为 24、text 场景为 8。inside/outside 分区基于合成 `mask_circle.png` 圆形 SpriteMask（中心/半径由真实 mask 装饰投影得到），`star`/`text` 只是被遮罩的目标；4 px 抗锯齿/解析半径边界带被排除。6 个场景全部通过：
+- **NoiseField 遮罩像素断言**：同一帧关闭/开启 `PEV.NF.Layer.*`，禁用 HUD Canvas 后对比；两次 OFF 基线为稳定参考。`ApplyNativeMask` 在 `WarpActive`/`DilateRing` **之前**裁剪，因此海岸线、红边（`effect.y`）和 5-pass 外发光（`effect.z`）沿遮罩边缘重新计算，不再被后置 `ApplyNativeMaskFinal` 硬切。断言同时检查重算边缘/外发光带内存在可见变化（`edge_band_changed > 0`），且超出理论外扩半径 `expandPx`（由 `coastWidth`/`outlineWidth`/计算分辨率与 4 px AA 带推导）的远端区域变化严格为 **0**（`far_changed == 0`）。6 个场景全部通过：
 
-| 模式 | 内部变化 | 外部变化 | 备注 |
-|---|---:|---:|---|
-| `star-mask-inside` | 496 | **0** | 圆形 SpriteMask 内/外的星形目标；`inside_total=1696`，`boundary_ignored=1368`，`threshold_gt=24` |
-| `star-mask-inside-invert` | 654 | **0** | 星形目标 + invert；`threshold_gt=24` |
-| `star-mask-outside` | **0** | 9664 | 星形目标圆外可见；`threshold_gt=24` |
-| `text-mask-inside` | 1696 | **0** | 圆形 SpriteMask 内/外的文本目标；`threshold_gt=8` |
-| `text-mask-inside-invert` | 1696 | **0** | 文本目标 + invert；`threshold_gt=8` |
-| `text-mask-outside` | **0** | 3397 | 文本目标圆外可见；`threshold_gt=8` |
+| 模式 | 内部变化 | 外部变化 | 重算边缘/外发光带 | 远端泄漏 | 备注 |
+|---|---:|---:|---:|---:|---|
+| `star-mask-inside` | 466 | 2599 | **2599** | **0** | 默认参数，`expandPx=63.423`，`far_total=492568` |
+| `star-mask-inside-invert` | 398 | 2556 | **2556** | **0** | 星形目标 + invert，`expandPx=63.423` |
+| `star-mask-outside` | 476 | 18307 | **476** | **0** | 圆孔 `scale=200` / `coast=0.08` / `outline=0.01`，`far_total=592` |
+| `text-mask-inside` | 1696 | 1012 | **1012** | **0** | 默认参数，`expandPx=63.423`，`threshold_gt=8` |
+| `text-mask-inside-invert` | 1696 | 935 | **935** | **0** | 文本目标 + invert，`expandPx=63.423` |
+| `text-mask-outside` | 72 | 6265 | **72** | **0** | 圆孔 `scale=200` / `coast=0.08` / `outline=0.01`，`far_total=592` |
 
-  （4 px 边界带因解析半径近似/抗锯齿而排除；该带外任何泄漏会硬失败。`DisableV15Features=True`，实机走 legacy SpriteMask provider 路径；报告中的 `pixel_provider` 记录 `compute=NoiseFieldCoverage`、10 个 `Hidden/PEV/PEVNoise_*` shader 变体，无缺失 shader。`*-alpha.png` 是 CPU 目标形状缓存，仅作 alpha 抓取证据，不代表合成结果；文本目标的变化验证的是圆形遮罩裁剪，不是字形 alpha 轮廓遮罩。）
+  （`DisableV15Features=True`，实机走 legacy SpriteMask provider 路径；报告中的 `pixel_provider` 记录 `compute=NoiseFieldCoverage`、10 个 `Hidden/PEV/PEVNoise_*` shader 变体，无缺失 shader。`*-alpha.png` 是 CPU 目标形状缓存，仅作 alpha 抓取证据，不代表合成结果；文本目标的变化验证的是圆形遮罩裁剪，不是字形 alpha 轮廓遮罩。）
 - **`native-families`**：三合成事件 probe key 注入真实 `GCS.levelEventsInfo` 家族表（附带旧元数据检查）；产品行为由 `native-e2e` 真实落行覆盖。
 - **正常/反转/无遮罩对照**：`star-normal-flat`、`star-invert-flat`、`text-normal-flat` 全部 PASS，证明渲染层/参数改动生效且非空图。
 
