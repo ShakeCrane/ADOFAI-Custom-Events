@@ -17,9 +17,10 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 - `.pev3-migration.bak` backup before first v2→v3 save.
 - LICENSE and third-party notices in Core, Studio and event distributions.
 - Deterministic build settings and deterministic ZIP metadata.
-- 6 native-family parameter tests (NF01–NF06), 8 NoiseField mask contract tests, V3-09 legacy lock test.
-- Complete local release entry `tools/build_release.py`: staged build of Core ZIP + Studio ZIP + 7 events + `SHA256SUMS.txt`, Studio root/templates/notices checks, refusal of non-empty output, restricted transactional `--replace` (dist/release-* only), template rollback on failed `--sync-templates`.
-- Default-deny MCP regression test for `simulate_script`; Core runtime parameter-type boundary test (NF06), 116 headless Core tests total.
+- 6 native-family parameter tests (NF01–NF06), 8 NoiseField mask contract tests, V3-09 legacy lock test, 19 Python packaging/contract tests and 74 Studio tests (72 pass + 2 skipped without game assets).
+- Complete local release entry `tools/build_release.py`: staged build of Core ZIP + Studio ZIP + 7 events + `SHA256SUMS.txt`, Studio root/templates/notices/host-enum checks, explicit `docs/third-party` allowlist, refusal of non-empty output, restricted transactional `--replace` (dist/release-* only), template rollback on failed `--sync-templates`.
+- Default-deny MCP regression test for `simulate_script`; Core runtime parameter-type boundary test (NF06), 117 headless Core tests total, including Choice 4096/4097 budget preflight/isolation and direct ParamSpec Choice/fallback Enum normalization.
+- r152 host enum catalog (`docs/host-enums.json`: 176 Managed assemblies, 3355 CLR enums) shared by Studio validate bundle and `pack_event.py` for strict Enum type/member/default checks.
 
 ### Fixed
 
@@ -34,6 +35,9 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Public develop
 - Export-only scope skips bundle/GPU initialization in BlackHole, ColorGrading and NoiseField, removing the misleading shader/bundle warnings from `all-roundtrip` logs.
 - Studio ZIP is atomic on write, single-root, notices complete; Studio build removes its `dist/build-*` staging directory on success and failure.
 - Some documentation links/verification labels were corrected; known historical dead links remain listed in KNOWN-ISSUES.
+- Candidate aa–ac hardening: Rating defaults/bounds follow host Int32/Single contracts; `min/max` rejected for unrelated types; Enum whitespace/corelib-short-name/built-in alias resolution tightened; direct `ParamSpec` values normalized at `ToPropertyDict`; ignored `bin/obj/runtime/dist` and `studio/node_modules` are cleaned/reinstalled before builds and packed Jint/Acornima hashes rechecked.
+- Candidate aa–ac parameter safety: `FloatPair` missing default rejected; `showIf`/`hideIf` reference existence and Int/Float/Bool comparison conversion validated; metadata fields parsed safely; `Choice` packages exceeding the process dropdown budget are isolated before publish without taking down the rest of the chart.
+- Candidate ac tooling parity: Studio `validate` and `pack_event` now enforce the same type bounds, Rating range, Tile case, Choice options/default, Enum membership/default and FloatPair requirements; `pack_event` source collection uses a package-shape allowlist; Studio `buildNative` exposes `PEV.Host.ADOFAI.dll` when installed/built.
 
 ### Security
 
