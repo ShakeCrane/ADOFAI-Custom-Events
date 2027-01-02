@@ -1,6 +1,6 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 
 const toolsOnly = process.argv.includes('--tools-only')
@@ -47,6 +47,7 @@ execFileSync(process.platform === 'win32' ? 'python' : 'python3',
   [resolve('../tools/collect_npm_licenses.py'), process.cwd(), join(root, 'THIRD-PARTY-NOTICES', 'npm')],
   { stdio: 'inherit' })
 if (toolsOnly) {
+  await copyFile('../docs/host-enums.json', join(root, 'host-enums.json'))
   execFileSync(process.execPath, ['--import', 'tsx', '--test', 'tests/bridge.test.ts', 'tests/mcp.test.ts'], {
     stdio: 'inherit', env: { ...process.env, STUDIO_BRIDGE: join(server, 'bridge.mjs'), STUDIO_MCP: join(server, 'mcp.mjs') },
   })
@@ -57,6 +58,10 @@ if (toolsOnly) {
   ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
   ['../docs/host-enums.json','host-enums.json'],
 ]) await copyFile(src, join(root, target))
+  await cp(resolve('../skills'), join(root, 'skills'), {
+    recursive: true,
+    filter: src => !/[\\/](?:__pycache__|.*\.pyc)$/.test(src),
+  })
   execFileSync(process.platform === 'win32' ? 'python' : 'python3',
     [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), root, 'PEV.Studio'],
     { stdio: 'inherit' })

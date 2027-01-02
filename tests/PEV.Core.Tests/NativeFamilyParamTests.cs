@@ -284,6 +284,29 @@ namespace PEV.Core.Tests
                         "AddDecoration condition key translation regressed");
                     Assert(decoInfo.propertiesInfo[decoAmount] != null && decoAmount != amountKey,
                         "AddDecoration generated key collided with the AddParticle one");
+                    var boolSpec = new ParamSpec { Name = "flag", Type = "Bool", Default = false };
+                    var colorSpec = new ParamSpec { Name = "tint", Type = "Color", Default = "ff0000" };
+                    var guardedSpec = IntParam("guarded", 1, 0);
+                    guardedSpec.ShowIf = new List<string> { "flag", "Enabled", "tint", "ff0000" };
+                    var typedCondition = FamilyManifest(LevelEventType.AddParticle, "nf03.typed",
+                        boolSpec, colorSpec, guardedSpec);
+                    RegisterEventOffline(typedCondition);
+                    PublishForTest();
+                    string flagKey = DecorationParams.PanelKey(typedCondition, "flag");
+                    string tintKey = DecorationParams.PanelKey(typedCondition, "tint");
+                    string guardedKey = DecorationParams.PanelKey(typedCondition, "guarded");
+                    var guardedProp = ParticleInfo().propertiesInfo[guardedKey];
+                    var typedEvent = CreateRawEvent(1, LevelEventType.AddParticle, new Dictionary<string, object>
+                    {
+                        [flagKey] = true, [tintKey] = "ff0000", [guardedKey] = 1
+                    });
+                    var typedData = new EventInstanceData { Id = typedCondition.Id, PackageId = typedCondition.PackageId,
+                        Uid = "nf03typedu", Version = typedCondition.Version };
+                    LevelStorage.Attach(typedEvent, typedData);
+                    Assert(guardedProp.CheckIfShown(typedEvent, null),
+                        "Bool Enabled or Color showIf was not evaluated by owned rule override");
+                    typedEvent[flagKey] = false;
+                    Assert(!guardedProp.CheckIfShown(typedEvent, null), "Bool false did not hide guarded control");
                     return null;
                 }
                 finally { RestoreFamilyTables(snapshot); }

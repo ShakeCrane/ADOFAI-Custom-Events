@@ -86,7 +86,8 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
         if info.get("Version") != version:
             raise RuntimeError(f"Studio Info.json Version {info.get('Version')!r} != release {version}")
         for required in ("AI-EVENT-SPEC.md", "LICENSE", "README.md", "SHOWCASE.md",
-                         "host-enums.json", "PEV.Studio.dll", "tools/pack_event.py", "studio/server/pack.py"):
+                         "host-enums.json", "PEV.Studio.dll", "tools/pack_event.py", "studio/server/pack.py",
+                         "skills/pev-event-creator/SKILL.md", "skills/pev-event-creator/scripts/install.py"):
             if "PEV.Studio/" + required not in names:
                 raise RuntimeError(f"Studio ZIP is missing {required}")
         if zf.read("PEV.Studio/host-enums.json") != (REPO / "docs" / "host-enums.json").read_bytes():
@@ -101,6 +102,18 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
         for name in expected_templates:
             if zf.read("PEV.Studio/template-events/" + name) != (events_dir / name).read_bytes():
                 raise RuntimeError(f"Studio ZIP embeds a stale template: {name}")
+        skill_files = {}
+        for path in sorted((REPO / "skills").rglob("*")):
+            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
+                continue
+            arc = "PEV.Studio/skills/" + path.relative_to(REPO / "skills").as_posix()
+            skill_files[arc] = path.read_bytes()
+        actual_skill = {n for n in names if n.startswith("PEV.Studio/skills/")}
+        if actual_skill != set(skill_files):
+            raise RuntimeError(f"Studio ZIP skill set mismatch: {sorted(actual_skill ^ set(skill_files))}")
+        for arc, data in skill_files.items():
+            if zf.read(arc) != data:
+                raise RuntimeError(f"Studio ZIP embeds a stale skill file: {arc}")
         notices = [n for n in names if n.startswith("PEV.Studio/THIRD-PARTY-NOTICES/")]
         expected_top = {f"PEV.Studio/THIRD-PARTY-NOTICES/{path.name}" for path in _third_party_notices()}
         actual_top = {n for n in notices if n.count("/") == 2}

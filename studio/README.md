@@ -34,6 +34,8 @@
 
 从源码开发可在 studio 目录直接运行 `node --import tsx server/mcp.ts`。连接后建议按以下流程使用：
 
+> **Agent skill（grilling 优先）**：Studio ZIP 与仓库都随附 `skills/pev-event-creator/`。先让 Agent 按 [INSTALL.md](../skills/pev-event-creator/INSTALL.md) 安装，再读取 `SKILL.md`；它会先逐项访谈需求、复述并确认，再通过本 MCP 的 revision/dryRun/validate/build 流程制作与本地化（en / zh-CN / ja / ko）。MCP `instructions` 与 `get_capabilities` 也会指向该 skill 和 grilling 协议。四语 README 中的“复制给 Agent”提示词只是安装/调用入口，技术细节均在 skill 内。
+
 1. **能力与规范发现**：先调用 `get_capabilities` 获取 PEV.Core 3.0.0 candidate 的全部 14 项能力、10 个控制键、白名单原生事件、14 种参数类型、沙箱预算、意图决策矩阵与 7 个官方示例索引；按需调用 `get_reference(topic)`（支持 `overview` / `manifest` / `script-api` / `native-contracts` / `studio-workflow` / `cookbook`）或直接读取 MCP Resources（`pev://spec/<topic>`）。内置 MCP Prompts `design_event` 与 `audit_event` 可直接引导 Agent 先与用户对齐意图再动手创作或逐项审查。离线 AI 参考（含冻结版 Contracts 声明）同步打包在 `AI-EVENT-SPEC.md`（仓库位于 [docs/AI-EVENT-SPEC.md](../docs/AI-EVENT-SPEC.md)，索引见 [llms.txt](../llms.txt)）。
 2. **创建或导入工程**：调用 `list_projects`、`create_project`（传 `name`、`packageId`、`template`：`pulse` / `shake` / `spectrum` / `blank` / `showcase`），或 `import_package`（传 `name` 和 `example` 或 `base64`）。`open_project` 返回工程与 `revision`。
 

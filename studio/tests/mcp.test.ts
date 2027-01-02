@@ -45,6 +45,8 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.ok(Array.isArray(capabilities.controlKeys) && capabilities.controlKeys.length === 10)
   assert.ok(Array.isArray(capabilities.nativeActions) && capabilities.nativeActions.length === 3)
   assert.ok(Array.isArray(capabilities.referenceTopics) && capabilities.referenceTopics.length === 6)
+  assert.equal(capabilities.skill, 'skills/pev-event-creator/SKILL.md')
+  assert.equal(capabilities.authoringProtocol, 'grilling-interview-then-build')
 
   const { resources } = await client.listResources()
   assert.equal(resources.length, 6)
@@ -61,6 +63,10 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.deepEqual(prompts.map(p => p.name).sort(), ['audit_event', 'design_event'])
   const designPrompt = await client.getPrompt({ name: 'design_event', arguments: { idea: 'BPM-synced neon pulse' } })
   assert.ok(designPrompt.messages.length >= 1)
+  for (const language of ['zh-CN', 'en', 'ja', 'ko']) {
+    const localized = await client.getPrompt({ name: 'design_event', arguments: { idea: 'BPM-synced pulse', language } })
+    assert.match(JSON.stringify(localized.messages), new RegExp('response language = ' + language))
+  }
   const auditPrompt = await client.getPrompt({ name: 'audit_event', arguments: { projectName: 'Test' } })
   assert.ok(auditPrompt.messages.length >= 1)
 

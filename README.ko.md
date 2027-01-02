@@ -1,116 +1,94 @@
-# ADOFAI Custom Events (`PEV.Core 3.0.0`)
-
-> **상태(2027-01-02):** 이전 `v3.0.0` Release는 철회되었고, `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스용으로 예약되어 있습니다. 오래된 `LTS-SPEC.md` / `FINAL-LTS-VERDICT.md`는 역사적 스냅샷이며 현재의 약속이 아닙니다. GitHub Latest는 여전히 역사적 빌드 `lts-2.1.0`이며 그 Studio에는 기본 활성화된 구형 `simulate_script`가 포함되어 있어 지원 또는 보안 권장 빌드가 아닙니다. `v3.0.0-rc.1`은 역사적 프리릴리스이며 **새 채보와 기존 채보 모두 지원되지 않습니다**. 영향을 받는 이벤트를 삭제하고 다시 추가하세요. 자세한 내용은 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md).
-
+<p align="center">
+  <img src="./docs/assets/readme-banner.svg" alt="PEV — A Dance of Fire and Ice를 위한 프로그래머블 이벤트" width="100%"/>
+</p>
 
 <p align="center">
-  <a href="./README.md">English</a> |
-  <a href="./README.zh-CN.md">简体中文</a> |
-  <a href="./README.ja.md">日本語</a> |
+  <a href="./README.md">English</a> ·
+  <a href="./README.zh-CN.md">简体中文</a> ·
+  <a href="./README.ja.md">日本語</a> ·
   <strong>한국어</strong>
 </p>
 
-**Programmable Events Core(`PEV.Core`)** 는 *얼음과 불의 춤(A Dance of Fire and Ice)* 을 위한 **구체적인 기능을 일절 포함하지 않는 순수 마이크로코어 모드**입니다. 자체 완결형 `.event` 패키지를 공식 레벨 에디터와 플레이 런타임에 자연스럽게 결합하는 순수 기반 메커니즘만 제공합니다.
+<p align="center">
+  <em>Programmable Events Core — ADOFAI 이벤트를 네이티브처럼 자연스럽고 깨끗하게, 채보와 함께.</em>
+</p>
 
----
+> [!IMPORTANT]
+> **상태: 3.0.0 후보 버전 — 미출시, LTS 아님.** 이전 `v3.0.0` Release는 철회되었고 `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스를 위해 예약되어 있습니다. GitHub Latest는 여전히 과거 `lts-2.1.0`이며 그 Studio는 예전 기본 활성 `simulate_script`를 포함합니다. `v3.0.0-rc.1`도 과거 프리릴리스로 **기존 채보를 지원하지 않습니다**. 자세한 내용은 [Known Issues](./docs/KNOWN-ISSUES.md)와 [현재 실기 증거](./docs/evidence/2027-01-02-current/README.md)를 참고하세요.
 
-## 핵심 설계 철학
+## Agent에게 이벤트 제작 맡기기
 
-- **코어 내 구체 기능 제로**: `PEV.Core` 는 노이즈 필드, 비디오 디코딩, FFmpeg, 컬러 그레이딩, LUT, 커브, 블랙홀 등의 개념을 전혀 알지 못합니다. 모든 개별 기능은 각 `.event` 패키지 내부에 100% 독립적으로 구현됩니다.
-- **네이티브 우선 기생**: 커스텀 시각 오브젝트는 공식 `AddDecoration` 항목으로 동작하므로 드래그, 크기 조절, 회전, 깊이, `MoveDecorations`, 다중 선택, 일괄 복제, `Ctrl+Z` / `Ctrl+Y`(실행 취소/다시 실행)를 그대로 지원합니다. 제어 이벤트 역시 바닐라 호환 형식으로 안전하게 저장됩니다.
-- **깔끔한 패널과 플레이어 소유 네이티브 속성**: 네 가지 오브젝트 모두 네이티브 `tag` 끝에 `pev3:<base64url>` 토큰을 저장하며, PEV 는 입력창·목록·`decorationTag`·`gameObject.name`·`IParamSnapshot.Tag` 에서 이를 완전히 제거합니다. PEV 호스트는 더 이상 `decorationImage` / `maskingTarget` 을 강제로 숨기지 않지만(프로브 `shown_when_Mask=True`), **일부 공식 매니페스트는 여전히 `hideNative` 로 네이티브 속성을 숨깁니다** (BlackHole: `blendMode/maskingType/maskingTarget`, Video: `maskingType/maskingTarget/syncFloorDepth`, NoiseField: `blendMode`). 이 “완전 반환”과의 알려진 충돌은 [KNOWN-ISSUES.md](./docs/KNOWN-ISSUES.md) 에 기록되어 있으며 구현 또는 명시적 예외 승인이 필요합니다. 이전 `pev2:` 는 읽기 호환되며 저장 시 자동 이전됩니다.
-- **채보별 로드**: `.event` 파일은 채보 폴더에 두고 외부 파일은 내보내기 목록에 명시합니다.
-- **이중 티어 `.event` 구조**:
-  - **라이트 티어 (`JSON + JS`)**: 컴파일 불필요, 수 KB 크기이며 보안 샌드박스(Jint)에서 확인 창 없이 즉시 실행됩니다.
-  - **네이티브 티어(C# `.dll`)**: 승인된 코드는 게임과 같은 프로세스에서 실행됩니다. 신뢰하는 출처의 지문만 승인하세요. **현재 신뢰는 로컬 SHA-256 지문 TOFU 허용 목록이며 발행자 서명이 아니고 스크립트·에셋·엔트리 선언을 포함하지 않습니다**([SECURITY.md](./SECURITY.md) 참조).
-
----
-
-## 7대 직교 인터페이스 (`PEV.Contracts`)
-
-`PEV.Contracts.dll` 은 7가지 이벤트 인터페이스와 별도로 설치한 UMM 모듈을 위한 [객체 등록 API](./src/PEV.Contracts/Objects/ObjectContracts.cs)를 제공합니다.
-
-1. **영속성 및 식별** (`PEV.Contracts.Storage`): 액션은 `EditorComment(@PEV2)`, 네 가지 오브젝트는 `pev3:` 태그 캐리어, 고유 UID, 이전 `pev2:` 자동 이전, 불변 스냅샷 복제.
-2. **패키지·가상 에셋·신뢰 게이트** (`PEV.Contracts.Packages`): 채보 단위 격리 로딩, ZIP 가상 파일 시스템, `(packageId, sha256)` 기반 Mono 어셈블리 캐시, SHA-256 승인 및 오류 격리.
-3. **에디터·커스텀 위젯 슬롯·Undo/Redo 트랜잭션** (`PEV.Contracts.Editor`): 패널 항목 숨김/주입, `IInspectorWidget` 커스텀 UI 슬롯, 원자적 `Ctrl+Z` / `Ctrl+Y` 동기화.
-4. **타임라인 및 결정론적 수명 주기** (`PEV.Contracts.Lifecycle`): 컴파일, 세션 시작, 타일 트리거, 프레임/후처리 업데이트, 일시정지/재개, 결정론적 되감기(Rewind), 해제.
-5. **게임 월드 브리지** (`PEV.Contracts.Game`): 타일 지오메트리, BPM/컨덕터 시계, 행성, 플레이 통계, 장식, 입력, 실시간 시그널, 컴파일 단계 공식 이벤트 생성.
-6. **시청각 및 오버레이 출력** (`PEV.Contracts.Output`): 장식 비주얼 핸들, 범용 카메라 포스트프로세싱 패스, `scrConductor` 동기화 오디오/DSP 및 FFT 스펙트럼, 오버레이 캔버스.
-7. **실행 및 다중 이벤트 충돌 중재** (`PEV.Contracts.Arbitration`): 가산 합성 카메라 채널, 우선순위 기반 오류 격리 후처리 체인, 배경음악 덕킹 중재, 우선순위 제어 오버라이드 스택, 라이트 티어 JS 샌드박스(`pev.*`).
-
----
-
-## 공식 `.event` 패키지
-
-현재 빌드는 `dist/release-3.0.0/`에 Core ZIP, Studio ZIP, 일곱 패키지, `SHA256SUMS.txt`를 생성합니다. 기존 채보의 원래 패키지는 유지하세요.
-
-| 패키지 | 티어 | 설명 |
-|---|---|---|
-| `CameraWarp.event` | 라이트 (JS) | 이징 지원 공식 플래시 + 합성 가능한 카메라 흔들림 |
-| `ScreenShake.event` | 라이트 (JS) | 대상 타일 지정 및 변속 BPM 연동 감쇠 화면 흔들림 |
-| `Pulse.event` | 라이트 (JS) | 부드러운 페이드 인/아웃 펄스 오버레이 효과 |
-| `BlackHole.event` | 네이티브 (C#) | 장식 깊이 연동 중력 렌즈 (GPU Compute + CPU 폴백) |
-| `ColorGrading.event` | 네이티브 (C#) | 4-Way 컬러 휠, RGB/색상 커브, 8밴드 HSL, `.cube` LUT, 실시간 스코프, 타임라인 크로스페이드 지원 풀스크린 색보정 |
-| `Video.event` | 네이티브 (C#) | 장식 비디오 재생 (Fit/Fill/Stretch, 구간 트림/루프/마지막 프레임 유지, DSP 동기화, FFmpeg 자동 변환 캐시) |
-| `NoiseField.event` | 네이티브 (C#) | 다중 깊이 GPU 노이즈 필드 (`pev.noise-field` + 상태 전환 `pev.noise-field-state`): 경계 파동, 외곽 발광, 커스텀 색상, 행성 접촉 파문 |
-
----
-
-## 설치 및 사용 방법
-
-1. *얼음과 불의 춤(ADOFAI)* 에 [Unity Mod Manager(UMM)](https://www.nexusmods.com/site/mods/21) 을 설치합니다.
-2. **새로 로컬 빌드한** `dist/release-3.0.0/PEV.Core-3.0.0.zip`을 UMM의 **Mods** 탭에 끌어다 놓습니다. `v3.0.0` 정식 버전은 아직 발표되지 않았습니다. 오래된 캐시나 철회된 3.0.0 압축 파일은 사용하지 마세요. 공개된 버전은 [GitHub Releases](https://github.com/ShakeCrane/ADOFAI-Custom-Events/releases)를 참조하세요.
-3. 채보에 사용할 `.event` 파일들을 `level.adofai` 와 같은 폴더에 넣고 에디터에서 채보를 엽니다.
-4. 라이트 티어 `.event` 는 즉시 자동 로드되며, 네이티브 티어 `.event` 는 처음 로드할 때 이벤트 이름과 SHA-256 지문을 한 번 승인하면 이후부터 묻지 않고 바로 실행됩니다.
-
----
-
-## 저장소 구조
+아래 프롬프트를 유능한 Agent에게 복사하세요. 저장소의 **`pev-event-creator`** skill을 설치해 호출하는 입구일 뿐이며, grilling 인터뷰부터 제작까지의 기술적 세부 사항은 모두 skill 안에 들어 있습니다.
 
 ```text
-src/
-├── PEV.Contracts/        # Event v2 + Object v1 (PEV.Contracts.dll)
-├── PEV.Core/             # 구체 기능 제로 순수 마이크로코어 (PEV.Core.dll)
-├── PEV.EventSDK/         # .event 제작자용 외부 오픈소스 보조 라이브러리
-├── Events/               # 공식 7종 자체 완결 .event 소스 코드
-└── UnityShaders/         # HLSL / Compute / Unity 셰이더 소스
-template-events/          # 바로 사용 가능한 패키징 완료 2.0 .event 파일
-tools/                    # 패키저, 릴리스 빌더, 순수성 검사, 셰이더 번들 도구
-docs/                     # 아키텍처 베이스라인, 개발 가이드, 서드파티 라이선스
+이 저장소 `skills/pev-event-creator/` 폴더의 `pev-event-creator` skill을 당신의 스킬 디렉터리에 설치한 뒤, 그 skill의 grilling 모드로 제 요구를 인터뷰하고 PEV용 ADOFAI 커스텀 이벤트를 만들어 주세요. 한국어로 답하고, 제가 설계를 확인하기 전에는 코드를 작성하거나 빌드하지 마세요.
 ```
 
----
+이 skill은 PEV Studio 패키지의 `PEV.Studio/skills/pev-event-creator/`에도 포함되어 있습니다 — [Skill 및 설치](./skills/README.md). 비주얼 에디터로 만들고 싶다면 [PEV Studio](./studio/README.md)를 여세요.
 
-## 소스 빌드 및 테스트
+## 빠른 시작
 
-요구 환경: .NET SDK (`net48`), Python 3.11+, Node.js 22.18+ 및 npm, UMM 0.33.0.0(검증된 버전)이 설치된 ADOFAI r152.
+**플레이어**
+1. *A Dance of Fire and Ice*에 Unity Mod Manager를 설치합니다.
+2. 로컬에서 빌드한 `PEV.Core-3.0.0.zip`을 UMM **Mods**에서 설치합니다. 캐시/철회된 3.0.0 아카이브나 공개된 예전 Latest/rc.1은 사용하지 마세요.
+3. 채보에 필요한 `.event`를 `level.adofai`가 있는 폴더에 둡니다. 스크립트 이벤트는 즉시 실행되고, 네이티브 이벤트는 처음 한 번 SHA-256 지문 승인을 요청합니다.
+
+**빌더** — .NET SDK(net48), Python 3.11+, Node.js 22.18+ 및 npm, ADOFAI r152 + UMM 0.33.0.0.
 
 ```powershell
-# 1. Jint / Acornima 의존성 복원
 python tools/restore_dependencies.py
-
-# 2. Studio 빌드/테스트 의존성 설치(체크아웃당 한 번)
-cd studio
-npm ci
-cd ..
-
-# 3. 새 디렉터리에 Core + Studio + 공식 7종 .event + SHA256SUMS.txt 빌드
-python tools/build_release.py --game-dir "D:\Program Files (x86)\Steam\steamapps\common\A Dance of Fire and Ice"
-
-# 4. 코어 순수성 검증(코어/계약 내 기능 용어 0건) 및 패키지 유효성 테스트 실행
+cd studio; npm ci; cd ..
+python tools/build_release.py --game-dir "<ADOFAI 설치 경로>"
 python tools/test_v2_suite.py
 ```
 
-`build_release.py`는 스테이징 디렉터리에서 빌드하고 Studio ZIP에 방금 빌드한 7개 패키지가 포함됐는지 검증합니다. `--out`이 비어 있지 않으면 오래된 산출물과 섞이지 않도록 거부합니다. 새 경로를 지정하거나 `--replace`로 전체를 다시 빌드하세요. 이벤트 패키지를 변경한 뒤에는 `--sync-templates`로 갱신하고 `template-events/`를 커밋한 다음 깨끗한 체크아웃에서 릴리스하세요.
+릴리스 진입점은 깨끗한 트리에서 Core ZIP, Studio ZIP, 공식 `.event` 7종, `SHA256SUMS.txt`를 `dist/release-3.0.0/`에 생성합니다. 자세한 절차는 아래 [도구함과 문서](#도구함과-문서)를 보세요.
 
----
+## PEV 구조
 
-## 문서 및 라이선스
+<p align="center">
+  <img src="./docs/assets/readme-flow.svg" alt="PEV 아키텍처: Studio와 채보-로컬 .event가 PEV.Core로 들어가고 PEV.Host.ADOFAI가 게임에 적응" width="100%"/>
+</p>
 
-- [2.1 시기 역사 검증 기록(3.0 검증 아님, 중국어)](./docs/LTS-VERIFICATION.md)
-- [PEV.Core 2.0 베이스라인 및 검증 보고서 (역사 기록, 중국어)](./docs/CORE-BASELINE.md)
-- [PEV 2.0 `.event` 개발 가이드 (중국어)](./docs/EVENT-DEVELOPMENT-GUIDE.md)
-- [AI & MCP 이벤트 제작 완전 명세](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt)
-- [PEV Studio · 이벤트 공방 & MCP](./studio/README.md)
-- [서드파티 라이선스](./docs/third-party/README.md)
-- 라이선스: [LICENSE](./LICENSE)
+- **기능 없는 경량 코어** — 저장, UID, 로딩, 신뢰 격리, 수명주기, 최소 중재만 담당합니다. 노이즈 필드, 비디오, 컬러 그레이딩, 블랙홀 같은 구체적 효과는 모두 각자 `.event`에 있으며 `PEV.Core`에 하드코딩되지 않습니다.
+- **네이티브 우선** — 액션은 네이티브 타일 이벤트에, 장식은 `AddDecoration` / `AddParticle` / `AddText` / `AddObject` 네이티브 행에 붙어 드래그, 변형, 깊이, 복제, 실행 취소/재실행, 내보내기를 게임 원래 능력으로 누립니다.
+- **플레이어에게 깨끗하게** — `pev3:` 캐리어 토큰 하나만 네이티브 `tag` 끝에 두고 입력창, 목록, 오브젝트 이름, 태그에서 제거합니다. 패키지가 없으면 읽기 전용 무손실 레코드로 남습니다.
+- **안정적인 개발자 언어** — [Translator Contract](./docs/TRANSLATOR-CONTRACT.md)는 추가만 허용하며, 게임 고유 적응은 `PEV.Host.ADOFAI`에 모읍니다.
+- **2계층** — 대부분의 효과는 `script`(Jint JS, 신뢰 창 없음). GPU, 오디오, 에디터, 네이티브 오브젝트 능력이 꼭 필요할 때만 `native` / `hybrid` C#을 씁니다.
+- **알려진 약속 충돌(솔직한 공개)** — PEV 호스트는 더 이상 `decorationImage`/`maskingTarget`을 강제로 숨기지 않지만, 일부 공식 manifest는 여전히 `hideNative`로 네이티브 항목을 숨깁니다(BlackHole: `blendMode/maskingType/maskingTarget`; Video: `maskingType/maskingTarget/syncFloorDepth`; NoiseField: `blendMode`). 구현 또는 유지보수의 명시적 예외 승인이 필요하며 [KNOWN-ISSUES](./docs/KNOWN-ISSUES.md)에 기록되어 있습니다.
+
+## 공식 이벤트 패키지
+
+| 패키지 | 계층 | 보여 주는 것 |
+|---|---|---|
+| `CameraWarp.event` | 라이트 · JS | 네이티브 이징 카메라 이동과 플래시 |
+| `ScreenShake.event` | 라이트 · JS | 대상 타일 BPM을 반영한 카메라 셰이크 |
+| `Pulse.event` | 라이트 · JS | 수명주기가 제한된 부드러운 펄스 오버레이 |
+| `BlackHole.event` | 네이티브 · C# | 깊이를 반영한 중력 렌즈 장식 |
+| `ColorGrading.event` | 네이티브 · C# | 커브, LUT, 스코프, 에디터 위젯이 있는 전체 화면 그레이딩 |
+| `Video.event` | 네이티브 · C# | 장식 기반 비디오 플레인, 내보내기, FFmpeg 캐시 |
+| `NoiseField.event` | 네이티브 · C# | 다중 깊이 GPU 노이즈 필드 + 상태 액션 |
+
+일곱 패키지는 모두 자체 완결 `.event`입니다. 업그레이드 시 기존 채보가 쓰는 패키지는 고정해 보관하세요. 하이브리드 예시는 [Studio Showcase](./studio/SHOWCASE.md)를 참고하세요.
+
+## 도구함과 문서
+
+| 여기서 시작 | 내용 |
+|---|---|
+| [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) | 이름, 의미, 추가 전용 변경을 규정하는 유일한 최상위 약속. |
+| [AI & MCP 이벤트 제작 규격](./docs/AI-EVENT-SPEC.md) · [llms.txt](./llms.txt) | manifest, `pev.*` 스크립트 API, 네이티브 `PEV.Contracts`, MCP 워크플로, Cookbook. |
+| [PEV Studio & MCP](./studio/README.md) | 비주얼 이벤트 공방, 내장 템플릿, MCP 서버, 네이티브 빌드. |
+| [Agent Skill: pev-event-creator](./skills/pev-event-creator/SKILL.md) | 설치 가능한 grilling 우선 워크플로. 기술 참고 문서 포함. |
+| [문서 거버넌스](./docs/DOCUMENTATION-GOVERNANCE.md) | MCP/문서 4개 언어 동기화와 검토 체크리스트. |
+| [Known Issues](./docs/KNOWN-ISSUES.md) | 솔직한 현황, 남은 차단 요인, 후보 게이트. |
+| [현재 증거](./docs/evidence/2027-01-02-current/README.md) | 후보 해시, 실기 호환/노이즈 프로브 리포트, 증거 한계. |
+| [이벤트 개발 가이드](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | 제작과 패키징 실무. |
+| [보안](./SECURITY.md) · [제3자 고지](./docs/third-party/README.md) · [라이선스](./LICENSE) | 신뢰 모델, 한계, 저작자 표시, MIT 라이선스. |
+
+### 빌드 및 테스트 참고
+
+- `build_release.py`는 모든 산출물을 스테이징하고 무시된 빌드 출력을 제거하며, lockfile에서 Studio 의존성을 재설치하고 `docs/third-party` 고지 허용 목록, 내장 템플릿/AI 규격/열거 카탈로그를 검증합니다. `RELEASE DIR READY`는 깨끗한 트리에서만 출력되며 더티/`--allow-dirty` 빌드는 비릴리스 후보로 표시됩니다.
+- `python tools/test_v2_suite.py`는 이벤트 runtime DLL 빌드가 먼저 필요합니다. Core 테스트는 저장소 루트에서, Studio는 `npm test`(네이티브 빌드 테스트는 `ADOFAI_GAME_DIR`)로 실행합니다.
+- 이 저장소는 지속 감사 중인 후보 버전입니다. 초록 테스트를 릴리스 증거로 보기 전에 [Known Issues](./docs/KNOWN-ISSUES.md)를 읽어 주세요.
+
+<p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · 3.0.0 후보</sub></p>

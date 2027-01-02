@@ -433,16 +433,18 @@ def collect_files(src_dir: str) -> dict[str, str]:
     sensitive_names = {
         "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "id_ecdsa_sk", "id_ed25519_sk",
         "id_rsa.txt", "private-key.txt", "credentials.json", "secrets.json",
-        "service-account.json", "token.json",
+        "service-account.json", "service_account.json", "token.json", "client_secret.json",
+        "credentials", "private_key.txt", "server.p8", "server.keystore", "backup.kdb",
     }
     hidden_mask = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
     def excluded_name(name: str) -> bool:
         lower = name.lower()
         return (name.startswith(".") or lower.endswith(dev_suffixes) or
-                lower.endswith(secret_suffixes) or bool(re.search(r"\.log(?:\.\d+)?$", lower)) or
-                ".env." in lower or lower.startswith(("id_rsa.", "id_dsa.", "id_ecdsa.", "id_ed25519.")) or
-                lower in sensitive_names or lower.startswith("unity_lic"))
+                lower.endswith(secret_suffixes) or
+                bool(re.search(r"\.log(?:\.\d+(?:\.[a-z0-9]+)?|\.(?:old|gz|bz2|xz|zip|txt)|\.\d{4}-\d{2}-\d{2})?$", lower)) or
+                ".env." in lower or lower.startswith(("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")) or
+                lower in sensitive_names or lower.startswith(("unity_lic", "private_key", "client_secret", "service_account")))
 
     def visible(info: os.stat_result) -> bool:
         return not (getattr(info, "st_file_attributes", 0) & hidden_mask)
@@ -462,8 +464,10 @@ def collect_files(src_dir: str) -> dict[str, str]:
         for name in sorted(names):
             full = os.path.join(root, name)
             rel = norm_rel(os.path.relpath(full, src_dir))
+            if excluded_name(name):
+                continue
             info = _check_entry(full)
-            if excluded_name(name) or not visible(info):
+            if not visible(info):
                 continue
             if not stat.S_ISREG(info.st_mode) or info.st_size > 64 * MIB:
                 raise ValueError(f"not a regular file or exceeds 64 MiB: {rel}")

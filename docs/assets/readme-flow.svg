@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 430" role="img" aria-label="PEV architecture flow">
+  <defs>
+    <linearGradient id="card" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1b2238"/>
+      <stop offset="1" stop-color="#121a2c"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#ffb347"/>
+    </marker>
+    <marker id="arrow2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path d="M0 0 L10 5 L0 10 z" fill="#59d6ff"/>
+    </marker>
+  </defs>
+  <rect width="1200" height="430" rx="22" fill="#0e1320"/>
+  <g font-family="Segoe UI, Inter, Arial, sans-serif">
+    <text x="44" y="52" font-size="14" font-weight="700" fill="#6f80aa" letter-spacing="2">PEV ARCHITECTURE</text>
+    <text x="44" y="82" font-size="24" font-weight="700" fill="#ffffff">One chart-local package. One stable contract. Native game behavior.</text>
+
+    <rect x="44" y="122" width="240" height="118" rx="16" fill="url(#card)" stroke="#3b4b73"/>
+    <text x="64" y="156" font-size="12" font-weight="700" fill="#59d6ff">AUTHORING</text>
+    <text x="64" y="186" font-size="21" font-weight="700" fill="#ffffff">PEV.Studio + MCP</text>
+    <text x="64" y="212" font-size="14" fill="#aab8da">Visual graphs · native panels</text>
+    <text x="64" y="228" font-size="14" fill="#aab8da">AI skill · validation · build</text>
+
+    <rect x="44" y="268" width="240" height="104" rx="16" fill="url(#card)" stroke="#3b4b73"/>
+    <text x="64" y="300" font-size="12" font-weight="700" fill="#ffcf8a">DISTRIBUTION</text>
+    <text x="64" y="330" font-size="21" font-weight="700" fill="#ffffff">.event next to chart</text>
+    <text x="64" y="355" font-size="14" fill="#aab8da">Self-contained · chart-local</text>
+
+    <rect x="360" y="122" width="230" height="250" rx="16" fill="url(#card)" stroke="#ffb347"/>
+    <text x="380" y="156" font-size="12" font-weight="700" fill="#ffb347">KERNEL</text>
+    <text x="380" y="192" font-size="28" font-weight="800" fill="#ffffff">PEV.Core</text>
+    <text x="380" y="222" font-size="14" fill="#aab8da">lossless storage + UID</text>
+    <text x="380" y="244" font-size="14" fill="#aab8da">loading + trust isolation</text>
+    <text x="380" y="266" font-size="14" fill="#aab8da">native mounting + lifecycle</text>
+    <text x="380" y="288" font-size="14" fill="#aab8da">minimal conflict arbitration</text>
+    <rect x="380" y="316" width="190" height="30" rx="15" fill="#2b2318" stroke="#6b5433"/>
+    <text x="396" y="336" font-size="12" font-weight="700" fill="#ffcf8a">NO CONCRETE EFFECTS INSIDE</text>
+
+    <rect x="666" y="122" width="230" height="250" rx="16" fill="url(#card)" stroke="#59d6ff"/>
+    <text x="686" y="156" font-size="12" font-weight="700" fill="#59d6ff">ADAPTER</text>
+    <text x="686" y="192" font-size="25" font-weight="800" fill="#ffffff">PEV.Host.ADOFAI</text>
+    <text x="686" y="222" font-size="14" fill="#aab8da">game + Unity + Harmony</text>
+    <text x="686" y="244" font-size="14" fill="#aab8da">native carriers &amp; panels</text>
+    <text x="686" y="266" font-size="14" fill="#aab8da">render &amp; audio surfaces</text>
+    <text x="686" y="288" font-size="14" fill="#aab8da">version-bound translation</text>
+    <rect x="686" y="316" width="190" height="30" rx="15" fill="#132733" stroke="#2c6077"/>
+    <text x="698" y="336" font-size="12" font-weight="700" fill="#8fe4ff">ONLY THIS SIDE CHANGES ON UPDATES</text>
+
+    <rect x="962" y="122" width="194" height="250" rx="16" fill="url(#card)" stroke="#7a89b3"/>
+    <text x="982" y="156" font-size="12" font-weight="700" fill="#cdd7f5">GAME</text>
+    <text x="982" y="198" font-size="34" font-weight="800" fill="#ffffff">ADOFAI</text>
+    <text x="982" y="232" font-size="15" fill="#aab8da">r152 tested</text>
+    <text x="982" y="256" font-size="15" fill="#aab8da">native editor</text>
+    <text x="982" y="280" font-size="15" fill="#aab8da">native runtime</text>
+    <text x="982" y="330" font-size="13" fill="#7f8eb5">drag · undo · export</text>
+
+    <path d="M284 184 C318 184 326 184 360 184" stroke="#ffb347" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+    <path d="M590 184 C624 184 632 184 666 184" stroke="#ffb347" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+    <path d="M896 184 C926 184 934 184 962 184" stroke="#ffb347" stroke-width="3" fill="none" marker-end="url(#arrow)"/>
+    <path d="M284 318 C320 318 326 320 360 320" stroke="#59d6ff" stroke-width="2.5" fill="none" stroke-dasharray="7 7" marker-end="url(#arrow2)"/>
+    <text x="44" y="410" font-size="13" fill="#8796bc">Contract 1 is additive-only. Native escape hatch is game-version-bound. Candidate status and known gaps: docs/KNOWN-ISSUES.md.</text>
+  </g>
+</svg>

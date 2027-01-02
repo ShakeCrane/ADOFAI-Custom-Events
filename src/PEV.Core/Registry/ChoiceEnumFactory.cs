@@ -102,7 +102,8 @@ namespace PEV.Registry
                         needed.Add(identity);
                 }
             }
-            if (Types.Count + planned.Count + needed.Count > MaxEnumTypes)
+            int pendingCount = planned.Count(id => !Types.ContainsKey(id));
+            if (Types.Count + pendingCount + needed.Count > MaxEnumTypes)
             {
                 error = "Choice 下拉类型预算已满，已隔离该事件包（其他事件包不受影响）";
                 return false;

@@ -11,9 +11,9 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
-if (args.Length != 2)
+if (args.Length != 2 && args.Length != 3)
 {
-    Console.Error.WriteLine("usage: HostEnumCatalog <ADOFAI Managed directory> <output.json>");
+    Console.Error.WriteLine("usage: HostEnumCatalog <ADOFAI Managed directory> <output.json> [game-label]");
     return 2;
 }
 

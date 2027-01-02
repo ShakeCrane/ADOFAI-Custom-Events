@@ -1,0 +1,69 @@
+# Core Rules Reference (PEV 3.0.0 candidate)
+
+Authoritative full spec: `docs/AI-EVENT-SPEC.md`; highest contract: `docs/TRANSLATOR-CONTRACT.md`; status/residuals: `docs/KNOWN-ISSUES.md`. This reference summarizes what the skill needs for authoring.
+
+## Status and promise
+
+3.0.0 is a **candidate**, not a released LTS. The developer language is Contract 1: names/semantics are additive-only; game-specific adaptation belongs to the Host adapter. Core still carries compatibility debt (see KNOWN); do not promise more than the docs do.
+
+## Two carrier kinds
+
+- `kind:"action"` — lives on a tile floor; persisted as an `EditorComment` row whose comment begins `@PEV2 ` followed by JSON. Good for triggered camera/audio/rule effects. `angleOffset` (if declared) must be `Float`.
+- `kind:"decoration"` — lives as a native decoration row; default `decoration.nativeType` is `AddDecoration`, optional `AddParticle`/`AddText`/`AddObject` (exact case). Payload is a trailing `pev3:<base64url>` token in native `tag`; `decoration.defaultTag` MUST be `""` or omitted. `decorationImage`/`maskingTarget`/`eventType`/`floor`/`active`/`visible`/`locked`/`selectTarget` and names starting `__pev` are reserved; `maskingTarget`/`decorationImage` additionally reserved on decorations. Do NOT add custom `groups` to decoration manifests (native family uses its own groups).
+
+## Tiers
+
+- `script` (Light): JS in Jint sandbox, zero compile/zero trust prompt. Prefer it. No CLR access, no Harmony, no arbitrary host filesystem.
+- `native`: C# DLL (`runtime/<Name>.dll` + `runtime.entryType`), requires user trust approval (local SHA-256 TOFU over DLLs only). Use for real native capabilities such as `ICameraPassHost`, GPU compute, custom native audio/judgment/editor widgets.
+- `hybrid`: JS + optional native DLL, same trust requirement.
+- `capabilities.required/optional`: script tier may only require `storage.*` and `runtime.stable-floor-order`; editor/export capabilities go in `optional`; `scope.export-only` is runtime-only and must not be declared in manifests.
+
+## Manifest schema 2 essentials
+
+```json
+{
+  "schema": 2,
+  "packageId": "com.author.effect",
+  "version": "1.0.0",
+  "name": {"en": "My Effect", "zh-CN": "我的效果", "ja": "マイ効果", "ko": "내 효과"},
+  "runtime": {"tier": "script", "script": "script/main.js"},
+  "params": []
+}
+```
+
+Multi-event packages use `"events":[{...}]`; top-level event fields may be shared. Package/event IDs are stable lowercase namespaced identifiers, no whitespace/control/slash/colon; `pev.missing` reserved.
+
+Manifest parameter types (only these plus `Enum:<Name>`): `Float`, `Int`, `Rating`, `Bool`, `String`, `LongString` (`Text` legacy alias), `Color`, `Choice`, `Enum:<Name>`, `Tile`, `Vector2`, `FloatPair`, `File`, `Note`.
+
+- `Float`: finite Single-range number; `min/max` allowed only here/FloatPair (finite Single range); `Unit` string.
+- `Int`: exact JSON integer in Int32; `min/max` exact Int32.
+- `Rating`: finite number that host `Convert.ToInt32` can round into Int32; `min/max` exact Int32.
+- `Bool`: boolean.
+- String/LongString/Color/File: strings. `File` always gets host `fileType` (fileKind, default Audio). Studio additionally checks hex color and safe chart-relative paths.
+- `Vector2`: `[x,y]` finite numbers; min/max rejected.
+- `FloatPair`: `[a,b]` finite numbers; **default is required**; min/max finite Single range.
+- `Tile`: `[intOffset, "Start"|"ThisTile"|"End"]` exact case; bounds Int32.
+- `Choice`: 1..64 unique option keys matching `^[A-Za-z_][A-Za-z0-9_]{0,63}$`, not `value__`; default exactly matches a key. Options are strings or `{value,label}`; present non-null object `value` must be string (Core/pack ignore null/missing/empty entries; Studio flags them). No min/max. Process-wide dynamic enum budget is 4096 distinct (options order + labels); chart loader preflights per package and isolates over-budget packages without consuming slots. Order changes create a new type.
+- `Enum:<Name>`: exact member name or defined integer; numeric strings/floats/combinations rejected; default optional only if 0 is defined. Aliases `Ease`, `ParticleArcMode`; full names or assembly-qualified names supported; unqualified simple names are limited to stable allowlist (`DecPlacementType`, `LevelEventType`, `TileRelativeTo`, `DayOfWeek`) and duplicate full names (`System.ExceptionResource`/`Argument`) need assembly qualifier. Unknown/unresolved/non-enum rejected. Legacy unparseable AQN accepted only with valid options/default fallback Choice.
+- `Note`: read-only localized banner; uses `text`/`note` locale map; no runtime value.
+
+Ordering/metadata: `order` Int32 or null; `hidden` boolean or null; `unit`/`group`/`fileKind`/`fileType` string or null. Malformed types are manifest errors.
+
+## Visibility conditions
+
+`showIf`/`hideIf` are even arrays of `[paramName, compareValue, ...]`. As an object property, null is treated as omitted; array elements must be scalar (null/object/array rejected).
+
+- Declared parameter references only; decoration manifests may additionally reference undeclared native fields that **exist on that `nativeType` family** (r152 sets: AddDecoration 20, AddText 13, AddParticle 12, AddObject 11). E.g. AddParticle has no `opacity/tile/hitbox*`; AddText has no `tile/hitbox*`; AddObject has no `color/opacity/tile/hitbox*`.
+- `Int`/`Rating` targets require an Int32-compatible text; `Float` requires finite number text; `Bool` accepts exact `true`/`false`/`Enabled` (JSON booleans normalize lowercase); native `rotation/opacity/failHitboxRotation` are Float, `depth` is Int. Numeric JSON values are formatted invariant (locale independent).
+- PEV enforces strict AND across pairs for decoration owned rules (including Color/LongString conditions the host does not evaluate natively).
+
+## Assets, limits, and collection
+
+- Package ZIP: <=4096 entries, <=128 MiB expanded/compressed total, <=2 MiB directory, manifest <=2 MiB, script <=4 MiB, icon <=8 MiB, each file <=64 MiB, <=64 runtime DLLs with unique basenames.
+- Canonical `/` paths, no leading `/`, `..`, control chars or Windows device names; no symlinks/reparse points/hard links.
+- `pack_event.py` preserves arbitrary resource layouts (`shaders/`, `locales/`, `data/`, `Assets/`, extensionless `LICENSE`/`NOTICE`, `dialog.log.json` etc) and excludes dev artifacts, case-insensitive `bin/obj/.vs/__pycache__`, hidden/system entries, dotfiles, known secret/log/rotation/backup/cache suffixes and sensitive names. This is credential hygiene, not content DLP; never put secrets in assets.
+- `File` params describe chart-relative external files (e.g. videos); package-local assets are read through `IVirtualAssets`/`ScriptSandbox` APIs. Declare external sidecars via `IExportAssetProvider` when not represented by `File`.
+
+## Documentation and localization
+
+Manifest `name`, parameter `label`, option labels, groups, event names, Note text, decoration `listName` accept either plain strings or locale maps. Keys normalize: `en`/`English`, `zh-CN`/`zh`/`ChineseSimplified`, `zh-TW`/`ChineseTraditional`, `ja`/`Japanese`, `ko`/`Korean`. See `localization.md`.

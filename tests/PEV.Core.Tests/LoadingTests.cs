@@ -179,6 +179,18 @@ namespace PEV.Core.Tests
                 Assert(registerRejected && ChoiceEnumFactory.EmittedTypeCount == 4094 &&
                        !EventRegistry.TryGetById(publicBad.Id, out _),
                     "public RegisterAll bypassed Choice budget preflight or emitted before rejection");
+                var crossFirst = new EventManifest { Id = "pkg.crossFirst", PackageId = "pkg.crossFirst" };
+                crossFirst.Params.Add(Choice("p0", "Cross" + start + "A"));
+                EventRegistry.RegisterAll(new[] { crossFirst });
+                var crossSecond = new EventManifest { Id = "pkg.crossSecond", PackageId = "pkg.crossSecond" };
+                crossSecond.Params.Add(Choice("p0", "Cross" + start + "B"));
+                crossSecond.Params.Add(Choice("p1", "Cross" + start + "C"));
+                bool crossRejected = false;
+                try { EventRegistry.RegisterAll(new[] { crossSecond }); }
+                catch (InvalidOperationException) { crossRejected = true; }
+                Assert(crossRejected && ChoiceEnumFactory.EmittedTypeCount == 4094 &&
+                       !EventRegistry.TryGetById(crossSecond.Id, out _),
+                    "pending Choice reservations were not carried across RegisterAll calls");
 
                 var good = new EventManifest { Id = "pkg.good", PackageId = "pkg.good" };
                 good.Params.Add(Choice("one", "G" + start + "One"));

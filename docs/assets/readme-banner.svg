@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 260" role="img" aria-label="PEV — Programmable Events for A Dance of Fire and Ice">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10131f"/>
+      <stop offset="0.55" stop-color="#171b2e"/>
+      <stop offset="1" stop-color="#0d1524"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="0.5" stop-color="#ff6b6b"/>
+      <stop offset="1" stop-color="#59d6ff"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffb347"/>
+      <stop offset="1" stop-color="#ff6b6b"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="9" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <rect width="1200" height="260" rx="24" fill="url(#bg)"/>
+  <g opacity="0.28" stroke="#8da2d9" stroke-width="1">
+    <path d="M0 196 H1200 M0 220 H1200 M0 172 H1200" opacity="0.25"/>
+    <path d="M760 0 L650 260 M860 0 L750 260 M960 0 L850 260 M1060 0 L950 260 M1160 0 L1050 260" opacity="0.16"/>
+  </g>
+  <g transform="translate(86 130)" filter="url(#glow)">
+    <circle r="58" fill="none" stroke="url(#ring)" stroke-width="6" opacity="0.95"/>
+    <circle r="36" fill="none" stroke="#59d6ff" stroke-width="3" opacity="0.8" stroke-dasharray="7 9"/>
+    <path d="M0 -22 L20 0 L0 22 L-20 0 Z" fill="url(#accent)"/>
+    <circle r="7" fill="#10131f"/>
+  </g>
+  <text x="176" y="116" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="70" font-weight="800" letter-spacing="5" fill="#ffffff">PEV</text>
+  <text x="178" y="154" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="20" font-weight="600" fill="#cdd7f5">PROGRAMMABLE EVENTS FOR A DANCE OF FIRE AND ICE</text>
+  <rect x="178" y="180" width="208" height="34" rx="17" fill="#1e2742" stroke="#3c4c77"/>
+  <text x="196" y="202" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#ffcf8a">3.0.0 CANDIDATE</text>
+  <rect x="398" y="180" width="196" height="34" rx="17" fill="#12293a" stroke="#2b617d"/>
+  <text x="416" y="202" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="14" font-weight="700" fill="#8fe4ff">CONTRACT 1 · ABI v2</text>
+  <text x="824" y="90" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="16" font-weight="600" fill="#a9b7db">CORE</text>
+  <text x="824" y="122" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="26" font-weight="700" fill="#ffffff">LEAN CORE · NATIVE FEEL</text>
+  <text x="824" y="154" font-family="Segoe UI, Inter, Arial, sans-serif" font-size="15" fill="#9baad0">LEAN CORE · NATIVE FEEL · CHART-LOCAL PACKAGES</text>
+  <rect x="824" y="180" width="286" height="4" rx="2" fill="url(#accent)"/>
+</svg>

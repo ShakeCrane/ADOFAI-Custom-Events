@@ -32,6 +32,9 @@ namespace PEV.Registry
         private const int MinVirtual = 0x40000000;
         private const int MaxVirtual = 0x7ffffffe;
         private static readonly List<Action> Withdraw = new List<Action>();
+        // Pending Choice identities reserved by public RegisterAll until publish emits
+        // (or the chart/session is cleared). Filtered against Types at check time.
+        private static readonly HashSet<string> PendingChoiceReservations = new HashSet<string>(StringComparer.Ordinal);
         private static readonly Dictionary<LevelEventType, Sprite> OwnedIcons = new Dictionary<LevelEventType, Sprite>();
 
         public static IReadOnlyCollection<EventManifest> All => ById.Values;
@@ -76,6 +79,7 @@ namespace PEV.Registry
                 if (texture != null) UnityEngine.Object.Destroy(texture);
             }
             OwnedIcons.Clear(); ById.Clear(); TypeById.Clear(); ByType.Clear(); InfoByType.Clear();
+            PendingChoiceReservations.Clear();
             PEV.Core.HostRuntimeGateway.Runtime.EnumLabelsClearChart();
         }
 
@@ -98,10 +102,11 @@ namespace PEV.Registry
             }
             // Public registration/publish entry points must not bypass the per-package
             // process budget that ChartPackages applies before catalog activation.
-            var plannedChoices = new HashSet<string>(StringComparer.Ordinal);
+            var plannedChoices = new HashSet<string>(PendingChoiceReservations, StringComparer.Ordinal);
             foreach (var m in batch)
                 if (!ChoiceEnumFactory.TryReservePackage(new[] { m }, plannedChoices, out string choiceProblem))
                     throw new InvalidOperationException($"{m.Id}: {choiceProblem}");
+            PendingChoiceReservations.UnionWith(plannedChoices);
             foreach (var m in batch) ById[m.Id] = m;
         }
 

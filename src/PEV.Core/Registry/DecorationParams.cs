@@ -393,6 +393,23 @@ namespace PEV.Registry
             if (data == null || !data.TryGetValue(key, out var raw) || raw == null)
                 return false;
             string actual = raw.ToString();
+            var targetSpec = manifest?.Params?.FirstOrDefault(p => string.Equals(p.Name, paramName, StringComparison.Ordinal));
+            bool looksBoolean = raw is bool ||
+                (targetSpec != null && targetSpec.Type == "Bool") ||
+                ((string.Equals(actual, "True", StringComparison.OrdinalIgnoreCase) ||
+                  string.Equals(actual, "False", StringComparison.OrdinalIgnoreCase)) &&
+                 (expected == "true" || expected == "false" || expected == "Enabled"));
+            if (looksBoolean)
+            {
+                bool actualBool;
+                if (raw is bool b) actualBool = b;
+                else if (bool.TryParse(actual, out bool parsed)) actualBool = parsed;
+                else actualBool = string.Equals(actual, "Enabled", StringComparison.OrdinalIgnoreCase);
+                // Host ValueMatch treats only exact "true" and "Enabled" as true; PEV's
+                // strict AND evaluator normalizes JSON booleans to lowercase "true"/"false".
+                bool expectedBool = expected == "true" || expected == "Enabled";
+                return actualBool == expectedBool;
+            }
             return string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
         }
 
@@ -403,7 +420,9 @@ namespace PEV.Registry
             {
                 if (__instance == null) return;
                 if (!RulesByProperty.TryGetValue(__instance, out var rule)) return;
-                if (!__result) return;
+                // Owned injected rules use PEV's typed AND evaluator even when the host's
+                // ValueMatch returned false for a type it does not handle (Color, LongString,
+                // MinMaxGradient, ...). Missing/invalid references are rejected at parse time.
                 __result = EvaluateRule(rule, __0);
             }
         }

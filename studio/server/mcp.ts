@@ -36,9 +36,10 @@ const server = new McpServer({ name: 'pev-studio', version: STUDIO_VERSION }, {
   instructions: [
     `You are connected to PEV Studio ${STUDIO_VERSION} targeting PEV.Core ${CORE_VERSION} candidate (not LTS) (ABI v${CONTRACT_VERSION}, manifest schema ${MANIFEST_SCHEMA}).`,
     'Recommended workflow:',
+    '0. For guided authoring, the package bundles skills/pev-event-creator/SKILL.md. Install/read it and follow its grilling interview before writing code; respond in the user language (zh-CN, en, ja, ko are supported manifest locales).',
     '1. Call get_capabilities first; call get_reference(topic) (or read pev://spec/<topic> resources) before writing code: start with "overview", then "manifest" plus "script-api" or "native-contracts" as needed.',
-    '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), and rewind/preview expectations.',
-    '3. Prefer native ADOFAI parameters (Choice, Float, Bool, Color, Tile, Enum:Ease, File, Note) and standard decoration inheritance (defaultTag: "", scale [100,100] = 1x1 tile).',
+    '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), rewind/preview expectations, and requested localization.',
+    '3. Prefer native ADOFAI parameters (Choice, Float, Bool, Color, Tile, Enum:Ease, File, Note) and standard decoration inheritance (defaultTag: "", scale [100,100] = 1x1 tile); add localized names/labels for en/zh-CN/ja/ko when the user wants multi-language authoring.',
     '4. Always pass the latest project revision to every write/build call; preview edits with apply_changes(dryRun: true) before committing. On REVISION_CONFLICT, call open_project, review changes, merge, and retry.',
     '5. Run validate (which statically checks manifest rules and pev.* script APIs without running code). Then run simulate_graph for graphs and compile_graph to inspect generated JS. Do not call simulate_script by default: it is disabled because Node vm is NOT a security boundary. Only a human may explicitly opt in with PEV_STUDIO_ALLOW_UNSAFE_SIMULATION=1 for a self-authored or audited script; an agent must never enable it or request enabling it for imported/untrusted packages. Call build only after validation passes; set buildNative: true only for trusted C# sources when ADOFAI_GAME_DIR is configured.',
   ].join('\n'),
@@ -77,6 +78,8 @@ server.registerTool('get_capabilities', {
   templates: template.options,
   examples: example.options,
   exampleIndex: EXAMPLE_INDEX,
+  skill: 'skills/pev-event-creator/SKILL.md',
+  authoringProtocol: 'grilling-interview-then-build',
   nodes: catalog,
   scriptCapabilities: SCRIPT_CAPABILITIES,
   capabilities: CAPABILITIES,
@@ -134,7 +137,7 @@ server.registerPrompt('design_event', {
   argsSchema: {
     idea: text.describe('Natural-language description of the custom ADOFAI event the user wants to create'),
     preferNoPrompt: z.enum(['yes', 'no', 'auto']).optional().describe('Whether to prefer zero-prompt script tier over native C#'),
-    language: z.enum(['zh-CN', 'en']).optional().describe('Preferred response and primary label language'),
+    language: z.enum(['zh-CN', 'en', 'ja', 'ko']).optional().describe('Preferred response and primary label language'),
   },
 }, ({ idea, preferNoPrompt = 'auto', language = 'zh-CN' }) => ({
   description: 'Intent-aligned PEV 3.0.0 .event design and implementation workflow',
