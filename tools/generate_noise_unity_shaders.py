@@ -113,9 +113,9 @@ def main():
             grab = "GrabPass { }" if mode == "capture" else ""
             blend = "Blend One One" if disabled else "Blend One OneMinusSrcAlpha"
             # Stencil controls stay dormant at their default values. NoiseField's native mask
-            # clipping is done in NoiseFieldCoverage.compute: ApplyNativeMask before Warp/Dilate
-            # (so the coastline and glow follow the mask edge) and ApplyNativeMaskFinal after
-            # Warp/Dilate/Touch (so every exported channel is strictly inside/outside). The
+            # clipping is done pre-warp in NoiseFieldCoverage.compute (ApplyNativeMask before
+            # WarpActive/DilateRing) so the coastline, crisp outline, and 5-pass outer glow
+            # recompute organically around the masked boundary without being hard-chopped. The
             # module only enables this stencil plumbing for layers without a compute keep-mask:
             #   clip inside:  _StencilComp=3 (Equal),    _Stencil=1
             #   clip outside: _StencilComp=6 (NotEqual),  _Stencil=1

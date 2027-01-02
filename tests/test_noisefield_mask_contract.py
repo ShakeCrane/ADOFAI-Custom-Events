@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
-"""Headless regression tests for NoiseField native-mask semantics (3.0 audit item 7).
+"""Headless regression tests for NoiseField native-mask semantics (v3.0.0 LTS).
 
 The GPU kernels cannot run without Unity, so these tests pin the source contract that makes
-the final keep-mask authoritative, and run a tiny CPU model of the keep/threshold equations:
+pre-warp masking recompute coastline, outline and glow cleanly around masked edges, and run a
+tiny CPU model of the keep/threshold and expansion equations:
 
-  * ApplyNativeMask (before Warp/Dilate, so coastline/glow follow the mask edge) and
-    ApplyNativeMaskFinal (after Warp/Dilate/Touch, before ExportMasks) share one keep rule;
-    the final pass zeroes every channel of _Effect and _AuxCompose outside the mask.
+  * ApplyNativeMask runs BEFORE BuildTouch, WarpActive, and DilateRing using keepNativeMask,
+    zeroing _Compose.x/.w and _AuxCompose.x/.y/.z outside the mask so the coastline, outline
+    (effect.y), and 5-pass outer glow (effect.z) recompute organically around the mask edge.
+  * RenderLayer must NOT dispatch ApplyNativeMaskFinal after DilateRing (hard-clipping _Effect
+    post-dilate erases the recomputed outline and outer glow along masked boundaries).
   * SpriteAlphaMask providers are selected by the target's own tag-token set (never the union
     of all instance tags in a layer) and only when the mask GameObject is activeSelf.
   * Legacy SpriteMask providers are thresholded one by one with their own alphaCutoff before
     being ORed into the layer mask (no global minimum cutoff).
   * The generated shader variants are still exactly what tools/generate_noise_unity_shaders.py
-    emits (modulo checkout line endings); the fake-bundle relationship is documented in the
-    test docstring because the bundle itself requires a Unity rebuild.
+    emits (modulo checkout line endings); the bundle itself requires a Unity rebuild.
 """
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -61,46 +63,42 @@ class ComputeKernelContractTests(unittest.TestCase):
         cls.compute = read_text(COMPUTE_PATH)
         cls.module = read_text(MODULE_PATH)
 
-    def test_final_keep_mask_clears_every_output_channel(self):
+    def test_pre_warp_mask_preserves_keep_rule_and_no_post_dilate_hard_clip(self):
         kernels = set(re.findall(r"#pragma\s+kernel\s+(\w+)", self.compute))
         for expected in ("BuildSources", "ComposeSources", "WarpActive", "DilateRing",
                          "ExportMasks", "BuildTouch", "WarpColors", "ApplyNativeMask",
-                         "ApplyNativeMaskFinal", "AccumulateClassicMask"):
+                         "AccumulateClassicMask"):
             self.assertIn(expected, kernels)
 
-        # Both mask passes must use the same keep rule, so the final clip can never disagree
-        # with the pre-warp clip about inside/outside at the threshold boundary.
+        # Pre-warp mask zeroes compose/aux active channels outside the keep region before
+        # WarpActive/DilateRing recompute the coastline, outline, and 5-pass outer glow.
         pre = function_body(self.compute, "void ApplyNativeMask(")
-        final = function_body(self.compute, "void ApplyNativeMaskFinal(")
-        for body in (pre, final):
-            self.assertIn("keepNativeMask(", body)
+        self.assertIn("keepNativeMask(", pre)
         predicate = function_body(self.compute, "bool keepNativeMask(")
         self.assertIn("_NativeMask.Load(int3(pixel, 0)).a", predicate)
         self.assertIn("alpha >= _MaskAlphaCutoff", predicate)
         self.assertIn("(_MaskMode == 2u) ? inMask : !inMask", predicate)
+        self.assertIn("comp.x = 0u;", pre)
+        self.assertIn("comp.w = 0u;", pre)
+        self.assertIn("aux.x = 0u;", pre)
+        self.assertIn("aux.y = 0u;", pre)
+        self.assertIn("aux.z = 0u;", pre)
 
-        # Outside pixels lose every channel after Warp/Dilate/BuildTouch: active, edge, glow and
-        # disabled in _Effect plus ready/disabled/touch in _AuxCompose.
-        self.assertRegex(final, r"_Effect\[\s*tid\.xy\s*\]\s*=\s*uint4\(\s*0u,\s*0u,\s*0u,\s*0u\s*\)")
-        self.assertRegex(final, r"_AuxCompose\[\s*tid\.xy\s*\]\s*=\s*uint4\(\s*0u,\s*0u,\s*0u,\s*0u\s*\)")
-        self.assertIn("if (keepNativeMask(tid.xy)) return;", final)
-
-    def test_dispatch_order_follows_edge_tracking_then_final_clip(self):
+    def test_dispatch_order_recomputes_edge_without_post_dilate_clip(self):
         render = function_body(self.module, "private void RenderLayer(")
         order = [
             'FindKernel("ApplyNativeMask")',
             'FindKernel("BuildTouch")',
             'FindKernel("WarpActive")',
             'FindKernel("DilateRing")',
-            'FindKernel("ApplyNativeMaskFinal")',
             'FindKernel("ExportMasks")',
         ]
         positions = [render.index(token) for token in order]
         self.assertEqual(positions, sorted(positions), "mask/dispatch order regressed")
-        final_block = render[positions[4]:positions[5]]
-        for binding in ('"_NativeMask"', '"_Effect"', '"_AuxCompose"'):
-            self.assertIn(binding, final_block)
-        # The final clip is the compute keep-mask, not a re-enabled fragment stencil.
+        # Regression guard: dispatching ApplyNativeMaskFinal after DilateRing destroys the
+        # recomputed outline (effect.y) and 5-pass outer glow (effect.z) on masked boundaries.
+        self.assertNotIn('FindKernel("ApplyNativeMaskFinal")', render)
+        # Fragment stencil must stay off for masked layers for the same reason.
         self.assertIn("ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);", self.module)
 
     def test_classic_masks_threshold_before_union(self):
@@ -147,17 +145,42 @@ class CpuMaskModelTests(unittest.TestCase):
             self.assertEqual(keep_native_mask(alpha, 2, 0.5), inside, alpha)
             self.assertEqual(keep_native_mask(alpha, 3, 0.5), not inside, alpha)
 
-    def test_final_clip_zeroes_leaked_channels_outside_mask(self):
-        # WarpActive can pull active/edge/glow from inside to an outside pixel and BuildTouch
-        # writes its channel after the first mask pass; the final pass empties all of them.
-        def final_clip(channel, alpha, mode, cutoff=0.5):
-            return dict(channel) if keep_native_mask(alpha, mode, cutoff) else {k: 0 for k in channel}
+    def test_pre_warp_mask_allows_recomputed_outline_glow_and_zeroes_far_outside(self):
+        # 1D CPU model: mask keeps indices [4..6]; ApplyNativeMask clears compose/aux outside
+        # before 1-step outline + 2-pass glow dilation. Outline/glow expand into [2..3] and
+        # [7..8], while far-outside pixels [0..1] and [9..10] remain strictly zero.
+        size = 11
+        mask_alpha = [1.0 if 4 <= i <= 6 else 0.0 for i in range(size)]
+        raw_compose = [255] * size
+        raw_aux_ready = [200] * size
+        compose = [raw_compose[i] if keep_native_mask(mask_alpha[i], 2, 0.5) else 0 for i in range(size)]
+        aux_ready = [raw_aux_ready[i] if keep_native_mask(mask_alpha[i], 2, 0.5) else 0 for i in range(size)]
+        self.assertEqual(compose, [0, 0, 0, 0, 255, 255, 255, 0, 0, 0, 0])
+        self.assertEqual(aux_ready, [0, 0, 0, 0, 200, 200, 200, 0, 0, 0, 0])
 
-        leaked = {"active": 200, "edge": 50, "glow": 80, "disabled": 40, "touch": 255}
-        self.assertEqual(set(final_clip(leaked, 0.0, 2).values()), {0})
-        self.assertEqual(set(final_clip(leaked, 1.0, 3).values()), {0})
-        self.assertEqual(final_clip(leaked, 1.0, 2), leaked)
-        self.assertEqual(final_clip(leaked, 0.0, 3), leaked)
+        ring = list(compose)
+        edge = [0] * size
+        glow = [0] * size
+        for p in range(2):
+            nxt = list(ring)
+            for i in range(size):
+                lo, hi = max(0, i - 1), min(size - 1, i + 1)
+                mx = max(ring[lo:hi + 1])
+                delta = mx - ring[i]
+                if p == 0:
+                    edge[i] = delta
+                if delta > 0 and compose[i] != 255:
+                    glow[i] = min(255, glow[i] + delta)
+                nxt[i] = mx
+            ring = nxt
+
+        # Outline sits immediately outside the masked region (indices 3 and 7) and glow reaches
+        # one step further (2 and 8) — neither is chopped off. Far outside stays strictly 0.
+        self.assertEqual((edge[3], edge[7]), (255, 255))
+        self.assertGreater(glow[2], 0)
+        self.assertGreater(glow[8], 0)
+        for far in (0, 1, 9, 10):
+            self.assertEqual((compose[far], edge[far], glow[far], aux_ready[far]), (0, 0, 0, 0))
 
     def test_low_cutoff_mask_does_not_relax_a_stricter_mask(self):
         # One pixel, two classic masks: A has no coverage (cutoff 0.2), B has alpha 0.4

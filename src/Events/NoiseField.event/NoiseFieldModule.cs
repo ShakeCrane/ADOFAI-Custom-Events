@@ -2039,8 +2039,9 @@ namespace PEV.Events.NoiseField
                 cs.Dispatch(kCompose, gx, gy, 1);
 
                 // 2b. ApplyNativeMask BEFORE WarpActive & DilateRing so the flowing coastline,
-                // outline, and outer glow are recomputed from the masked boundary. This pass alone
-                // cannot contain them: a final keep-mask is applied again after Warp/Dilate/Touch.
+                // outline (effect.y), and 5-pass outer glow (effect.z) are recomputed organically
+                // from the masked boundary. Do NOT hard-clip _Effect afterwards, or the recomputed
+                // outline, outer glow, and outward coastline waves are erased along the mask edge.
                 bool maskApplied = false;
                 float maskAlphaCutoff = 0.5f;
                 if (layer.Key.MaskMode == 2 || layer.Key.MaskMode == 3)
@@ -2093,23 +2094,10 @@ namespace PEV.Events.NoiseField
                     cs.Dispatch(kDilate, gx, gy, 1);
                 }
 
-                // 5b. ApplyNativeMaskFinal: WarpActive can sample active pixels from inside the
-                // mask back into pixels outside it, DilateRing expands the glow outwards, and
-                // BuildTouch writes the touch channel after the pre-warp pass. Clip _Effect and
-                // _AuxCompose (every channel) with the same keep-mask before ExportMasks so the
-                // final VisibleInsideMask / VisibleOutsideMask output is strictly inside/outside.
-                if (maskApplied)
-                {
-                    int kMaskFinal = cs.FindKernel("ApplyNativeMaskFinal");
-                    cs.SetInt("_MaskMode", layer.Key.MaskMode);
-                    cs.SetFloat("_MaskAlphaCutoff", maskAlphaCutoff);
-                    cs.SetTexture(kMaskFinal, "_NativeMask", layer.MaskRt);
-                    cs.SetTexture(kMaskFinal, "_Effect", layer.EffectRt);
-                    cs.SetTexture(kMaskFinal, "_AuxCompose", layer.AuxComposeRt);
-                    cs.Dispatch(kMaskFinal, gx, gy, 1);
-                }
-
-                // 6. ExportMasks
+                // 6. ExportMasks (no post-dilate ApplyNativeMaskFinal clip: keeping _Effect intact
+                // preserves the coastline, crisp outline and 5-pass outer glow recomputed around
+                // the masked boundary; pixels that remain empty execute discard before reading
+                // uAuxMasks.w, so BuildTouch does not leak outside active/outline/glow areas.)
                 int kExport = cs.FindKernel("ExportMasks");
                 cs.SetTexture(kExport, "_Effect", layer.EffectRt);
                 cs.SetTexture(kExport, "_AuxCompose", layer.AuxComposeRt);
@@ -2217,10 +2205,10 @@ namespace PEV.Events.NoiseField
                 mat.SetFloat("_TouchPosShine", touchShine);
                 mat.SetInt("_TouchPosCount", contactCount);
                 if (contactCount > 0) mat.SetVectorArray("_TouchPos", layer.TouchPosArray);
-                // Masked layers are clipped in compute: ApplyNativeMask before Warp/Dilate lets the
-                // coastline and glow follow the mask boundary, and ApplyNativeMaskFinal clips every
-                // exported channel afterwards. Stencil stays off for them; a fragment stencil would
-                // only chop the recomputed coastline/glow again at the mask edge.
+                // Masked layers are clipped pre-warp by ApplyNativeMask in compute so the
+                // coastline, outline and 5-pass outer glow recompute organically along the mask
+                // boundary. Stencil stays off so neither fragment stencil nor post-dilate
+                // clipping chops the recomputed coastline/outline/glow again at the mask edge.
                 ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);
             }
 
@@ -2384,7 +2372,8 @@ namespace PEV.Events.NoiseField
             /// <summary>
             /// Native AddDecoration maskingType=VisibleInsideMask/VisibleOutsideMask maps to Unity's
             /// SpriteRenderer.maskInteraction (stencil ref 1). Masked NoiseField layers are clipped
-            /// in compute (pre-warp + final keep-mask) and pass maskMode 0 here; this helper only
+            /// pre-warp in compute (ApplyNativeMask) so the coastline, outline, and outer glow
+            /// recompute around the masked edge, and pass maskMode 0 here; this helper only
             /// configures stencil for layers that have no compute keep-mask.
             /// </summary>
             private static void ApplyLayerStencil(Material mat, int maskMode)

@@ -198,7 +198,7 @@ namespace PEV.Tests
                 target["tag"] = tag;
                 target["relativeTo"] = DecPlacementType.Tile;
                 target["position"] = Vector2.zero;
-                target["scale"] = new Vector2(100f, 100f);
+                target["scale"] = (masked && outside) ? new Vector2(320f, 320f) : new Vector2(100f, 100f);
             }
             else
             {
@@ -207,7 +207,7 @@ namespace PEV.Tests
                 target["tag"] = tag;
                 target["relativeTo"] = DecPlacementType.Tile;
                 target["position"] = Vector2.zero;
-                target["scale"] = new Vector2(100f, 100f);
+                target["scale"] = (masked && outside) ? new Vector2(320f, 320f) : new Vector2(100f, 100f);
                 target["imageSmoothing"] = false;
                 target["depth"] = -1;
             }
@@ -263,6 +263,13 @@ namespace PEV.Tests
                     edits.Add(new KeyValuePair<string, object>("outlineWidth", 0.01f));
                     edits.Add(new KeyValuePair<string, object>("animationSpeed", 0f));
                 }
+                else if (masked && outside)
+                {
+                    // Size the coastline/outline so the recomputed edge wraps cleanly inside the
+                    // hole rim while leaving a clean far-inside core that must remain strictly zero.
+                    edits.Add(new KeyValuePair<string, object>("coastWidth", 0.08f));
+                    edits.Add(new KeyValuePair<string, object>("outlineWidth", 0.01f));
+                }
                 SetParams(nfRow, "noise-pixel-" + _mode, edits);
                 Write("nf_tag_after_set=" + nfRow.GetString("tag"));
                 Write("nf_decorationImage=" + (nfRow.GetString("decorationImage") ?? ""));
@@ -276,9 +283,10 @@ namespace PEV.Tests
                     mask["tag"] = "mask_circle";
                     mask["relativeTo"] = DecPlacementType.Tile;
                     mask["position"] = Vector2.zero;
-                    // A smaller circle in outside mode leaves plenty of star/text ink beyond
-                    // the mask so the outside-changed assertion is measurable at 960x540.
-                    mask["scale"] = outside ? new Vector2(45f, 45f) : new Vector2(100f, 100f);
+                    // In outside mode, enlarge the mask hole around the scaled-up target so the
+                    // recomputed coastline/outline/glow wrap visibly inside the rim while leaving
+                    // a clear far-inside core (zero leakage) and plenty of target ink outside.
+                    mask["scale"] = outside ? new Vector2(200f, 200f) : new Vector2(100f, 100f);
                     mask["imageSmoothing"] = false;
                     mask["depth"] = -1;
                     mask["maskingType"] = MaskingType.Mask;

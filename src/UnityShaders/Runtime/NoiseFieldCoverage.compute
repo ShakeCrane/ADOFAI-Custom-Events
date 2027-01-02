@@ -179,11 +179,11 @@ void ApplyNativeMask(uint3 tid : SV_DispatchThreadID)
     _AuxCompose[tid.xy] = aux;
 }
 
-// The pre-warp pass makes WarpActive/DilateRing recompute the coastline, outline and glow from
-// the masked boundary, but it cannot contain the result: WarpActive can resample an inside
-// active pixel into an outside pixel, DilateRing expands the glow outwards, and BuildTouch
-// writes the touch channel after that pass. Re-apply the exact same keep decision to every
-// exported channel once WarpActive, DilateRing and BuildTouch have finished.
+// Retained only to keep this source consistent with the already-built assets/noise-field.bundle.
+// Runtime intentionally does NOT dispatch ApplyNativeMaskFinal after WarpActive/DilateRing:
+// DilateRing writes effect.y (outline) and effect.z (5-pass outer glow) immediately outside the
+// active shape, so hard-clipping _Effect to the raw mask erases the recomputed coastline, crisp
+// outline, and outer glow along masked boundaries.
 [numthreads(8, 8, 1)]
 void ApplyNativeMaskFinal(uint3 tid : SV_DispatchThreadID)
 {
