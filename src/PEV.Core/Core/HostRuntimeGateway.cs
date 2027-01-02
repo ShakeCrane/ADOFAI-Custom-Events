@@ -46,6 +46,7 @@ namespace PEV.Core
         void PreviewMarkDirty(PEV.Contracts.Storage.EventUid? uid);
         void PreviewClear();
         void PreviewRebuild();
+        void PreviewSuspendScripts();
         void ObjectHostInstall();
         void ObjectHostOpen(object level, string directory, object editor);
         void ObjectHostClose();

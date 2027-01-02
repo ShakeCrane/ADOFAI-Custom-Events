@@ -60,7 +60,7 @@ When PEV Studio/MCP is unavailable but the repository or Studio package is prese
 
 - Read `docs/AI-EVENT-SPEC.md` in the repository (in a Studio package it is `PEV.Studio/AI-EVENT-SPEC.md`) and `studio/README.md` (bundled at `PEV.Studio/README.md`) as the authoritative text.
 - Author `.event` source files as a folder: `manifest.json`, `script/main.js` (or `src/*.cs` for native), `assets/`, optional docs/icon.
-- Generate a local host enum catalog outside the repository with `tools/HostEnumCatalog` from your own legal game installation (repository-only tool; a Studio package does not bundle the catalog document). Pass it explicitly to the packer:
+- Generate a local host enum catalog outside the repository with `tools/HostEnumCatalog` (zero-data generator source is bundled inside both the repository and `PEV.Studio/tools/HostEnumCatalog/`; a Studio package never bundles the generated catalog document) from your own legal game installation. Pass it explicitly to the packer:
   ```powershell
   python tools/pack_event.py --host-enums "$env:LOCALAPPDATA\PEV\host-enums-r152.json" --check <source-dir>
   python tools/pack_event.py --host-enums "$env:LOCALAPPDATA\PEV\host-enums-r152.json" <source-dir> <output.event>

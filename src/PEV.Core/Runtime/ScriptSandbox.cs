@@ -180,7 +180,7 @@ namespace PEV.Runtime
                 if (_liveEngines >= MaxLiveEngines) throw new InvalidOperationException("script engine quota exceeded");
                 // Process-wide aggregate memory reservation; throws (and the sandbox is isolated)
                 // when other live engines already hold the whole aggregate budget.
-                _cpuAccount = ScriptProcessBudget.Acquire(MaxMemoryBytes);
+                _cpuAccount = ScriptProcessBudget.Acquire(MaxMemoryBytes, compileOnly);
                 ++_liveEngines;
                 _leased = true;
                 ResourceScopeRegistry.Track(_scopeOwnerId, this);
@@ -888,12 +888,21 @@ function __pevInvoke(name) {
 
         internal sealed class Account
         {
+            internal readonly int ReservedBytes;
+            internal readonly bool IsCompileHeadroom;
             internal readonly Queue<(long Ticks, double Ms)> Samples = new Queue<(long Ticks, double Ms)>();
+
+            internal Account(int reservedBytes, bool isCompileHeadroom)
+            {
+                ReservedBytes = reservedBytes;
+                IsCompileHeadroom = isCompileHeadroom;
+            }
         }
 
         private static readonly object Sync = new object();
         private static readonly HashSet<Account> Accounts = new HashSet<Account>();
         private static long _reservedMemoryBytes;
+        private static int _compileHeadroomEngines;
         private static long _memoryBudgetBytes = AggregateMemoryBudgetBytes;
         private static double _cpuBudgetMs = AggregateCpuBudgetMs;
         private static int _cpuWindowMs = AggregateCpuWindowMs;
@@ -902,16 +911,28 @@ function __pevInvoke(name) {
         internal static long ReservedMemoryBytes { get { lock (Sync) return _reservedMemoryBytes; } }
         internal static long MemoryBudgetBytes { get { lock (Sync) return _memoryBudgetBytes; } }
 
-        internal static Account Acquire(int memoryBytes)
+        internal static Account Acquire(int memoryBytes, bool compileOnly = false)
         {
+            if (memoryBytes < 0) throw new ArgumentOutOfRangeException(nameof(memoryBytes));
             lock (Sync)
             {
                 long next = _reservedMemoryBytes + memoryBytes;
+                bool isCompileHeadroom = false;
                 if (next > _memoryBudgetBytes)
-                    throw new InvalidOperationException(
-                        $"script aggregate memory budget exceeded: reserving {memoryBytes} bytes with {_reservedMemoryBytes} already reserved exceeds {_memoryBudgetBytes} bytes across {Accounts.Count} live engines");
+                {
+                    if (compileOnly && _compileHeadroomEngines == 0 && next <= _memoryBudgetBytes + EngineMemoryBytes)
+                    {
+                        isCompileHeadroom = true;
+                        _compileHeadroomEngines++;
+                    }
+                    else
+                    {
+                        throw new InvalidOperationException(
+                            $"script aggregate memory budget exceeded: reserving {memoryBytes} bytes with {_reservedMemoryBytes} already reserved exceeds {_memoryBudgetBytes} bytes across {Accounts.Count} live engines");
+                    }
+                }
                 _reservedMemoryBytes = next;
-                var account = new Account();
+                var account = new Account(memoryBytes, isCompileHeadroom);
                 Accounts.Add(account);
                 return account;
             }
@@ -923,7 +944,11 @@ function __pevInvoke(name) {
             lock (Sync)
             {
                 if (Accounts.Remove(account))
-                    _reservedMemoryBytes = Math.Max(0, _reservedMemoryBytes - EngineMemoryBytes);
+                {
+                    _reservedMemoryBytes = Math.Max(0, _reservedMemoryBytes - account.ReservedBytes);
+                    if (account.IsCompileHeadroom)
+                        _compileHeadroomEngines = Math.Max(0, _compileHeadroomEngines - 1);
+                }
             }
         }
 
@@ -970,6 +995,7 @@ function __pevInvoke(name) {
             {
                 Accounts.Clear();
                 _reservedMemoryBytes = 0;
+                _compileHeadroomEngines = 0;
                 _memoryBudgetBytes = AggregateMemoryBudgetBytes;
                 _cpuBudgetMs = AggregateCpuBudgetMs;
                 _cpuWindowMs = AggregateCpuWindowMs;

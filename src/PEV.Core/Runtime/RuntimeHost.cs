@@ -133,7 +133,10 @@ namespace PEV.Runtime
                         if (pkg.NativeModule is FaultGuardedModule { Faulted: true } ||
                             native is FaultGuardedRuntime { Faulted: true }) continue;
                     }
-                    foreach (var (path, instances) in ScriptSlices(pkg, rows))
+                    var slices = ScriptSlices(pkg, rows).ToList();
+                    if (slices.Count > 0 && ADOBase.isLevelEditor)
+                        HostRuntimeGateway.Current?.PreviewSuspendScripts();
+                    foreach (var (path, instances) in slices)
                     {
                         if (package?.Rejected == true) break;
                         var js = pkg.Context.Assets.ReadAllText(path);
@@ -176,6 +179,7 @@ namespace PEV.Runtime
         {
             if (level == null || ChartPackages.Exporting || !ChartPackages.IsCurrent(level)) return;
             Shutdown();
+            HostRuntimeGateway.Current?.PreviewSuspendScripts();
             // A synchronous close or refresh callback can already have started a newer playback.
             if (!Prepare(level) || _active != null) return;
             var all = Enabled(level);
@@ -192,7 +196,10 @@ namespace PEV.Runtime
                         var runtime = Native(pkg, rows, false, floor, out string owner);
                         playback.Add(owner, runtime, rows);
                     }
-                    foreach (var (path, instances) in ScriptSlices(pkg, rows))
+                    var slices = ScriptSlices(pkg, rows).ToList();
+                    if (slices.Count > 0 && ADOBase.isLevelEditor)
+                        HostRuntimeGateway.Current?.PreviewSuspendScripts();
+                    foreach (var (path, instances) in slices)
                     {
                         if (_active != playback) return;
                         string js = pkg.Context.Assets.ReadAllText(path);

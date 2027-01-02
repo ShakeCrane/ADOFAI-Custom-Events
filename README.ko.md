@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<ADOFAI 설치 경로>"
 python tools/test_v2_suite.py
 ```
 
-릴리스 진입점은 깨끗한 트리에서 Core ZIP, Studio ZIP, 공식 `.event` 7종, `SHA256SUMS.txt`를 `dist/release-3.0.0/`에 생성합니다. `docs/host-enums.json`은 더 이상 커밋되거나 어떤 패키지에도 포함되지 않습니다. `build_release.py --game-dir`은 사용자의 로컬 정식 설치에서 저장소 밖 임시 디렉터리로 카탈로그를 생성하고, Studio 검증과 패킹은 명시적으로 설정한 로컬 카탈로그(`PEV_HOST_ENUMS_PATH`, `pack_event.py`와 Studio 빌드 자체 검사는 `--host-enums`)를 사용합니다. 카탈로그가 없으면 `Enum:`이 포함된 검증은 fail-closed이고 비 Enum 검증은 그대로 동작합니다. 자세한 내용은 [호스트 열거 카탈로그](./docs/HOST-ENUM-CATALOG.md)를 참고하세요.
+릴리스 진입점은 깨끗한 트리에서 Core ZIP, Studio ZIP, 공식 `.event` 7종, `SHA256SUMS.txt`를 `dist/release-3.0.0/`에 생성합니다. `docs/host-enums.json`은 더 이상 커밋되거나 어떤 패키지에도 포함되지 않습니다. `build_release.py --game-dir`은 사용자의 로컬 정식 설치에서 저장소 밖 임시 디렉터리로 카탈로그를 생성하고, Studio 검증과 패킹은 명시적으로 설정한 로컬 카탈로그(`PEV_HOST_ENUMS_PATH`, `pack_event.py`와 Studio 빌드 자체 검사는 `--host-enums`)를 사용합니다. `PEV.Studio-3.0.0.zip`은 게임 데이터를 전혀 포함하지 않는 로컬 생성기 소스(`PEV.Studio/tools/HostEnumCatalog/`)를 함께 제공하므로 저장소를 클론하지 않고도 카탈로그를 생성할 수 있습니다. 카탈로그가 없으면 `Enum:`이 포함된 검증은 fail-closed이고 비 Enum 검증은 그대로 동작합니다. 자세한 내용은 [호스트 열거 카탈로그](./docs/HOST-ENUM-CATALOG.md)를 참고하세요.
 
 ## PEV 구조
 
@@ -96,7 +96,7 @@ python tools/test_v2_suite.py
 
 - `build_release.py`는 모든 산출물을 스테이징하고 무시된 빌드 출력을 제거하며, lockfile에서 Studio 의존성을 재설치하고 `docs/third-party` 고지 허용 목록, 내장 템플릿/AI 규격/skill을 검증하며, 동봉되거나 임베드된 호스트 열거 카탈로그를 거부합니다. `RELEASE DIR READY`는 깨끗한 트리에서만 출력되며 더티/`--allow-dirty` 빌드는 비릴리스 후보로 표시됩니다.
 - `python tools/test_v2_suite.py`는 이벤트 runtime DLL 빌드가 먼저 필요합니다. Core 테스트는 저장소 루트에서, Studio는 `npm test`(네이티브 빌드 테스트는 `ADOFAI_GAME_DIR`)로 실행합니다.
-- v3.0.0 LTS 로컬 릴리스 게이트: Core **128**, Python **22**, NoiseField mask **8**, Studio는 게임 없이 **75 pass / 2 skip**, `ADOFAI_GAME_DIR` 포함 **77 pass**; Contracts v2 **497** / v3 **621**, Host **762**, JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, 공식 이벤트 **7 패키지 / 8 이벤트**, manifest **187 frozen vectors**(로컬 열거 카탈로그 미설정 시 열거 멤버 의존 5개 샘플 건너뜀), storage **76 golden vectors**, legacy 지문 대장 **실제 자산 35건**.
-- GitHub Actions는 게임 미설치 상태에서 Studio 테스트/MCP 표면 검사와 정적/규격 검사(스크립트 API, 공식 이벤트, manifest/storage 계약 및 도구 테스트)만 실행합니다. Core 128, Python 22, mask 8, 릴리스 빌드, 실기 테스트는 실행하지 않습니다. CI 초록불은 실기 증거가 아닙니다. 알려진 증거 한계는 [Known Issues](./docs/KNOWN-ISSUES.md)를 참고하세요.
+- v3.0.0 LTS 로컬 릴리스 게이트: Core **131**, Python **23**, NoiseField mask **8**, Studio는 게임 없이 **75 pass / 2 skip**, `ADOFAI_GAME_DIR` 포함 **77 pass**; Contracts v2 **497** / v3 **621**, Host **683** Contract-1 항목(§2.1에 따라 `[Assembly-CSharp]` 탈출구 34개 제외), JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, 공식 이벤트 **7 패키지 / 8 이벤트**, manifest **187 frozen vectors**(로컬 열거 카탈로그 미설정 시 열거 멤버 의존 5개 샘플 건너뜀), storage **76 golden vectors**, legacy 지문 대장 **실제 자산 35건**.
+- GitHub Actions는 게임 미설치 상태에서 Studio 테스트/MCP 표면 검사와 정적/규격 검사(스크립트 API, 공식 이벤트, manifest/storage 계약 및 도구 테스트)만 실행합니다. Core 131, Python 23, mask 8, 릴리스 빌드, 실기 테스트는 실행하지 않습니다. CI 초록불은 실기 증거가 아닙니다. 알려진 증거 한계는 [Known Issues](./docs/KNOWN-ISSUES.md)를 참고하세요.
 
 <p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · v3.0.0 LTS (2027-01-02)</sub></p>

@@ -7,8 +7,8 @@
 - **正式发布**：`v3.0.0` LTS 于 **2027-01-02** 发布。产物为 `PEV.Core-3.0.0.zip`（Core + Host）、`PEV.Studio-3.0.0.zip`、7 个官方 `.event` 包（`CameraWarp`/`ScreenShake`/`Pulse`/`BlackHole`/`ColorGrading`/`Video`/`NoiseField`，共 8 个事件）与 `SHA256SUMS.txt`。最终哈希、构建报告与实机证据由发布负责人写入 [v3.0.0 LTS 发布证据](./evidence/2027-01-02-v3.0.0-release/README.md)；本文件不记录具体 ZIP 哈希。
 - **旧 Release 已全部下架**：`lts-2.1.0` 等旧版本仅保留为**没有可执行 Release 的历史 git tag**；`v3.0.0-rc.1` 的 Release 与 tag 已删除；`v3.0.0` 是唯一的 Latest。已下载、缓存或经第三方镜像留存的旧构建（`lts-2.1.0`、rc.1 等）不在支持范围内，且仍带旧版行为（含旧默认启用的脚本模拟路径），不要使用。
 - **支持矩阵**：Windows x64；ADOFAI r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20）；Unity 6000.3.25f1；UMM 0.33.0.0。维护承诺见 [SUPPORTED.md](./SUPPORTED.md)：以冻结规范为核心，下一次 ADOFAI/Unity 更新若需适配则维护 Host/Core 适配；无固定日历 SLA/EOL。
-- **机器基线与本机门禁**：Contracts v2 **497** / v3 **621**；Host 公开 API **762**（含头部 SHA-256）；JS `pev.*` **21 signatures + 9 callbacks**；MCP **15 tools / 2 prompts / 6 resources**；官方事件 **7 包 / 8 事件**；manifest **187 frozen vectors**（未配置本地枚举目录时 5 个依赖枚举成员的样例跳过）；storage **76 golden vectors**；legacy 指纹台账 **35 条真实资产**（五个来源各 7 个包：release-2.0.0、release-2.1.0、v3.0.0-rc.1、已撤回 release-3.0.0-20261231、release-3.0.0；旧来源标记 legacy-eligible，当前 3.0.0 条目标记非 legacy，rc.1 条目的存在不构成对 rc.1 的支持）。本机测试：Core **128**、Python **22**、NoiseField mask **8**、Studio 无游戏 **75 pass / 2 skip**、Studio 带 `ADOFAI_GAME_DIR` **77 pass**。
-- **CI 范围（必须诚实）**：GitHub Actions 在 `windows-latest`、无游戏安装下只运行 Studio 的 `npm ci` → `npm test` → `npm run check:mcp`，以及 `check_script_api.py`、`check_official_events.py`、`check_manifest_contract.py`、`check_storage_contract.py`、`test_official_events.py`、`test_manifest_storage.py`。它**不运行** Core 128、Python 22、mask 8、`build_release.py` 或实机测试。CI 绿灯只表示 Studio/静态/规范检查通过，不是发布或实机证明。
+- **机器基线与本机门禁**：Contracts v2 **497** / v3 **621**；Host 公开 API **683** Contract-1 项（含头部 SHA-256；按 §2.1 排除 34 项 `[Assembly-CSharp]` 逃生口）；JS `pev.*` **21 signatures + 9 callbacks**；MCP **15 tools / 2 prompts / 6 resources**；官方事件 **7 包 / 8 事件**；manifest **187 frozen vectors**（未配置本地枚举目录时 5 个依赖枚举成员的样例跳过）；storage **76 golden vectors**；legacy 指纹台账 **35 条真实资产**（五个来源各 7 个包：release-2.0.0、release-2.1.0、v3.0.0-rc.1、已撤回 release-3.0.0-20261231、release-3.0.0；旧来源标记 legacy-eligible，当前 3.0.0 条目标记非 legacy，rc.1 条目的存在不构成对 rc.1 的支持）。本机测试：Core **131**、Python **23**、NoiseField mask **8**、Studio 无游戏 **75 pass / 2 skip**、Studio 带 `ADOFAI_GAME_DIR` **77 pass**。
+- **CI 范围（必须诚实）**：GitHub Actions 在 `windows-latest`、无游戏安装下只运行 Studio 的 `npm ci` → `npm test` → `npm run check:mcp`，以及 `check_script_api.py`、`check_official_events.py`、`check_manifest_contract.py`、`check_storage_contract.py`、`test_official_events.py`、`test_manifest_storage.py`。它**不运行** Core 131、Python 23、mask 8、`build_release.py` 或实机测试。CI 绿灯只表示 Studio/静态/规范检查通过，不是发布或实机证明。
 - **证据**：最终发布证据见新目录。`docs/evidence/2027-01-02-current/` 是**历史候选 ai** 的快照，保持原样不修改；其中“3.0.0 不发布、不称 LTS”等表述是当时状态，已被 2027-01-02 正式发布取代。历史候选证据中的 alpha dump、shader WARN、实机范围等边界说明仍然适用于其采集对象，不等同于新的发布证据。
 
 ## 一、安全与信任边界
@@ -22,9 +22,9 @@
 
 ## 二、资源上限（官方模块与脚本沙盒，v3.0.0 LTS）
 
-- **脚本**：每引擎 32 MiB；进程聚合内存 **256 MiB**，最多 **8 个并发引擎**可被接纳（第 9 个在初始化时失败；原始引擎配额 32 被聚合内存预算实质限制为 8）；聚合 CPU **2000 ms / 5000 ms 滚动窗口**，超限时按公平份额隔离超用调用者、保留轻量同伴；每调用 200,000 语句与各阶段时间预算；Windows 为当前线程 CPU 时间，非 Windows 回退单调墙钟；`Atomics`/`SharedArrayBuffer` 已禁用；紧空循环通常先被语句上限隔离。计时测试对冷启动/高负载仍可能敏感，以本地复跑为准。
+- **脚本**：每引擎 32 MiB；进程聚合内存 **256 MiB**，最多 **8 个并发引擎**可被接纳（第 9 个在初始化时失败；原始引擎配额 32 被聚合内存预算实质限制为 8；编辑器试放进入时同步释放脚本预览沙盒以免与运行态双倍计数，且允许最多 1 个同步临时 `compileOnly` 编译余量槽位，按每账户实际 `ReservedBytes` 记账）；聚合 CPU **2000 ms / 5000 ms 滚动窗口**，超限时按公平份额隔离超用调用者、保留轻量同伴；每调用 200,000 语句与各阶段时间预算；Windows 为当前线程 CPU 时间，非 Windows 回退单调墙钟；`Atomics`/`SharedArrayBuffer` 已禁用；紧空循环通常先被语句上限隔离。计时测试对冷启动/高负载仍可能敏感，以本地复跑为准。
 - **ColorGrading**：LUT 单文件读取上限 **16 MiB**（内置与外部 LUT 均限）；LUT 缓存 **8 条 / 12 MiB 估算**（超限 LRU 淘汰，单条超预算拒绝缓存）；每模块活跃层 **8**（超限拒绝或淘汰最旧层并告警）。
-- **Video**：FFmpeg **全局并发 2**、排队 **16**、等待 **60 s**；帧缓存 **64 条 / 256 MiB**；单面 RT **≤ 8,294,400 像素**（更大的源会被缩小）；全局 **8 RT / 128 MiB 估算**；每会话 **16 个视频表面**；`ffmpeg` 只从系统 PATH 的**可信绝对路径**解析，不从谱面、包缓存或相对路径查找。
+- **Video**：FFmpeg **全局并发 2**、排队 **16**、等待 **60 s**（`Dispose` 时经 `CancellationToken` 立即取消排队等待）；帧缓存 **64 条 / 256 MiB**；单面 RT **≤ 8,294,400 像素**（更大的源会被缩小）；全局 **8 RT / 128 MiB 估算**；每会话 **16 个视频表面**；`ffmpeg` 只从系统 PATH 的**可信本地绝对盘符路径**解析（Windows 拒绝相对、盘符相对及 UNC/设备路径），不从谱面、包缓存或相对路径查找。
 - **NoiseField**：**全局 12 个深度层**与 **256 MiB 估算 RT 预算**（跨所有驱动/编辑器预览）；超限时先回收本帧无区域的空闲层，仍超限则拒绝新层或跳过渲染并限频告警。
 - 上述 RT 字节是估算值，属于有界的最佳努力预算而非硬 OS 配额；被信任的第三方原生模块不受这些上限保护，需要自行约束资源。`studio/server/simulate.ts` 等测试代码不参与运行时资源预算。
 
@@ -71,7 +71,7 @@ PEV 宿主**已不再对普通载体强制隐藏** `decorationImage`/`maskingTar
 
 ### 5.5 CI、发布治理与供应链
 
-- GitHub Actions 只跑 Studio/静态/规范检查（见上），不跑 Core 128、Python 22、mask 8、ABI/Host 基线、`build_release.py` 或实机；Actions 使用可移动 tag（未 SHA-pin）；无 SBOM、签名、provenance/attestation、发布自动化或固定 SLA；`main` 分支保护状态未作为发布验证项。
+- GitHub Actions 只跑 Studio/静态/规范检查（见上），不跑 Core 131、Python 23、mask 8、ABI/Host 基线、`build_release.py` 或实机；Actions 使用可移动 tag（未 SHA-pin）；无 SBOM、签名、provenance/attestation、发布自动化或固定 SLA；`main` 分支保护状态未作为发布验证项。
 - 正式资产完整性依赖发布方提供的 `SHA256SUMS.txt`、构建报告与最终证据；本仓库文档不内嵌具体 ZIP 哈希。`build_release.py` 的干净树、NO 主机枚举数据、templates/notices/skills 逐字节校验等是构建自洽检查，不替代发布审查。
 
 ### 5.6 诊断/测试夹具

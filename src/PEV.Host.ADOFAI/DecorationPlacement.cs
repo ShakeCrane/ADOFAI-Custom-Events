@@ -22,10 +22,10 @@ namespace PEV.Editor
     /// and it already registers the object. Reimplementing that would be both longer and
     /// subtly wrong.
     /// </summary>
-    public static class DecorationPlacement
+    internal static class DecorationPlacement
     {
         [HarmonyPatch]
-        public static class AddEventAtSelectedPatch
+        internal static class AddEventAtSelectedPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -58,7 +58,7 @@ namespace PEV.Editor
         /// PasteEvents) funnels through AddDecoration(LevelEvent, int).
         /// </summary>
         [HarmonyPatch]
-        public static class AddDecorationRowPatch
+        internal static class AddDecorationRowPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -78,7 +78,7 @@ namespace PEV.Editor
         }
 
         [HarmonyPatch]
-        public static class PasteDecorationsPatch
+        internal static class PasteDecorationsPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -98,7 +98,7 @@ namespace PEV.Editor
         }
 
         [HarmonyPatch]
-        public static class UndoOrRedoPatch
+        internal static class UndoOrRedoPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -126,7 +126,7 @@ namespace PEV.Editor
         /// carries the new values, with no "did you touch anything else" dependency.
         /// </summary>
         [HarmonyPatch]
-        public static class DecorationChangedPatch
+        internal static class DecorationChangedPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {

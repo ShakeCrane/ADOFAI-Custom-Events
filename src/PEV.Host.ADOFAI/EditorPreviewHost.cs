@@ -114,22 +114,64 @@ namespace PEV.Editor
             _selectionDirty = true;
         }
 
+        internal static void SuspendScriptsForPlaytest()
+        {
+            foreach (var p in Previews)
+            {
+                if (p.Session is ScriptPreviewSession scriptSession)
+                {
+                    try { scriptSession.SuspendSandbox(); }
+                    catch (Exception e) { Plugin.Log($"[{p.PackageId}] editor preview suspend failed: {e.Message}"); }
+                }
+            }
+            _dirty = true;
+            _selectionDirty = true;
+            _lastSelectionFp = "";
+        }
+
         private sealed class ScriptPreviewSession : IEditorPreviewSession
         {
-            private readonly Runtime.ScriptSandbox _sandbox;
+            private readonly string _ownerId;
+            private readonly string _js;
+            private readonly PEV.Contracts.Packages.IPackageContext _ctx;
+            private readonly bool _hasPreviewHandler;
+            private Runtime.ScriptSandbox _sandbox;
             private IReadOnlyList<IParamSnapshot> _instances = Array.Empty<IParamSnapshot>();
+            private bool _disposed;
 
-            internal bool HasPreviewHandler => _sandbox.HasHandler("onEditorPreview");
+            internal bool HasPreviewHandler => _hasPreviewHandler;
 
             internal ScriptPreviewSession(string ownerId, string js, PEV.Contracts.Packages.IPackageContext ctx)
             {
+                _ownerId = ownerId;
+                _js = js;
+                _ctx = ctx;
                 _sandbox = new Runtime.ScriptSandbox(ownerId, js, ctx, CoreServices.Instance);
+                _hasPreviewHandler = _sandbox.HasHandler("onEditorPreview");
+            }
+
+            internal void SuspendSandbox()
+            {
+                _instances = Array.Empty<IParamSnapshot>();
+                var sandbox = _sandbox;
+                _sandbox = null;
+                if (sandbox == null) return;
+                try { sandbox.Dispose(); }
+                finally { _sandbox = null; }
+            }
+
+            private bool EnsureSandbox()
+            {
+                if (_disposed) return false;
+                if (_sandbox == null)
+                    _sandbox = new Runtime.ScriptSandbox(_ownerId, _js, _ctx, CoreServices.Instance);
+                return !_sandbox.IsFaulted;
             }
 
             public void OnInstancesChanged(IReadOnlyList<IParamSnapshot> instances)
             {
                 _instances = instances ?? Array.Empty<IParamSnapshot>();
-                if (_instances.Count == 0) _sandbox.OnRewind(new PEV.Contracts.Lifecycle.RewindContext(0, false));
+                if (_instances.Count == 0) _sandbox?.OnRewind(new PEV.Contracts.Lifecycle.RewindContext(0, false));
             }
 
             public void OnSelectionChanged(IReadOnlyList<IParamSnapshot> selection) { }
@@ -137,9 +179,13 @@ namespace PEV.Editor
             public void OnEditorUpdate(float deltaTime) { }
             public void OnEditorLateUpdate(float deltaTime)
             {
-                if (_instances.Count > 0) _sandbox.RunEditorPreview(_instances, deltaTime);
+                if (_instances.Count > 0 && EnsureSandbox()) _sandbox.RunEditorPreview(_instances, deltaTime);
             }
-            public void Dispose() => _sandbox.Dispose();
+            public void Dispose()
+            {
+                _disposed = true;
+                SuspendSandbox();
+            }
         }
 
         internal static void BroadcastTransaction(EditorTransactionKind kind)
@@ -176,6 +222,7 @@ namespace PEV.Editor
                         }
                         catch (Exception e) { Trip(p, "OnInstancesChanged(pause)", e); }
                     }
+                    SuspendScriptsForPlaytest();
                     _lastSelectionFp = "";
                 }
                 return;

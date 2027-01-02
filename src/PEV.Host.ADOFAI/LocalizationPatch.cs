@@ -17,12 +17,12 @@ namespace PEV.Editor
     /// writing into it is fragile and version dependent. Intercepting the lookup is the
     /// smaller, safer seam.
     /// </summary>
-    public static class LocalizationPatch
+    internal static class LocalizationPatch
     {
         private const string Prefix = "editor.";
 
         [HarmonyPatch(typeof(RDString), "GetWithCheck")]
-        public static class GetWithCheckPatch
+        internal static class GetWithCheckPatch
         {
             public static void Postfix(string key, ref bool exists, ref string __result)
             {

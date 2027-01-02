@@ -14,6 +14,7 @@ from pathlib import Path
 
 import build_release
 import check_contracts_abi
+import check_host_abi
 import pack_event
 
 REPO = Path(__file__).resolve().parent.parent
@@ -644,6 +645,32 @@ class V2PurityAndPackagingTests(unittest.TestCase):
         self.assertEqual(params["maskTag"]["default"], "")
         self.assertEqual(params["maskThreshold"]["default"], 0.5)
         self.assertEqual(set(event["decoration"]["hideNative"]), {"blendMode"})
+
+    def test_host_abi_rejects_leaked_namespaces_and_splits_escape_hatches(self):
+        sample = [
+            "A\tPEV.Host.ADOFAI, Version=3.0.0.0, Culture=neutral, PublicKeyToken=null",
+            "T\tPEV.Host.ADOFAI.AdofaiHost\tclass\tpublic abstract sealed base=System.Object interfaces=",
+            "M\tPEV.Host.ADOFAI.DecorationView\tpublic [Assembly-CSharp]scrDecoration get_Native()",
+            "P\tPEV.Host.ADOFAI.DecorationView\t[Assembly-CSharp]scrDecoration Native get",
+            "T\tPEV.Editor.EditorIntegration\tclass\tpublic abstract sealed base=System.Object interfaces=",
+            "T\tPEV.Registry.EnumLabels\tclass\tpublic abstract sealed base=System.Object interfaces=",
+        ]
+        leaked = check_host_abi.unexpected_namespaces(sample)
+        self.assertEqual(len(leaked), 2)
+        self.assertTrue(any("PEV.Editor.EditorIntegration" in line for line in leaked))
+        self.assertTrue(any("PEV.Registry.EnumLabels" in line for line in leaked))
+
+        clean = [line for line in sample if line not in leaked]
+        self.assertEqual(check_host_abi.unexpected_namespaces(clean), [])
+        stable, escape_hatch = check_host_abi.split_surface(clean)
+        self.assertEqual(len(stable), 2)
+        self.assertEqual(len(escape_hatch), 2)
+        self.assertTrue(all("[Assembly-CSharp]" in line for line in escape_hatch))
+        self.assertTrue(all("[Assembly-CSharp]" not in line for line in stable))
+
+        frozen = sorted(check_host_abi.baseline())
+        self.assertEqual(check_host_abi.unexpected_namespaces(frozen), [])
+        self.assertFalse(any("[Assembly-CSharp]" in line for line in frozen))
 
 
 if __name__ == "__main__":

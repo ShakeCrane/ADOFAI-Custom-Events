@@ -48,6 +48,7 @@ namespace PEV.Events.Video
         private readonly object _lock = new object();
         private readonly Dictionary<string, ConversionState> _jobs = new Dictionary<string, ConversionState>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<Process> _activeProcs = new HashSet<Process>();
+        private readonly CancellationTokenSource _disposeCts = new CancellationTokenSource();
         private volatile bool _disposed;
         private string _ffmpegPath;
 
@@ -247,9 +248,16 @@ namespace PEV.Events.Video
             }
         }
 
-        private static bool TryEnterFfmpegSlot(out string error)
+        private static bool TryEnterFfmpegSlot(out string error) => TryEnterFfmpegSlot(CancellationToken.None, out error);
+
+        private static bool TryEnterFfmpegSlot(CancellationToken cancelToken, out string error)
         {
             error = null;
+            if (cancelToken.IsCancellationRequested)
+            {
+                error = "converter disposed";
+                return false;
+            }
             if (FfmpegSlots.Wait(0))
             {
                 Interlocked.Increment(ref _activeConversions);
@@ -264,13 +272,18 @@ namespace PEV.Events.Video
             }
             try
             {
-                if (!FfmpegSlots.Wait(QueueTimeoutMs))
+                if (!FfmpegSlots.Wait(QueueTimeoutMs, cancelToken))
                 {
                     error = "ffmpeg queue wait timed out after " + QueueTimeoutMs + "ms";
                     return false;
                 }
                 Interlocked.Increment(ref _activeConversions);
                 return true;
+            }
+            catch (OperationCanceledException)
+            {
+                error = "converter disposed";
+                return false;
             }
             catch (ObjectDisposedException)
             {
@@ -297,7 +310,10 @@ namespace PEV.Events.Video
         {
             error = null;
             if (_disposed) { error = "converter disposed"; return false; }
-            if (!TryEnterFfmpegSlot(out error)) return false;
+            CancellationToken ct;
+            try { ct = _disposeCts.Token; }
+            catch (ObjectDisposedException) { error = "converter disposed"; return false; }
+            if (!TryEnterFfmpegSlot(ct, out error)) return false;
             try
             {
                 if (_disposed) { error = "converter disposed"; return false; }
@@ -362,12 +378,26 @@ namespace PEV.Events.Video
             }
         }
 
+        internal static bool IsTrustedAbsoluteDirectory(string dir)
+        {
+            if (string.IsNullOrWhiteSpace(dir)) return false;
+            if (Environment.OSVersion.Platform == PlatformID.Win32NT)
+            {
+                if (dir.Length < 3) return false;
+                char drive = dir[0];
+                bool isAsciiLetter = (drive >= 'A' && drive <= 'Z') || (drive >= 'a' && drive <= 'z');
+                return isAsciiLetter && dir[1] == ':' && (dir[2] == '\\' || dir[2] == '/');
+            }
+            return dir[0] == '/';
+        }
+
         internal string FindFfmpeg()
         {
             if (!string.IsNullOrEmpty(_ffmpegPath) && File.Exists(_ffmpegPath)) return _ffmpegPath;
 
             // Security: NEVER execute an ffmpeg.exe dropped inside a chart directory or the package
-            // cache! Only absolute entries of the system PATH are trusted.
+            // cache! Only fully qualified local absolute entries of the system PATH are trusted
+            // (rejecting relative, drive-relative, and UNC/device paths on Windows).
             string pathEnv = Environment.GetEnvironmentVariable("PATH") ?? "";
             foreach (string raw in pathEnv.Split(Path.PathSeparator))
             {
@@ -375,7 +405,7 @@ namespace PEV.Events.Video
                 if (string.IsNullOrWhiteSpace(dir)) continue;
                 try
                 {
-                    if (!Path.IsPathRooted(dir)) continue;
+                    if (!IsTrustedAbsoluteDirectory(dir)) continue;
                     string p = Path.Combine(dir, "ffmpeg.exe");
                     if (File.Exists(p)) return _ffmpegPath = p;
                 }
@@ -517,9 +547,11 @@ namespace PEV.Events.Video
         public void Dispose()
         {
             _disposed = true;
+            try { _disposeCts.Cancel(); } catch { }
             try { Application.quitting -= CancelAll; } catch { }
             CancelAll();
             lock (_lock) _jobs.Clear();
+            try { _disposeCts.Dispose(); } catch { }
         }
     }
 }

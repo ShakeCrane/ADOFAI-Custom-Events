@@ -67,7 +67,13 @@ await build({
 })
 for (const [src, target] of [
   ['server/pack.py','studio/server/pack.py'], ['../tools/pack_event.py','tools/pack_event.py'],
-]) await copyFile(src, join(root, target))
+  ['../tools/HostEnumCatalog/HostEnumCatalog.csproj','tools/HostEnumCatalog/HostEnumCatalog.csproj'],
+  ['../tools/HostEnumCatalog/Program.cs','tools/HostEnumCatalog/Program.cs'],
+]) {
+  const dest = join(root, target)
+  await mkdir(dirname(dest), { recursive: true })
+  await copyFile(src, dest)
+}
 for (const file of await readdir('../template-events')) {
   if (file.endsWith('.event')) await copyFile('../template-events/' + file, join(root, 'template-events', file))
 }

@@ -16,7 +16,7 @@ namespace PEV.Editor
     /// Editing them would be a lie about what is stored.
     /// </summary>
     [HarmonyPatch]
-    public static class PlaceholderReadOnlyPatch
+    internal static class PlaceholderReadOnlyPatch
     {
         public static System.Reflection.MethodBase TargetMethod()
         {

@@ -23,10 +23,10 @@ namespace PEV.Editor
     /// Events that already existed at load time are attached by LevelStorage.Restore and
     /// must not be touched here.
     /// </summary>
-    public static class EditorIntegration
+    internal static class EditorIntegration
     {
         [HarmonyPatch]
-        public static class AddEventPatch
+        internal static class AddEventPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -71,7 +71,7 @@ namespace PEV.Editor
         }
 
         [HarmonyPatch]
-        public static class CopyEventPatch
+        internal static class CopyEventPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {
@@ -184,7 +184,7 @@ namespace PEV.Editor
         }
 
         [HarmonyPatch]
-        public static class RemoveEventPatch
+        internal static class RemoveEventPatch
         {
             public static System.Reflection.MethodBase TargetMethod()
             {

@@ -134,3 +134,11 @@
 - 资源上限（LTS）：脚本聚合内存 256MiB/至多 8 并发引擎（32MiB/引擎）、聚合 CPU 2000ms/5000ms 滚动窗口；ColorGrading LUT 单文件 16MiB、缓存 8 条/12MiB、每模块活跃层 8；Video FFmpeg 全局并发 2/队列 16/等待 60s、缓存 64 条/256MiB、RT 单面 ≤8,294,400 像素、全局 8 RT/128MiB、每会话 16 表面、仅系统 PATH 可信绝对路径 `ffmpeg`；NoiseField 全局 12 层/估算 256MiB RT。
 - 机器基线与门禁：Contracts v2 497 / v3 621、Host 762、JS 21 signatures + 9 callbacks、MCP 15 tools / 2 prompts / 6 resources、官方事件 7 包/8 事件、manifest 187 frozen vectors（无本地枚举目录时 5 个 Enum 成员样例跳过）、storage 76 golden vectors、legacy 指纹台账 35 真实资产；本机 Core 128、Python 22、mask 8、Studio 无游戏 75 pass/2 skip、带游戏 77 pass。CI 只跑 Studio/静态/规范检查，不跑 Core/实机。
 - 文档与证据：四语 README/banner、skill、Studio README、AI 规范/llms（由 `npm --prefix studio run docs` 重新生成）、HOST-ENUM-CATALOG/third-party、SUPPORTED/SECURITY/KNOWN-ISSUES/DOCUMENTATION-GOVERNANCE/CHANGELOG 同步为 v3.0.0 LTS 口径；`docs/evidence/2027-01-02-current/` 等历史候选快照保持不动。仍存的 P1/P2 限制、信任/资源/证据边界与不承诺事项以 `docs/KNOWN-ISSUES.md` 为准，不在本次发布中宣称全部关闭。
+
+## 2027-01-02 — v3.0.0 LTS 第三方复核后基线收紧（追加澄清，覆盖发布）
+
+- Host 公开 API 清理（不删改任何 `PEV.Host.ADOFAI.*` 开发者接口）：将 `PEV.Host.ADOFAI` 内误暴露为 `public` 的 6 个内部补丁/辅助类（`PEV.Editor.{DecorationPlacement,EditorIntegration,EditorReport,LocalizationPatch,PlaceholderReadOnlyPatch}`、`PEV.Registry.EnumLabels` 及嵌套类型）改为 `internal`（`PEV.Core.Tests` 通过既有 `InternalsVisibleTo` 访问）。`tools/check_host_abi.py` 强制禁止非 `PEV.Host.ADOFAI.*` 命名空间泄漏，并按 `TRANSLATOR-CONTRACT §2.1` 将 34 项 `[Assembly-CSharp]` 逃生口排除出 Contract-1 永久只增冻结面；锁定基线更新为 **683** 项 Contract-1 稳定面（含头部 SHA-256）。
+- Studio 独立开箱可用：`PEV.Studio-3.0.0.zip` 随包附带零游戏数据的 `tools/HostEnumCatalog/` 源码（`HostEnumCatalog.csproj` 启用 `RollForward=Major` + `Program.cs`，ZIP 总计 137 项），仅下载 Studio ZIP 的用户无需克隆仓库即可用本机合法 ADOFAI 安装在仓库外生成本地目录；仍严禁随包或提交任何游戏派生枚举元数据。
+- 脚本聚合内存预算双计修复：新增内部 `IHostRuntime.PreviewSuspendScripts()`，在 `RuntimeHost.StartPlayback` / 编辑态 `CompileChart` 与 `EditorPreviewHost.Update(playing)` 进入试放时同步释放编辑器脚本预览沙盒并按需重建；`ScriptProcessBudget.Account` 改为按实际 `ReservedBytes` 记账，并为同步 `compileOnly: true` 沙盒提供最多 1 个临时编译余量槽位。
+- `VideoMediaConverter` 加固：Windows 下 `FindFfmpeg` 严格要求本地绝对盘符路径（拒绝相对、盘符相对及 UNC/设备路径）；`Dispose` 通过 `CancellationTokenSource` 立即取消排队等待。
+- `PEV.LegacyFingerprints-3.0.0.json` 的 `release-3.0.0` 条目同步至最终封存件，`test_official_events.py` 全部 26/26 通过。更新后门禁：Core **131**、Python **23**、Host **683**（+34 逃生口）、Studio ZIP **137** 项。

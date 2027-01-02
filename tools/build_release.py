@@ -126,9 +126,13 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
             raise RuntimeError(f"Studio Info.json Version {info.get('Version')!r} != release {version}")
         for required in ("AI-EVENT-SPEC.md", "LICENSE", "README.md", "SHOWCASE.md",
                          "PEV.Studio.dll", "tools/pack_event.py", "studio/server/pack.py",
+                         "tools/HostEnumCatalog/HostEnumCatalog.csproj", "tools/HostEnumCatalog/Program.cs",
                          "skills/pev-event-creator/SKILL.md", "skills/pev-event-creator/scripts/install.py"):
             if "PEV.Studio/" + required not in names:
                 raise RuntimeError(f"Studio ZIP is missing {required}")
+        for rel in ("tools/HostEnumCatalog/HostEnumCatalog.csproj", "tools/HostEnumCatalog/Program.cs"):
+            if zf.read("PEV.Studio/" + rel) != (REPO / rel).read_bytes():
+                raise RuntimeError(f"Studio ZIP embeds a stale local generator file: {rel}")
         spec = (REPO / "docs" / "AI-EVENT-SPEC.md").read_bytes()
         if zf.read("PEV.Studio/AI-EVENT-SPEC.md") != spec:
             raise RuntimeError("Studio ZIP embeds a stale AI-EVENT-SPEC.md")

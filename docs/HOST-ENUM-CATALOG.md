@@ -13,7 +13,7 @@ It lets Studio `validate` and the standalone `tools/pack_event.py` reject unknow
 
 ## Local generation
 
-With the .NET SDK and your local ADOFAI r152 installation, generate the catalog **outside the repository**, for example:
+With the .NET SDK (8+, `RollForward=Major`) and your local ADOFAI r152 installation, generate the catalog **outside the repository** using either the repository's `tools/HostEnumCatalog/HostEnumCatalog.csproj` or the identical zero-data generator source bundled inside `PEV.Studio-3.0.0.zip` (`PEV.Studio/tools/HostEnumCatalog/HostEnumCatalog.csproj`), for example:
 
 ```powershell
 dotnet run --project tools/HostEnumCatalog/HostEnumCatalog.csproj -c Release -- `

@@ -37,7 +37,7 @@
 | 生命周期 | `PEV.Contracts.Lifecycle` 的 `IPevEventModule`、`IEventRuntime`、事件回调的触发语义与单位；`IParamSnapshot`、`IParamMutation` 的读取/写入语义；`ICoreServices` 的已有成员 |
 | 原生对象语义 | `EventKind.Decoration` 的全局原生互动语义：拖动、缩放、旋转、深度、复制、撤销/重做、导出；已发布的四类载体（AddDecoration / AddParticle / AddText / AddObject）及参数面板承诺；已发布的全局/局部遮罩语义。具体尚未做进代码的条目只能先作为待实现阻塞项，不能在文档里冒充已支持。 |
 | PEV.Contracts ABI | 已发布 `2.0.0.0` 程序集版本与 v2 497 项 baseline（当前 v3 621 项）；旧 2.x 事件依赖的成员**必须**保留。 |
-| Host 公开 API | `PEV.Host.ADOFAI` 中所有已发布 public 类型、成员、枚举及 `Native` 之外的可观察语义（`IAdofaiHost`、`AdofaiHost`、查看类、位枚举）。Host 公开 API baseline 已生成并锁定在 `tools/abi/PEV.Host.ADOFAI-3.0.0.txt`（当前 **762 项**，含头部 SHA-256 校验）；旧事件引用 Host 也必须由兼容回归保护。 |
+| Host 公开 API | `PEV.Host.ADOFAI` 中所有已发布 public 类型、成员、枚举及 `Native` 之外的可观察语义（`IAdofaiHost`、`AdofaiHost`、查看类、位枚举）。Host 公开 API baseline 已生成并锁定在 `tools/abi/PEV.Host.ADOFAI-3.0.0.txt`（当前 **683 项** Contract-1 稳定面，含头部 SHA-256 校验；另 **34 项** `[Assembly-CSharp]` 逃生口按 §2.1 排除，`PEV.Editor`/`PEV.Registry` 内部类不导出）；旧事件引用 Host 也必须由兼容回归保护。 |
 | 脚本 `pev.*` | `PEV.Core` 内嵌的顶层命名空间、方法名、参数个数/类型与已发布的回调语义；`onCompile/onStart/onTrigger/onUpdate/onLateUpdate/onPause/onRewind/onEditorPreview` 等回调名字属于契约。 |
 | 存储语法 | `EditorComment(@PEV2 …)` 动作载体；`pev3:<Base64Url>` 统一对象载体；`pev2:` + `pev/<id>` 的**只读**兼容； `pev3` token 只在写盘编码行末尾出现，UI/`IParamSnapshot.Tag` 只给用户标签；UID 与无损保留规则。 |
 | `PEV.EventSDK` / 对象 Contracts 已公开部分 | 已发布的名字、类型和语义同样只增不改；可选的辅助行为不是永久承诺的替代品。 |
@@ -71,7 +71,7 @@
 4. **显式枚举**：`Enum:<Name>` 按运行中已加载程序集解析（内建别名 `Ease`→`DG.Tweening.Ease`、`ParticleArcMode`→`UnityEngine.ParticleSystemShapeMultiModeValue` 优先；支持全名、部分程序集限定与 AQN）。默认值必须是精确成员名或已定义整数值；数字字符串、浮点、组合字符串拒绝；省略默认仅当该枚举定义了 0 值。不可解析的旧式 AQN 只有在带有效 `options`/`default` 时按数据型 fallback Choice 接受。未限定简单名依赖运行时程序集扫描顺序，不能解析到枚举或被非枚举类型遮蔽时拒绝；全名在多个程序集重名时静态工具要求程序集限定。
 5. **可见性条件**：`showIf`/`hideIf` 为偶数长度标量数组；引用必须指向本事件已声明参数，装饰 manifest 另可引用**当前 `nativeType` 家族真实存在**的原生载体字段（AddDecoration 全白名单；AddText 不含 tile/hitbox/failHitbox*；AddParticle 不含 opacity/tile/hitbox/failHitbox*；AddObject 不含 color/opacity/tile/hitbox/failHitbox*）。已声明或家族原生目标为 `Int`/`Rating` 时比较文本须可解析为 Int32；`Float` 须为有限数；`Bool` 仅接受精确 `true`/`false`/`Enabled`（JSON 布尔值规范化为小写文本）；数值 JSON 标量按 InvariantCulture 规范化，不受编辑器系统小数分隔符影响；其他类型按文本比较。未声明原生字段中宿主执行数值转换的 `rotation`/`opacity`/`failHitboxRotation` 按 Float、`depth` 按 Int 校验。显式 `null` 条件字段视为省略；数组中 `null`/对象/数组元素拒绝。
 6. **元数据字段**：`order` 为 Int32 整数或 null；`hidden` 为布尔或 null；`unit`/`group`/`fileKind`/`fileType` 为字符串或 null；`decoration.nativeType`/`defaultColor` 为字符串，`decoration.hideNative` 为字符串数组。类型不符的畸形元数据返回 manifest 错误，不再以未捕获转换异常拒绝或静默字符串化。
-7. **工具链边界**：Studio `validate`/MCP 与 `tools/pack_event.py` 对上述规则提供静态检查。`Enum:<Name>` 的静态校验只使用用户本机合法安装通过 `tools/HostEnumCatalog` 生成、写到仓库外并以 `PEV_HOST_ENUMS_PATH`（Studio/MCP 进程环境）或 `--host-enums`（`pack_event.py`；`studio/build.mjs --host-enums` 仅本地自检）显式提供的本地宿主枚举目录（见 `docs/HOST-ENUM-CATALOG.md`）；仓库不提交、任何 Core/Studio ZIP、bundle 或事件包不分发该目录；未配置目录时仅含 `Enum:` 的校验 fail-closed，非 Enum 校验不受影响；公共 CI 只使用合成 fixture。历史已公开副本的再分发许可风险另见 `KNOWN-ISSUES.md`。配置目录后它也不是运行时反射的等价物，差异**既有偏严也有偏宽**：静态目录包含运行时未必加载的框架程序集、全名重名/未限定简单名保守要求限定、自定义/未来程序集不在目录；Studio 的 JS Number 无法区分 JSON `1.0` 与 `1`、对部分 Float 边界更宽，而 Color/File 格式/安全路径与 Choice 条件选项更严；pack_event 对部分数值表示/上界更严。Core 运行时解析仍是最终门禁，所有已知差异必须记入 `KNOWN-ISSUES.md`。
+7. **工具链边界**：Studio `validate`/MCP 与 `tools/pack_event.py` 对上述规则提供静态检查。`Enum:<Name>` 的静态校验只使用用户本机合法安装通过 `tools/HostEnumCatalog`（随仓库与 `PEV.Studio-3.0.0.zip` 的 `PEV.Studio/tools/HostEnumCatalog/` 分发零游戏数据源码）生成、写到仓库外并以 `PEV_HOST_ENUMS_PATH`（Studio/MCP 进程环境）或 `--host-enums`（`pack_event.py`；`studio/build.mjs --host-enums` 仅本地自检）显式提供的本地宿主枚举目录（见 `docs/HOST-ENUM-CATALOG.md`）；仓库不提交、任何 Core/Studio ZIP、bundle 或事件包不分发该目录；未配置目录时仅含 `Enum:` 的校验 fail-closed，非 Enum 校验不受影响；公共 CI 只使用合成 fixture。历史已公开副本的再分发许可风险另见 `KNOWN-ISSUES.md`。配置目录后它也不是运行时反射的等价物，差异**既有偏严也有偏宽**：静态目录包含运行时未必加载的框架程序集、全名重名/未限定简单名保守要求限定、自定义/未来程序集不在目录；Studio 的 JS Number 无法区分 JSON `1.0` 与 `1`、对部分 Float 边界更宽，而 Color/File 格式/安全路径与 Choice 条件选项更严；pack_event 对部分数值表示/上界更严。Core 运行时解析仍是最终门禁，所有已知差异必须记入 `KNOWN-ISSUES.md`。
 
 ## 3. 兼容等级：我们不承诺“所有层永远稳定”，但承诺这些
 
@@ -107,7 +107,7 @@
 
 ## 6. 成立的最低验收门禁（v3.0.0 LTS 已按此发布，后续 3.x 继承）
 
-1. **基线**：`PEV.Contracts` v2 497 项与当前 v3 621 项 ABI、Host 公开 API（当前 762 项，带摘要）、JS `pev.*`（当前 21 signatures / 9 callbacks）、manifest schema 要机器检查；任何删除/改名/默认值变化立即失败。
+1. **基线**：`PEV.Contracts` v2 497 项与当前 v3 621 项 ABI、Host 公开 API（当前 683 项 Contract-1 稳定面，带摘要；另 34 项 `[Assembly-CSharp]` 逃生口按 §2.1 排除）、JS `pev.*`（当前 21 signatures / 9 callbacks）、manifest schema 要机器检查；任何删除/改名/默认值变化立即失败。
 2. **旧事件**：已发布 2.0/2.1 事件包与旧谱（v2 载体）在新 Core+Host 下加载/编辑/保存/导出/重开；2.x→3 迁移有备份、可回滚；缺包只读降级。**v3.0.0-rc.1 不在支持范围**；rc.1 旧谱含官方事件行须删除重加或显式迁移。
 3. **当前事件**：全部 7 个官方 3.x 包用**最终 release ZIP** 在隔离实机加载、编辑、保存、导出、重开，有提交内的报告和截图；包括当前 NoiseField mask 路径和四类对象实际路径。
 4. **安全**：Studio/MCP 不得执行包 JavaScript、不得提供脚本模拟工具或逃生口；信任/撤销、路径穿越、资源预算有回归；P0 全关。v3.0.0 LTS 已彻底移除 `simulate_script`：MCP 为 15 工具公共面并永不执行包 JS，没有 Node vm 脚本模拟工具，也没有 `PEV_STUDIO_ALLOW_UNSAFE_SIMULATION` 逃生口；TrustGate 仅对 `runtime/**/*.dll` 做 SHA-256 TOFU，撤销在下一次加载/重启后彻底生效，运行中已加载程序集不可卸载；脚本聚合资源（256 MiB/至多 8 并发引擎、CPU 2000 ms/5000 ms 滚动窗口）与 ColorGrading/Video/NoiseField 官方模块资源上限已文档化并有回归。

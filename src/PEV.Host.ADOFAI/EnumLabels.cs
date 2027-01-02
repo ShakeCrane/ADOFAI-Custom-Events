@@ -26,7 +26,7 @@ namespace PEV.Registry
     /// The table is filled once, at RDString.Setup, and never rebuilt afterwards, so an entry
     /// added here survives a language switch for the rest of the session.
     /// </summary>
-    public static class EnumLabels
+    internal static class EnumLabels
     {
         // Do not shadow built-in enum translations. Each installation owns an added key in
         // that particular dictionary, not any future value at the same address.

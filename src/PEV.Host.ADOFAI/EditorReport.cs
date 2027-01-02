@@ -17,7 +17,7 @@ namespace PEV.Editor
     /// gets nothing from a log file they do not know exists. Problems are collected and
     /// shown once per level load rather than spamming a notification per event.
     /// </summary>
-    public static class EditorReport
+    internal static class EditorReport
     {
         private sealed class Problem
         {
@@ -83,7 +83,7 @@ namespace PEV.Editor
             _pump = go.AddComponent<ReportPump>();
         }
 
-        public sealed class ReportPump : MonoBehaviour
+        internal sealed class ReportPump : MonoBehaviour
         {
             private float _deadline;
             private void Awake() { _deadline = Time.unscaledTime + .5f; }

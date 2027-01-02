@@ -10,7 +10,7 @@
 
 ## 本地宿主枚举目录（`Enum:` 校验）
 
-`docs/host-enums.json` 已从当前仓库树删除，也不再随 Studio ZIP/bundle 或任何事件包分发。静态 `Enum:<Name>` 校验需要用户用本机合法 ADOFAI r152 安装运行 `tools/HostEnumCatalog`，把目录输出到**仓库外**的本地路径，再显式提供：
+`docs/host-enums.json` 已从当前仓库树删除，也不再随 Studio ZIP/bundle 或任何事件包分发。`PEV.Studio-3.0.0.zip` 随包提供零游戏数据的本地生成器源码（`PEV.Studio/tools/HostEnumCatalog/`），仅下载 Studio ZIP 的用户无需克隆仓库即可在本机合法 ADOFAI r152 安装上生成目录到仓库外/包外路径（例如 `dotnet run --project "<PEV.Studio>\tools\HostEnumCatalog\HostEnumCatalog.csproj" -c Release -- "<ADOFAI>\A Dance of Fire and Ice_Data\Managed" "$env:LOCALAPPDATA\PEV\host-enums-r152.json"`），再显式提供：
 
 - Studio/MCP 进程：设置环境变量 `PEV_HOST_ENUMS_PATH` 指向该 JSON 后重启游戏或 MCP 进程；MCP `validate` 与 Studio `validate` 读取它。
 - 命令行打包：`python tools/pack_event.py --host-enums <path> ...`。

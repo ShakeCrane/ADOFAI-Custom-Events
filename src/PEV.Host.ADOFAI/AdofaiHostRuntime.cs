@@ -96,6 +96,7 @@ namespace PEV.Host.ADOFAI
         public void PreviewMarkDirty(PEV.Contracts.Storage.EventUid? uid) => PEV.Editor.EditorPreviewHost.MarkDirty(uid);
         public void PreviewClear() => PEV.Editor.EditorPreviewHost.Clear();
         public void PreviewRebuild() => PEV.Editor.EditorPreviewHost.RebuildFromActivePackages();
+        public void PreviewSuspendScripts() => PEV.Editor.EditorPreviewHost.SuspendScriptsForPlaytest();
         public void ObjectHostInstall() => PEV.Objects.ObjectHost.Install();
         public void ObjectHostOpen(object level, string directory, object editor) =>
             PEV.Objects.ObjectHost.Open(level as global::ADOFAI.LevelData, directory, editor as global::scnEditor);

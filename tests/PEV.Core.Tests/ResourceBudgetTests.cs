@@ -24,6 +24,8 @@ namespace PEV.Core.Tests
             Test("Budget_ScriptSandbox_NormalMultiEngine_NotMisKilled", TestScriptNormalEnginesUnderBudget);
             Test("Budget_ScriptSandbox_AggregateMemory_IsolatesExcessEngine", TestScriptAggregateMemoryBudget);
             Test("Budget_ScriptSandbox_AggregateCpu_IsolatesOffender", TestScriptAggregateCpuBudget);
+            Test("Budget_ScriptSandbox_EditorPlaytestHandoff_NoDoubleCount", TestScriptEditorPlaytestHandoffNoDoubleCount);
+            Test("Budget_ScriptSandbox_CompileHeadroom_And_ReservedBytes", TestScriptCompileHeadroomAndReservedBytes);
 
             TestModule("Budget_ColorGrading_LutReadLimit_RejectsOversizeBeforeParse", "ColorGrading.event", "ColorGrading.Module.dll", asm =>
             {
@@ -150,6 +152,78 @@ namespace PEV.Core.Tests
                 {
                     Environment.SetEnvironmentVariable("PATH", originalPath, EnvironmentVariableTarget.Process);
                     try { (converter as IDisposable)?.Dispose(); } catch { }
+                    DeleteTempDir(root);
+                }
+            });
+
+            TestModule("Budget_Video_Converter_RejectsUncDriveRelative_And_CancelOnDispose", "Video.event", "Video.Module.dll", asm =>
+            {
+                var converterType = asm.GetType("PEV.Events.Video.VideoMediaConverter", true);
+                var isTrusted = converterType.GetMethod("IsTrustedAbsoluteDirectory", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                Assert(isTrusted != null, "IsTrustedAbsoluteDirectory method missing");
+                string[] rejected = { "", "   ", ".", "chart", "\\bin", "/bin", "\\\\server\\share\\bin", "\\\\?\\C:\\bin", "C:relative", "1:\\bin" };
+                foreach (var bad in rejected)
+                    Assert(!(bool)isTrusted.Invoke(null, new object[] { bad }), "should reject untrusted dir: " + bad);
+                foreach (var good in new[] { @"C:\ffmpeg\bin", "D:/tools/ffmpeg" })
+                    Assert((bool)isTrusted.Invoke(null, new object[] { good }), "should accept local absolute dir: " + good);
+
+                var acquire = converterType.GetMethod("TryAcquireFfmpegSlotForTests", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                var release = converterType.GetMethod("ReleaseFfmpegSlotForTests", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                var queuedProp = converterType.GetProperty("QueuedConversions", BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public);
+                int maxConcurrent = Constant<int>(converterType, "MaxConcurrentFfmpeg");
+
+                string root = CreateTempDir("pev-video-cancel-");
+                string binDir = Path.Combine(root, "bin");
+                string cacheDir = Path.Combine(root, "cache");
+                Directory.CreateDirectory(binDir);
+                Directory.CreateDirectory(cacheDir);
+                string originalPath = Environment.GetEnvironmentVariable("PATH");
+                object converter = null;
+                int held = 0;
+                try
+                {
+                    File.WriteAllBytes(Path.Combine(binDir, "ffmpeg.exe"), new byte[] { 1 });
+                    string source = Path.Combine(root, "clip.mkv");
+                    File.WriteAllBytes(source, new byte[2048]);
+                    Environment.SetEnvironmentVariable("PATH", binDir, EnvironmentVariableTarget.Process);
+
+                    for (int i = 0; i < maxConcurrent; i++)
+                    {
+                        var args = new object[] { null };
+                        Assert((bool)acquire.Invoke(null, args), "expected free ffmpeg slot " + i);
+                        held++;
+                    }
+
+                    var context = new RecordingPackageContext { PackageId = "test.video.cancel", CacheDirectory = cacheDir, ChartDirectory = root };
+                    converter = Activator.CreateInstance(converterType, BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                        null, new object[] { context }, null);
+                    converterType.GetField("TestProcessRunner", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public)
+                        .SetValue(converter, (Func<string, string, bool>)((_, __) => true));
+
+                    var ensure = converterType.GetMethod("EnsureConverted", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+                    object job = ensure.Invoke(converter, new object[] { source, false });
+
+                    var waitQueued = Stopwatch.StartNew();
+                    while ((int)queuedProp.GetValue(null) < 1 && waitQueued.ElapsedMilliseconds < 2000) Thread.Sleep(10);
+                    Assert((int)queuedProp.GetValue(null) == 1, "conversion should be waiting on the full ffmpeg gate");
+
+                    var cancelSw = Stopwatch.StartNew();
+                    ((IDisposable)converter).Dispose();
+                    converter = null;
+
+                    var doneField = job.GetType().GetField("Done");
+                    while (!(bool)doneField.GetValue(job) && cancelSw.ElapsedMilliseconds < 2000) Thread.Sleep(10);
+                    Assert((bool)doneField.GetValue(job), $"disposed converter stayed queued for {cancelSw.ElapsedMilliseconds}ms");
+                    Assert((int)queuedProp.GetValue(null) == 0, "queued conversion counter did not return to 0");
+                    string err = Convert.ToString(job.GetType().GetField("Error").GetValue(job));
+                    Assert((bool)job.GetType().GetField("Failed").GetValue(job), "cancelled job must report Failed=true");
+                    Assert(err != null && (err.Contains("disposed") || err.Contains("cancelled")), "unexpected cancel error: " + err);
+                }
+                finally
+                {
+                    Environment.SetEnvironmentVariable("PATH", originalPath, EnvironmentVariableTarget.Process);
+                    try { (converter as IDisposable)?.Dispose(); } catch { }
+                    while (held > 0) { release.Invoke(null, null); held--; }
                     DeleteTempDir(root);
                 }
             });
@@ -756,6 +830,157 @@ namespace PEV.Core.Tests
                 if (light != null) CoreServices.Instance.Controls.ClearOwner(light.ScopeOwnerId);
                 ScriptProcessBudget.ResetForTests();
             }
+        }
+
+        private static void TestScriptEditorPlaytestHandoffNoDoubleCount()
+        {
+            ScriptProcessBudget.ResetForTests();
+            long twoEngines = 2L * ScriptProcessBudget.EngineMemoryBytes;
+            ScriptProcessBudget.ConfigureForTests(memoryBudgetBytes: twoEngines);
+            var sessionType = typeof(PEV.Editor.EditorPreviewHost).GetNestedType("ScriptPreviewSession", BindingFlags.NonPublic);
+            Assert(sessionType != null, "ScriptPreviewSession nested type missing");
+            var suspend = sessionType.GetMethod("SuspendSandbox", BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public);
+            Assert(suspend != null, "SuspendSandbox method missing");
+            var onInstances = sessionType.GetMethod("OnInstancesChanged", BindingFlags.Instance | BindingFlags.Public);
+            var onLateUpdate = sessionType.GetMethod("OnEditorLateUpdate", BindingFlags.Instance | BindingFlags.Public);
+
+            var c1 = new RecordingPackageContext { PackageId = "test.preview.1" };
+            var c2 = new RecordingPackageContext { PackageId = "test.preview.2" };
+            var p1 = new RecordingPackageContext { PackageId = "test.play.1" };
+            var p2 = new RecordingPackageContext { PackageId = "test.play.2" };
+            const string previewJs = "function onEditorPreview(instances, dt) { } function onUpdate(ctx) { pev.controls.set('preview.handoff', 1, 0); }";
+
+            IDisposable s1 = null, s2 = null;
+            ScriptSandbox r1 = null, r2 = null;
+            try
+            {
+                s1 = (IDisposable)Activator.CreateInstance(sessionType,
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                    null, new object[] { "test.preview.1#preview", previewJs, c1 }, null);
+                s2 = (IDisposable)Activator.CreateInstance(sessionType,
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
+                    null, new object[] { "test.preview.2#preview", previewJs, c2 }, null);
+                Assert(ScriptProcessBudget.LiveEngines == 2 && ScriptProcessBudget.ReservedMemoryBytes == twoEngines,
+                    $"expected 2 preview engines reserving {twoEngines}, got {ScriptProcessBudget.LiveEngines}/{ScriptProcessBudget.ReservedMemoryBytes}");
+
+                // Entering editor playtest suspends preview sandboxes synchronously before live sandboxes start.
+                suspend.Invoke(s1, null);
+                suspend.Invoke(s2, null);
+                Assert(ScriptProcessBudget.LiveEngines == 0 && ScriptProcessBudget.ReservedMemoryBytes == 0,
+                    "suspending preview sessions must immediately free their script budget reservations");
+
+                r1 = new ScriptSandbox(p1.PackageId, previewJs, p1, CoreServices.Instance);
+                r2 = new ScriptSandbox(p2.PackageId, previewJs, p2, CoreServices.Instance);
+                Assert(!r1.IsFaulted && !r2.IsFaulted, "playtest sandboxes must start without double-counting previews: " + p1.Recorder.ErrorsText + p2.Recorder.ErrorsText);
+                Assert(ScriptProcessBudget.LiveEngines == 2 && ScriptProcessBudget.ReservedMemoryBytes == twoEngines, "playtest reservation mismatch");
+                r1.OnFrameUpdate(BudgetFrame);
+                r2.OnFrameUpdate(BudgetFrame);
+                Assert(!r1.IsFaulted && !r2.IsFaulted, "playtest sandboxes faulted during frame");
+
+                CoreServices.Instance.Controls.ClearOwner(r1.ScopeOwnerId);
+                CoreServices.Instance.Controls.ClearOwner(r2.ScopeOwnerId);
+                r1.Dispose(); r1 = null;
+                r2.Dispose(); r2 = null;
+                Assert(ScriptProcessBudget.LiveEngines == 0 && ScriptProcessBudget.ReservedMemoryBytes == 0, "disposed playtest sandboxes leaked slots");
+
+                // Returning to edit mode lazily recreates the suspended preview sandboxes on demand.
+                var dummy = new PEV.Contracts.Storage.IParamSnapshot[] { new DummySnapshot("test.preview.1") };
+                onInstances.Invoke(s1, new object[] { dummy });
+                onInstances.Invoke(s2, new object[] { dummy });
+                onLateUpdate.Invoke(s1, new object[] { 0.016f });
+                onLateUpdate.Invoke(s2, new object[] { 0.016f });
+                Assert(ScriptProcessBudget.LiveEngines == 2 && ScriptProcessBudget.ReservedMemoryBytes == twoEngines,
+                    $"expected both preview sessions to recreate after playtest, got {ScriptProcessBudget.LiveEngines}/{ScriptProcessBudget.ReservedMemoryBytes}");
+                Assert(c1.Recorder.ErrorsText == "" && c2.Recorder.ErrorsText == "",
+                    "preview resume logged errors: " + c1.Recorder.ErrorsText + " | " + c2.Recorder.ErrorsText);
+            }
+            finally
+            {
+                r1?.Dispose(); r2?.Dispose();
+                s1?.Dispose(); s2?.Dispose();
+                ScriptProcessBudget.ResetForTests();
+            }
+        }
+
+        private static void TestScriptCompileHeadroomAndReservedBytes()
+        {
+            ScriptProcessBudget.ResetForTests();
+            try
+            {
+                // Verify exact per-account ReservedBytes tracking instead of hardcoded EngineMemoryBytes.
+                var small = ScriptProcessBudget.Acquire(1024);
+                Assert(ScriptProcessBudget.ReservedMemoryBytes == 1024 && ScriptProcessBudget.LiveEngines == 1, "small reservation tracking");
+                ScriptProcessBudget.Release(small);
+                Assert(ScriptProcessBudget.ReservedMemoryBytes == 0 && ScriptProcessBudget.LiveEngines == 0, "small reservation release");
+
+                // Fill the aggregate budget with 2 normal engines.
+                long twoEngines = 2L * ScriptProcessBudget.EngineMemoryBytes;
+                ScriptProcessBudget.ConfigureForTests(memoryBudgetBytes: twoEngines);
+                var c1 = new RecordingPackageContext { PackageId = "test.hd.1" };
+                var c2 = new RecordingPackageContext { PackageId = "test.hd.2" };
+                var c3 = new RecordingPackageContext { PackageId = "test.hd.3" };
+                var comp1 = new RecordingPackageContext { PackageId = "test.hd.compile1" };
+                var comp2 = new RecordingPackageContext { PackageId = "test.hd.compile2" };
+                ScriptSandbox a = null, b = null, extra = null, sComp1 = null, sComp2 = null;
+                try
+                {
+                    a = new ScriptSandbox(c1.PackageId, "function onUpdate() {}", c1, CoreServices.Instance);
+                    b = new ScriptSandbox(c2.PackageId, "function onUpdate() {}", c2, CoreServices.Instance);
+                    Assert(!a.IsFaulted && !b.IsFaulted, "two live engines fit");
+
+                    extra = new ScriptSandbox(c3.PackageId, "function onUpdate() {}", c3, CoreServices.Instance);
+                    Assert(extra.IsFaulted, "3rd normal engine must still be rejected");
+
+                    sComp1 = new ScriptSandbox(comp1.PackageId, "function onCompile(instances) {}", comp1, CoreServices.Instance, compileOnly: true);
+                    Assert(!sComp1.IsFaulted, "single transient compileOnly engine must receive headroom: " + comp1.Recorder.ErrorsText);
+                    Assert(ScriptProcessBudget.ReservedMemoryBytes == twoEngines + ScriptProcessBudget.EngineMemoryBytes, "compile headroom reservation");
+
+                    sComp2 = new ScriptSandbox(comp2.PackageId, "function onCompile(instances) {}", comp2, CoreServices.Instance, compileOnly: true);
+                    Assert(sComp2.IsFaulted, "2nd simultaneous compileOnly engine must be rejected");
+
+                    sComp1.Dispose(); sComp1 = null;
+                    Assert(ScriptProcessBudget.ReservedMemoryBytes == twoEngines && ScriptProcessBudget.LiveEngines == 2,
+                        "disposing compileOnly engine must release its headroom");
+
+                    // Once released, a subsequent compileOnly engine may reuse the headroom slot.
+                    sComp1 = new ScriptSandbox(comp1.PackageId, "function onCompile(instances) {}", comp1, CoreServices.Instance, compileOnly: true);
+                    Assert(!sComp1.IsFaulted, "headroom slot must be reusable after dispose: " + comp1.Recorder.ErrorsText);
+                }
+                finally
+                {
+                    sComp2?.Dispose(); sComp1?.Dispose(); extra?.Dispose(); b?.Dispose(); a?.Dispose();
+                }
+            }
+            finally
+            {
+                ScriptProcessBudget.ResetForTests();
+            }
+        }
+
+        private sealed class DummySnapshot : PEV.Contracts.Storage.IParamSnapshot
+        {
+            public DummySnapshot(string packageId)
+            {
+                PackageId = packageId;
+                EventId = packageId;
+                Uid = new PEV.Contracts.Storage.EventUid("00000000000000000000000000000001");
+            }
+            public PEV.Contracts.Storage.EventUid Uid { get; }
+            public string EventId { get; }
+            public string PackageId { get; }
+            public string Version => "1.0.0";
+            public PEV.Contracts.Storage.EventKind Kind => PEV.Contracts.Storage.EventKind.Action;
+            public int? Floor => 0;
+            public bool Enabled => true;
+            public string Tag => "";
+            public IReadOnlyDictionary<string, object> Raw { get; } = new Dictionary<string, object>();
+            public bool Has(string name) => false;
+            public T Get<T>(string name, T fallback = default) => fallback;
+            public string GetString(string name, string fallback = "") => fallback;
+            public double GetDouble(string name, double fallback = 0.0) => fallback;
+            public float GetFloat(string name, float fallback = 0f) => fallback;
+            public int GetInt(string name, int fallback = 0) => fallback;
+            public bool GetBool(string name, bool fallback = false) => fallback;
         }
     }
 }

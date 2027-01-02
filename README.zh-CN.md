@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<你的 ADOFAI 安装目录>"
 python tools/test_v2_suite.py
 ```
 
-发布入口在干净源码树上把 Core ZIP、Studio ZIP、七个官方 `.event` 与 `SHA256SUMS.txt` 构建到 `dist/release-3.0.0/`。`docs/host-enums.json` 不再提交、也不再随任何包分发：`build_release.py --game-dir` 会用你本机的合法安装生成临时目录到仓库外；Studio 校验与打包使用显式配置的本地目录（`PEV_HOST_ENUMS_PATH`，`pack_event.py` 与 Studio 构建自检用 `--host-enums`）。没有目录时，仅含 `Enum:` 的校验 fail-closed，非 Enum 校验照常进行。详见 [宿主枚举目录](./docs/HOST-ENUM-CATALOG.md)。
+发布入口在干净源码树上把 Core ZIP、Studio ZIP、七个官方 `.event` 与 `SHA256SUMS.txt` 构建到 `dist/release-3.0.0/`。`docs/host-enums.json` 不再提交、也不再随任何包分发：`build_release.py --game-dir` 会用你本机的合法安装生成临时目录到仓库外；Studio 校验与打包使用显式配置的本地目录（`PEV_HOST_ENUMS_PATH`，`pack_event.py` 与 Studio 构建自检用 `--host-enums`）。`PEV.Studio-3.0.0.zip` 随包提供零游戏数据的本地生成器源码（`PEV.Studio/tools/HostEnumCatalog/`），仅下载 Studio ZIP 的用户无需克隆仓库即可在本机生成目录。没有目录时，仅含 `Enum:` 的校验 fail-closed，非 Enum 校验照常进行。详见 [宿主枚举目录](./docs/HOST-ENUM-CATALOG.md)。
 
 ## PEV 如何拼在一起
 
@@ -96,7 +96,7 @@ python tools/test_v2_suite.py
 
 - `build_release.py` 全流程暂存并校验：清理被忽略构建产物、从 lockfile 重装 Studio 依赖、校验 `docs/third-party` 通知白名单、内嵌模板/AI 规范/skill，并拒绝任何随包或嵌入的宿主枚举目录；只有干净源码树才打印 `RELEASE DIR READY`，脏树/`--allow-dirty` 会标记为非发布候选。
 - `python tools/test_v2_suite.py` 需要先构建事件 runtime DLL。Core 测试需从仓库根目录运行；Studio 用 `npm test`（原生构建测试需设置 `ADOFAI_GAME_DIR`）。
-- v3.0.0 LTS 本机发布门禁：Core **128**、Python **22**、NoiseField mask **8**、Studio 无游戏 **75 pass / 2 skip**、带 `ADOFAI_GAME_DIR` **77 pass**；Contracts v2 **497** / v3 **621**、Host **762**、JS **21 signatures + 9 callbacks**、MCP **15 tools / 2 prompts / 6 resources**、官方事件 **7 包 / 8 事件**、manifest **187 frozen vectors**（未配置本地枚举目录时跳过 5 个依赖枚举成员的样例）、storage **76 golden vectors**、legacy 指纹台账 **35 条真实资产**。
-- GitHub Actions 只跑 Studio 测试/MCP 表面检查，以及无游戏安装的静态/规范检查（脚本 API、官方事件、manifest/storage 契约及其工具测试）；不跑 Core 128、Python 22、mask 8、发布构建或实机。CI 绿灯不是实机证据；已知证据边界见 [Known Issues](./docs/KNOWN-ISSUES.md)。
+- v3.0.0 LTS 本机发布门禁：Core **131**、Python **23**、NoiseField mask **8**、Studio 无游戏 **75 pass / 2 skip**、带 `ADOFAI_GAME_DIR` **77 pass**；Contracts v2 **497** / v3 **621**、Host **683** Contract-1 项（按 §2.1 排除 34 项 `[Assembly-CSharp]` 逃生口）、JS **21 signatures + 9 callbacks**、MCP **15 tools / 2 prompts / 6 resources**、官方事件 **7 包 / 8 事件**、manifest **187 frozen vectors**（未配置本地枚举目录时跳过 5 个依赖枚举成员的样例）、storage **76 golden vectors**、legacy 指纹台账 **35 条真实资产**。
+- GitHub Actions 只跑 Studio 测试/MCP 表面检查，以及无游戏安装的静态/规范检查（脚本 API、官方事件、manifest/storage 契约及其工具测试）；不跑 Core 131、Python 23、mask 8、发布构建或实机。CI 绿灯不是实机证据；已知证据边界见 [Known Issues](./docs/KNOWN-ISSUES.md)。
 
 <p align="center"><sub>PEV · Programmable Events for A Dance of Fire and Ice · Contract 1 · ABI v2 · v3.0.0 LTS（2027-01-02）</sub></p>

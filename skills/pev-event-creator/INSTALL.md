@@ -20,7 +20,7 @@ The script copies the whole skill folder (including references) to `<target>/pev
 
 ## Local host enum catalog (only needed for `Enum:` parameters)
 
-No host enum catalog ships with the repository or Studio. `Enum:<Name>` static validation needs a catalog generated from your own legal ADOFAI installation:
+No host enum catalog ships with the repository or Studio. `Enum:<Name>` static validation needs a catalog generated from your own legal ADOFAI installation using the generator source shipped in both the repository (`tools/HostEnumCatalog/`) and extracted Studio ZIP (`PEV.Studio/tools/HostEnumCatalog/`, zero game data included):
 
 ```powershell
 dotnet run --project tools/HostEnumCatalog/HostEnumCatalog.csproj -c Release -- `
@@ -29,7 +29,7 @@ dotnet run --project tools/HostEnumCatalog/HostEnumCatalog.csproj -c Release -- 
 $env:PEV_HOST_ENUMS_PATH = "$env:LOCALAPPDATA\PEV\host-enums-r152.json"
 ```
 
-Write the catalog outside the repository and never add it to a package. Without a catalog, `Enum:` validation fails closed while non-Enum checks still run. `tools/pack_event.py --host-enums <path>` accepts the same local file. See the repository's `docs/HOST-ENUM-CATALOG.md` for resolution rules; a Studio package ships `AI-EVENT-SPEC.md` with the same local-catalog rule but does not bundle the catalog or the catalog document.
+(From an extracted `PEV.Studio/` folder, run the same command — it has `tools/HostEnumCatalog/HostEnumCatalog.csproj` right inside.) Write the catalog outside the repository and never add it to a package. Without a catalog, `Enum:` validation fails closed while non-Enum checks still run. `tools/pack_event.py --host-enums <path>` accepts the same local file. See the repository's `docs/HOST-ENUM-CATALOG.md` for resolution rules; a Studio package ships `AI-EVENT-SPEC.md` with the same local-catalog rule and the zero-data generator source, never the generated catalog document.
 
 ## Verify
 
