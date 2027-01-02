@@ -119,3 +119,9 @@
 - AI-EVENT-SPEC/llms 更新沙箱预算说明：Windows 下时间预算为线程 CPU 时间，调度抢占不计入，非 Windows 仍墙钟；Studio Node vm 超时仍为墙钟。KNOWN 更新为已修复并保留非 Windows/Studio 口径说明。
 - 候选 ah（`f4da48b` 干净构建）Core `A85C49AC…`、Studio `C71789E4…`；`test_game` 首跑 9 模式通过、NoiseProbe 5 场景通过；本机 Core 117/117、Studio 74/74（带游戏）、Python 20/20、mask 8/8、Contracts 497/621、Host 762、JS 21+9、边界 33/12/7/5/19；CI `f4da48b` success（仅无游戏 Studio+JS）。
 - 残余：原约② Core 边界、真实 Inspector/四类原生落行与 NoiseField GPU 像素、官方 hideNative、真实旧锁迁移/.bak/SaveAs、rc.1、旧公开 Latest/rc.1 P0、TrustGate/opt-in simulate 逃逸/全局资源（ColorGrading LUT/Video/NoiseField 无全局预算）、`host-enums` 元数据许可、SBOM/签名/provenance/支持窗口仍未闭合；`--replace` 名称+类型非内容哈希；pack 名称/规则卫生非内容 DLP；静态枚举目录双向差异；直接 ToPropertyDict 不校验条件/不预留；`settings` 集合畸形与旧占位符 P2；Studio 计时/Node vm 仍墙钟；`3.0.0` 不发布、不称 LTS。
+
+## 2027-01-02 — 候选 ai 的沙箱阻塞原语/返回复核与条件容差修复（仍未发布）
+
+- `ScriptSandbox` 禁用 `Atomics`/`SharedArrayBuffer`（`Atomics.wait` 不再能无 CPU 阻塞宿主线程）；Windows 线程 CPU 预算移除每 8 次跳频，改为每次 Jint 约束回调读取；`_engine.Invoke` 返回后执行 `CheckFinal()` 复核完整预算，覆盖不触发循环约束的单条长语句；S11 新增两项回归（测试总数 117）；12 并发 3 轮 **36/36 通过**。
+- `DecorationParams` Float 容差改为宿主 `Mathf.Approximately` 等价公式；skill `install.py` 安装时复制根 `LICENSE`（AGPLv3），`skills/README.md`/`INSTALL.md` 与 `studio/package.json` 同步；`pack_event.py` 补 `client-secret`/`api-token` 前缀；四语 README 限定 native-first 实机范围并统一英文锚点；skill 参考与 CHANGELOG/KNOWN 示例、CPU 空循环口径修正。
+- 候选 ai（`c01ee4d` 干净构建）Core `58D8CDE8…`、Studio `8107C59E…`；`test_game` 首跑 9 模式通过、NoiseProbe 5 场景通过；本机 Core 117/117、Studio 74/74（带游戏）、Python 20/20、mask 8/8、Contracts 497/621、Host 762、JS 21+9、边界 33/12/7/5/19。残余与 ah 相同：原约② Core 边界、真实 UI/原生落行与 NoiseField GPU、官方 hideNative、旧锁/迁移/rc.1、公开旧 Latest/rc.1、`host-enums` 许可、TrustGate/资源上限/CI/供应链仍未闭合；`3.0.0` 不发布、不称 LTS。
