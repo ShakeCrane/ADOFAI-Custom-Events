@@ -15,7 +15,7 @@ Authoritative full spec: `docs/AI-EVENT-SPEC.md`; highest contract: `docs/TRANSL
 
 - `script` (Light): JS in Jint sandbox, zero compile/zero trust prompt. Prefer it. No CLR access, no Harmony, no arbitrary host filesystem.
 - `native`: C# DLL (`runtime/<Name>.dll` + `runtime.entryType`), requires user trust approval (local SHA-256 TOFU over DLLs only). Use for real native capabilities such as `ICameraPassHost`, GPU compute, custom native audio/judgment/editor widgets.
-- `hybrid`: JS + optional native DLL, same trust requirement.
+- `hybrid`: JS + **required** native DLL, i.e. both `runtime.script` and `runtime.assembly`/`runtime.entryType` must be valid; same native trust requirement applies.
 - `capabilities.required/optional`: script tier may only require `storage.*` and `runtime.stable-floor-order`; editor/export capabilities go in `optional`; `scope.export-only` is runtime-only and must not be declared in manifests.
 
 ## Manifest schema 2 essentials

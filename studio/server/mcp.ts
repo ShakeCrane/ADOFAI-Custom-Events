@@ -36,7 +36,7 @@ const server = new McpServer({ name: 'pev-studio', version: STUDIO_VERSION }, {
   instructions: [
     `You are connected to PEV Studio ${STUDIO_VERSION} targeting PEV.Core ${CORE_VERSION} candidate (not LTS) (ABI v${CONTRACT_VERSION}, manifest schema ${MANIFEST_SCHEMA}).`,
     'Recommended workflow:',
-    '0. For guided authoring, the package bundles skills/pev-event-creator/SKILL.md. Install/read it and follow its grilling interview before writing code; respond in the user language (zh-CN, en, ja, ko are supported manifest locales).',
+    '0. For guided authoring, the package bundles skills/pev-event-creator/SKILL.md. Read it in place, or install it only when the user explicitly asks; follow its grilling interview before writing code. Respond in the user language (zh-CN, en, ja, ko are supported manifest locales).',
     '1. Call get_capabilities first; call get_reference(topic) (or read pev://spec/<topic> resources) before writing code: start with "overview", then "manifest" plus "script-api" or "native-contracts" as needed.',
     '2. Align intent with the user before implementing: confirm carrier kind (action vs decoration), tier (prefer zero-prompt "script" unless native C# capabilities are genuinely required), timing (beats vs seconds), rewind/preview expectations, and requested localization.',
     '3. Prefer native ADOFAI parameters (Choice, Float, Bool, Color, Tile, Enum:Ease, File, Note) and standard decoration inheritance (defaultTag: "", scale [100,100] = 1x1 tile); add localized names/labels for en/zh-CN/ja/ko when the user wants multi-language authoring.',
@@ -80,6 +80,7 @@ server.registerTool('get_capabilities', {
   exampleIndex: EXAMPLE_INDEX,
   skill: 'skills/pev-event-creator/SKILL.md',
   authoringProtocol: 'grilling-interview-then-build',
+  locales: ['en', 'zh-CN', 'ja', 'ko'],
   nodes: catalog,
   scriptCapabilities: SCRIPT_CAPABILITIES,
   capabilities: CAPABILITIES,

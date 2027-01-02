@@ -18,7 +18,7 @@ All project names are short stable strings. `revision` is the opaque string retu
 ### Project lifecycle
 
 - `list_projects {}` → `{projects:[...]}`.
-- `open_project {name}` → snapshot: `revision`, `manifest`, `sources`, `assets`, `graphs`, diagnostics, history flags.
+- `open_project {name}` → `{name, revision, project, diagnostics, author, undo, redo}`; `manifest`, `sources`, `assets`, `graphs` live under `project`.
 - `create_project {name, packageId, template}` → creates a project from a bundled template.
 - `import_package {name, base64 | example}` → exactly one of `base64` (a `.event` ZIP) or `example` (bundled official name such as `Pulse.event`, `NoiseField.event`).
 - `apply_changes {name, revision, changes:[...], dryRun?}` → one undoable transaction. `dryRun:true` returns diagnostics + JSON-pointer diff without saving. Change ops include manifest/metadata/settings/parameter/event/source/asset/graph edits; use `op:"source"` to write source text and `graph:null` to detach graph-generated code. Always preview a non-trivial change first.
@@ -55,13 +55,13 @@ All project names are short stable strings. `revision` is the opaque string retu
 
 When PEV Studio/MCP is unavailable but the repository or Studio package is present:
 
-- Read `docs/AI-EVENT-SPEC.md` (and `studio/README.md`) as the authoritative text.
+- Read `docs/AI-EVENT-SPEC.md` in the repository (in a Studio package it is `PEV.Studio/AI-EVENT-SPEC.md`) and `studio/README.md` (bundled at `PEV.Studio/studio/README.md`) as the authoritative text.
 - Author `.event` source files as a folder: `manifest.json`, `script/main.js` (or `src/*.cs` for native), `assets/`, optional docs/icon.
 - Validate and pack with the bundled Python packer:
   ```powershell
   python tools/pack_event.py --check <source-dir>
   python tools/pack_event.py <source-dir> <output.event>
   ```
-- The packer enforces manifest shape/defaults/bounds/Enum/conditions/local assets and rejects symlinks/hardlinks/unlisted risk files. It uses the committed r152 host enum catalog (`docs/host-enums.json`) for offline Enum checks.
+- Run the packer from the repository root (`tools/pack_event.py`) or from the Studio package root (`PEV.Studio/tools/pack_event.py`); the catalog sits beside them at `docs/host-enums.json` or `PEV.Studio/host-enums.json`. The packer enforces manifest shape/defaults/bounds/Enum/conditions/local assets and rejects symlinks/hardlinks/unlisted risk files. It uses the r152 host enum catalog for offline Enum checks.
 - For native tier: build the module DLL in the event folder's `runtime/` (requires .NET SDK/net48 and game `ADOFAI_GAME_DIR`), then pack. Trust approval happens in game; do not auto-approve.
 - You cannot call MCP tools from CLI; never simulate or fabricate MCP responses. Tell the user which path you used.

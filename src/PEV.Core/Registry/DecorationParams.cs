@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using ADOFAI;
 using HarmonyLib;
@@ -394,9 +395,48 @@ namespace PEV.Registry
                 return false;
             string actual = raw.ToString();
             var targetSpec = manifest?.Params?.FirstOrDefault(p => string.Equals(p.Name, paramName, StringComparison.Ordinal));
-            bool looksBoolean = raw is bool ||
-                (targetSpec != null && targetSpec.Type == "Bool") ||
-                ((string.Equals(actual, "True", StringComparison.OrdinalIgnoreCase) ||
+            string targetType = targetSpec?.Type;
+            if (targetType == null)
+            {
+                switch (paramName)
+                {
+                    case "rotation":
+                    case "opacity":
+                    case "failHitboxRotation": targetType = "Float"; break;
+                    case "depth": targetType = "Int"; break;
+                }
+            }
+            // Compare numeric control values by value, never by locale/formatted text:
+            // raw floats stringify as "0,5" on decimal-comma systems and "1.0"/"1e0"/"+5"
+            // are all valid spellings of the same numeric comparison value.
+            if (targetType == "Int" || targetType == "Rating")
+            {
+                if (int.TryParse(expected, NumberStyles.Integer, CultureInfo.InvariantCulture, out int expectedInt))
+                {
+                    try { return Convert.ToInt64(raw, CultureInfo.InvariantCulture) == expectedInt; }
+                    catch { return false; }
+                }
+            }
+            else if (targetType == "Float")
+            {
+                if (float.TryParse(expected, NumberStyles.Float, CultureInfo.InvariantCulture, out float expectedFloat) &&
+                    !float.IsNaN(expectedFloat) && !float.IsInfinity(expectedFloat))
+                {
+                    try
+                    {
+                        double actualNumber = Convert.ToDouble(raw, CultureInfo.InvariantCulture);
+                        if (double.IsNaN(actualNumber) || double.IsInfinity(actualNumber)) return false;
+                        float actualFloat = (float)actualNumber;
+                        float tolerance = 1e-6f * Math.Max(1f, Math.Max(Math.Abs(actualFloat), Math.Abs(expectedFloat)));
+                        return Math.Abs(actualFloat - expectedFloat) <= tolerance;
+                    }
+                    catch { return false; }
+                }
+            }
+            bool isBoolSpec = targetSpec != null && targetSpec.Type == "Bool";
+            bool looksBoolean = raw is bool || isBoolSpec ||
+                (targetSpec == null &&
+                 (string.Equals(actual, "True", StringComparison.OrdinalIgnoreCase) ||
                   string.Equals(actual, "False", StringComparison.OrdinalIgnoreCase)) &&
                  (expected == "true" || expected == "false" || expected == "Enabled"));
             if (looksBoolean)
@@ -416,10 +456,18 @@ namespace PEV.Registry
         [HarmonyPatch(typeof(PropertyInfo), nameof(PropertyInfo.CheckIfShown))]
         private static class CheckIfShownPatch
         {
-            private static void Postfix(PropertyInfo __instance, LevelEvent __0, ref bool __result)
+            private static void Postfix(PropertyInfo __instance, LevelEvent __0, string __1, ref bool __result)
             {
                 if (__instance == null) return;
                 if (!RulesByProperty.TryGetValue(__instance, out var rule)) return;
+                // Preserve the host's invisible/group-tab gates; only the value-match
+                // portion is replaced by PEV's typed AND evaluator.
+                if (rule.Property.invisible || rule.Spec.Hidden ||
+                    (rule.Info.useGroups && !string.Equals(rule.Property.groupName, __1, StringComparison.Ordinal)))
+                {
+                    __result = false;
+                    return;
+                }
                 // Owned injected rules use PEV's typed AND evaluator even when the host's
                 // ValueMatch returned false for a type it does not handle (Color, LongString,
                 // MinMaxGradient, ...). Missing/invalid references are rejected at parse time.

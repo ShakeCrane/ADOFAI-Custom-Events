@@ -30,6 +30,17 @@ PINNED_DLL_SHA256 = {
     "Acornima.dll": "1B8EB7E9A88B29C8CDF88E9F0182851E9724B1D64BA13E1808AFEB01DEAAE2D1",
 }
 THIRD_PARTY_NOTICES = ("Acornima-LICENSE.txt", "Jint-LICENSE.txt", "README.md")
+SKILL_FILES = (
+    "README.md",
+    "pev-event-creator/SKILL.md",
+    "pev-event-creator/INSTALL.md",
+    "pev-event-creator/scripts/install.py",
+    "pev-event-creator/references/core-rules.md",
+    "pev-event-creator/references/localization.md",
+    "pev-event-creator/references/mcp-workflow.md",
+    "pev-event-creator/references/review-checklist.md",
+    "pev-event-creator/references/script-and-native.md",
+)
 
 
 def _third_party_notices() -> list[Path]:
@@ -103,11 +114,11 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
             if zf.read("PEV.Studio/template-events/" + name) != (events_dir / name).read_bytes():
                 raise RuntimeError(f"Studio ZIP embeds a stale template: {name}")
         skill_files = {}
-        for path in sorted((REPO / "skills").rglob("*")):
-            if not path.is_file() or "__pycache__" in path.parts or path.suffix == ".pyc":
-                continue
-            arc = "PEV.Studio/skills/" + path.relative_to(REPO / "skills").as_posix()
-            skill_files[arc] = path.read_bytes()
+        for rel in SKILL_FILES:
+            path = REPO / "skills" / rel
+            if not path.is_file() or path.is_symlink():
+                raise RuntimeError(f"missing skill file: {rel}")
+            skill_files["PEV.Studio/skills/" + rel] = path.read_bytes()
         actual_skill = {n for n in names if n.startswith("PEV.Studio/skills/")}
         if actual_skill != set(skill_files):
             raise RuntimeError(f"Studio ZIP skill set mismatch: {sorted(actual_skill ^ set(skill_files))}")

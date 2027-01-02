@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **状態：3.0.0 候補版 — 未リリース、LTS ではありません。** 旧 `v3.0.0` Release は撤回済みで、`3.0.0` は [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md) を満たす次回リリース用に留保されています。GitHub Latest は今も歴史的 `lts-2.1.0` で、その Studio は旧来のデフォルト有効 `simulate_script` を搭載しています。`v3.0.0-rc.1` も歴史的プレリリースであり、**旧譜面はサポートされません**。詳しくは [Known Issues](./docs/KNOWN-ISSUES.md) と [現在の実機証跡](./docs/evidence/2027-01-02-current/README.md) を参照してください。
+> **状態：3.0.0 候補版 — 未リリース、LTS ではありません。** 旧 `v3.0.0` Release は撤回済みで、`3.0.0` は [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md) を満たす次回リリース用に留保されています。GitHub Latest は今も歴史的 `lts-2.1.0` で、その Studio は旧来のデフォルト有効 `simulate_script` を搭載しています。`v3.0.0-rc.1` も歴史的プレリリースであり、**全体がサポート対象外です。それで保存した譜面は該当イベントを削除して再追加する必要があります**。詳しくは [Known Issues](./docs/KNOWN-ISSUES.md) と [現在の実機証跡](./docs/evidence/2027-01-02-current/README.md) を参照してください。
 
 ## Agent にイベント作成を任せる
 
@@ -83,7 +83,7 @@ python tools/test_v2_suite.py
 | [Known Issues](./docs/KNOWN-ISSUES.md) | 正直な現状、残る阻害要因、候補ゲート。 |
 | [現在の証跡](./docs/evidence/2027-01-02-current/README.md) | 候補ハッシュ、実機互換/ノイズ探針レポート、証跡の限界。 |
 | [イベント開発ガイド](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | 制作とパッケージングの実践詳細。 |
-| [セキュリティ](./SECURITY.md) · [第三者通知](./docs/third-party/README.md) · [ライセンス](./LICENSE) | 信頼モデル、制限、帰属表示、MIT ライセンス。 |
+| [セキュリティ](./SECURITY.md) · [第三者通知](./docs/third-party/README.md) · [ライセンス](./LICENSE) | 信頼モデル、制限、帰属表示、AGPLv3 プロジェクトライセンス。 |
 
 ### ビルドとテストの補足
 

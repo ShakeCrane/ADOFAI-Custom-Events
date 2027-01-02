@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **상태: 3.0.0 후보 버전 — 미출시, LTS 아님.** 이전 `v3.0.0` Release는 철회되었고 `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스를 위해 예약되어 있습니다. GitHub Latest는 여전히 과거 `lts-2.1.0`이며 그 Studio는 예전 기본 활성 `simulate_script`를 포함합니다. `v3.0.0-rc.1`도 과거 프리릴리스로 **기존 채보를 지원하지 않습니다**. 자세한 내용은 [Known Issues](./docs/KNOWN-ISSUES.md)와 [현재 실기 증거](./docs/evidence/2027-01-02-current/README.md)를 참고하세요.
+> **상태: 3.0.0 후보 버전 — 미출시, LTS 아님.** 이전 `v3.0.0` Release는 철회되었고 `3.0.0`은 [PEV Translator Contract](./docs/TRANSLATOR-CONTRACT.md)를 충족하는 다음 릴리스를 위해 예약되어 있습니다. GitHub Latest는 여전히 과거 `lts-2.1.0`이며 그 Studio는 예전 기본 활성 `simulate_script`를 포함합니다. `v3.0.0-rc.1`도 과거 프리릴리스로 **전체가 지원 대상이 아닙니다. 그 버전으로 저장한 채보는 해당 이벤트를 삭제하고 다시 추가해야 합니다**. 자세한 내용은 [Known Issues](./docs/KNOWN-ISSUES.md)와 [현재 실기 증거](./docs/evidence/2027-01-02-current/README.md)를 참고하세요.
 
 ## Agent에게 이벤트 제작 맡기기
 
@@ -83,7 +83,7 @@ python tools/test_v2_suite.py
 | [Known Issues](./docs/KNOWN-ISSUES.md) | 솔직한 현황, 남은 차단 요인, 후보 게이트. |
 | [현재 증거](./docs/evidence/2027-01-02-current/README.md) | 후보 해시, 실기 호환/노이즈 프로브 리포트, 증거 한계. |
 | [이벤트 개발 가이드](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | 제작과 패키징 실무. |
-| [보안](./SECURITY.md) · [제3자 고지](./docs/third-party/README.md) · [라이선스](./LICENSE) | 신뢰 모델, 한계, 저작자 표시, MIT 라이선스. |
+| [보안](./SECURITY.md) · [제3자 고지](./docs/third-party/README.md) · [라이선스](./LICENSE) | 신뢰 모델, 한계, 저작자 표시, AGPLv3 프로젝트 라이선스. |
 
 ### 빌드 및 테스트 참고
 

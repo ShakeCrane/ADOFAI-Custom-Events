@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **状态：3.0.0 候选版——尚未发布，不是 LTS。** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。GitHub Latest 仍是历史 `lts-2.1.0`，其 Studio 带旧版默认启用的 `simulate_script`；`v3.0.0-rc.1` 也是历史预发布，**不支持旧谱**。详见 [Known Issues](./docs/KNOWN-ISSUES.md) 与 [当前实机证据](./docs/evidence/2027-01-02-current/README.md)。
+> **状态：3.0.0 候选版——尚未发布，不是 LTS。** 旧 `v3.0.0` Release 已撤回，`3.0.0` 保留给下一次真正满足 [翻译器契约](./docs/TRANSLATOR-CONTRACT.md) 的正式版。GitHub Latest 仍是历史 `lts-2.1.0`，其 Studio 带旧版默认启用的 `simulate_script`；`v3.0.0-rc.1` 也是历史预发布，**整体不受支持——用它保存过的谱面须删除并重加受影响的事件**。详见 [Known Issues](./docs/KNOWN-ISSUES.md) 与 [当前实机证据](./docs/evidence/2027-01-02-current/README.md)。
 
 ## 让 Agent 帮你做事件
 
@@ -83,7 +83,7 @@ python tools/test_v2_suite.py
 | [Known Issues](./docs/KNOWN-ISSUES.md) | 如实状态、残余阻断与候选门禁。 |
 | [当前证据](./docs/evidence/2027-01-02-current/README.md) | 候选哈希、实机兼容/噪域探针报告与证据边界。 |
 | [事件开发指南](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | 上手创作与打包细节。 |
-| [安全](./SECURITY.md) · [第三方声明](./docs/third-party/README.md) · [许可证](./LICENSE) | 信任模型、限制、署名与 MIT 许可。 |
+| [安全](./SECURITY.md) · [第三方声明](./docs/third-party/README.md) · [许可证](./LICENSE) | 信任模型、限制、署名与 AGPLv3 项目许可。 |
 
 ### 构建与测试说明
 

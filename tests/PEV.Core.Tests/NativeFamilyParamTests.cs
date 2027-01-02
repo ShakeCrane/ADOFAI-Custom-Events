@@ -307,6 +307,33 @@ namespace PEV.Core.Tests
                         "Bool Enabled or Color showIf was not evaluated by owned rule override");
                     typedEvent[flagKey] = false;
                     Assert(!guardedProp.CheckIfShown(typedEvent, null), "Bool false did not hide guarded control");
+                    var amountSpec = IntParam("amount", 5, 0);
+                    var ratioSpec = new ParamSpec { Name = "ratio", Type = "Float", Default = 0.5f };
+                    var numericGuard = IntParam("numericGuard", 1, 0);
+                    numericGuard.ShowIf = new List<string> { "ratio", "0.5", "ratio", "5e-1", "amount", "+5" };
+                    var numericCondition = FamilyManifest(LevelEventType.AddParticle, "nf03.numeric",
+                        amountSpec, ratioSpec, numericGuard);
+                    RegisterEventOffline(numericCondition);
+                    PublishForTest();
+                    string ratioKey = DecorationParams.PanelKey(numericCondition, "ratio");
+                    string amountKey2 = DecorationParams.PanelKey(numericCondition, "amount");
+                    string numericGuardKey = DecorationParams.PanelKey(numericCondition, "numericGuard");
+                    var numericProp = ParticleInfo().propertiesInfo[numericGuardKey];
+                    var numericEvent = CreateRawEvent(1, LevelEventType.AddParticle, new Dictionary<string, object>
+                    {
+                        [ratioKey] = 0.5f, [amountKey2] = 5, [numericGuardKey] = 1
+                    });
+                    var numericData = new EventInstanceData { Id = numericCondition.Id, PackageId = numericCondition.PackageId,
+                        Uid = "nf03numericu", Version = numericCondition.Version };
+                    LevelStorage.Attach(numericEvent, numericData);
+                    var localeBefore = CultureInfo.CurrentCulture;
+                    try
+                    {
+                        CultureInfo.CurrentCulture = new CultureInfo("de-DE");
+                        Assert(numericProp.CheckIfShown(numericEvent, null),
+                            "numeric showIf failed under de-DE or alternate numeric spellings");
+                    }
+                    finally { CultureInfo.CurrentCulture = localeBefore; }
                     return null;
                 }
                 finally { RestoreFamilyTables(snapshot); }

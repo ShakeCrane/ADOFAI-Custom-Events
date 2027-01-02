@@ -20,6 +20,11 @@ if (args.Length != 2 && args.Length != 3)
 string managedDir = Path.GetFullPath(args[0]);
 string output = Path.GetFullPath(args[1]);
 string gameLabel = args.Length >= 3 ? args[2] : "ADOFAI r152 (Assembly-CSharp build 3e8c565)";
+if (string.IsNullOrWhiteSpace(gameLabel))
+{
+    Console.Error.WriteLine("game-label must not be empty");
+    return 2;
+}
 string[] files = Directory.GetFiles(managedDir, "*.dll")
     .OrderBy(path => Path.GetFileName(path), StringComparer.Ordinal).ToArray();
 var enums = new SortedDictionary<string, EnumInfo>(StringComparer.Ordinal);

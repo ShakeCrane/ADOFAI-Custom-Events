@@ -1,7 +1,7 @@
 import { build } from 'esbuild'
 import { execFileSync } from 'node:child_process'
-import { copyFile, cp, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { copyFile, mkdir, mkdtemp, readdir, readFile, rm } from 'node:fs/promises'
+import { dirname, join, resolve } from 'node:path'
 
 const toolsOnly = process.argv.includes('--tools-only')
 if (!toolsOnly) execFileSync('dotnet', ['build', 'mod/PEV.Studio.csproj', '-c', 'Release', '--nologo'], { stdio: 'inherit' })
@@ -58,10 +58,17 @@ if (toolsOnly) {
   ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
   ['../docs/host-enums.json','host-enums.json'],
 ]) await copyFile(src, join(root, target))
-  await cp(resolve('../skills'), join(root, 'skills'), {
-    recursive: true,
-    filter: src => !/[\\/](?:__pycache__|.*\.pyc)$/.test(src),
-  })
+  const skillFiles = [
+    'README.md', 'pev-event-creator/SKILL.md', 'pev-event-creator/INSTALL.md',
+    'pev-event-creator/scripts/install.py', 'pev-event-creator/references/core-rules.md',
+    'pev-event-creator/references/localization.md', 'pev-event-creator/references/mcp-workflow.md',
+    'pev-event-creator/references/review-checklist.md', 'pev-event-creator/references/script-and-native.md',
+  ]
+  for (const file of skillFiles) {
+    const target = join(root, 'skills', file)
+    await mkdir(dirname(target), { recursive: true })
+    await copyFile(resolve('../skills', file), target)
+  }
   execFileSync(process.platform === 'win32' ? 'python' : 'python3',
     [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), root, 'PEV.Studio'],
     { stdio: 'inherit' })

@@ -14,7 +14,7 @@
 </p>
 
 > [!IMPORTANT]
-> **Status: 3.0.0 candidate — not released, not LTS.** The old `v3.0.0` release was withdrawn, and `3.0.0` is reserved until the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) gates are met. GitHub Latest is still the historical `lts-2.1.0`, whose Studio carries the old default-on `simulate_script`; `v3.0.0-rc.1` is also a historical pre-release and **not supported for charts**. See [Known Issues](./docs/KNOWN-ISSUES.md) and the [current in-game evidence](./docs/evidence/2027-01-02-current/README.md).
+> **Status: 3.0.0 candidate — not released, not LTS.** The old `v3.0.0` release was withdrawn, and `3.0.0` is reserved until the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) gates are met. GitHub Latest is still the historical `lts-2.1.0`, whose Studio carries the old default-on `simulate_script`; `v3.0.0-rc.1` is also a historical pre-release and is **not supported at all — charts saved with it must remove and re-add affected events**. See [Known Issues](./docs/KNOWN-ISSUES.md) and the [current in-game evidence](./docs/evidence/2027-01-02-current/README.md).
 
 ## Create an event with your Agent
 
@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<your ADOFAI install folder>"
 python tools/test_v2_suite.py
 ```
 
-The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages, and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. See [Building & testing notes](#toolbox--docs) for details.
+The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages, and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. See [Build & test notes](#build--test-notes) for details.
 
 ## How PEV fits together
 
@@ -83,7 +83,7 @@ All seven are self-contained `.event` archives; keep existing chart packages pin
 | [Known Issues](./docs/KNOWN-ISSUES.md) | Honest status, residual blockers, and candidate gates. |
 | [Current evidence](./docs/evidence/2027-01-02-current/README.md) | Candidate hashes, real-game compatibility/noise-probe reports, and limits. |
 | [Event Development Guide](./docs/EVENT-DEVELOPMENT-GUIDE.md) · [Studio README](./studio/README.md) | Hands-on authoring and packaging details. |
-| [Security](./SECURITY.md) · [Third-party notices](./docs/third-party/README.md) · [License](./LICENSE) | Trust model, limitations, attributions, MIT license. |
+| [Security](./SECURITY.md) · [Third-party notices](./docs/third-party/README.md) · [License](./LICENSE) | Trust model, limitations, attributions, AGPLv3 project license. |
 
 ### Build & test notes
 

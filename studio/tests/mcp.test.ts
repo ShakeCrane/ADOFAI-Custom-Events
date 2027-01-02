@@ -47,6 +47,7 @@ test('Studio over MCP stdio: discover, transact, simulate and round-trip a packa
   assert.ok(Array.isArray(capabilities.referenceTopics) && capabilities.referenceTopics.length === 6)
   assert.equal(capabilities.skill, 'skills/pev-event-creator/SKILL.md')
   assert.equal(capabilities.authoringProtocol, 'grilling-interview-then-build')
+  assert.deepEqual(capabilities.locales, ['en', 'zh-CN', 'ja', 'ko'])
 
   const { resources } = await client.listResources()
   assert.equal(resources.length, 6)

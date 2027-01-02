@@ -271,7 +271,10 @@ namespace PEV.Model
 
             var settings = ParseSettings(root["settings"] as JArray);
             var eventObjects = new List<JObject>();
-            if (root["events"] is JArray arr && arr.Count > 0)
+            JToken eventsToken = root["events"];
+            if (eventsToken != null && eventsToken.Type != JTokenType.Null && !(eventsToken is JArray))
+            { error = "events must be an array of objects"; return null; }
+            if (eventsToken is JArray arr && arr.Count > 0)
             {
                 foreach (var token in arr)
                 {
@@ -437,10 +440,15 @@ namespace PEV.Model
                 }
             }
 
-            if (evObj["groups"] is JArray groupsArr)
+            JToken groupsToken = evObj["groups"];
+            if (groupsToken != null && groupsToken.Type != JTokenType.Null && !(groupsToken is JArray))
+            { error = $"{id}: groups must be an array of objects"; return null; }
+            if (groupsToken is JArray groupsArr)
             {
-                foreach (var gToken in groupsArr.OfType<JObject>())
+                foreach (JToken gToken in groupsArr)
                 {
+                    if (!(gToken is JObject groupObject))
+                    { error = $"{id}: groups entries must be objects"; return null; }
                     if (!TryText(gToken["name"], out string gName))
                     { error = $"{id}: group name must be a string"; return null; }
                     if (string.IsNullOrEmpty(gName)) continue;
@@ -463,12 +471,17 @@ namespace PEV.Model
                 }
             }
 
-            if (evObj["params"] is JArray paramsArr)
+            JToken paramsToken = evObj["params"];
+            if (paramsToken != null && paramsToken.Type != JTokenType.Null && !(paramsToken is JArray))
+            { error = $"{id}: params must be an array of objects"; return null; }
+            if (paramsToken is JArray paramsArr)
             {
                 var seenParams = new HashSet<string>(StringComparer.Ordinal);
-                foreach (var pToken in paramsArr.OfType<JObject>())
+                foreach (JToken pToken in paramsArr)
                 {
-                    var ps = ParseParam(pToken, m, out error);
+                    if (!(pToken is JObject paramObject))
+                    { error = $"{id}: params entries must be objects"; return null; }
+                    var ps = ParseParam(paramObject, m, out error);
                     if (ps == null) return null;
                     if (!seenParams.Add(ps.Name))
                     {
@@ -660,7 +673,10 @@ namespace PEV.Model
             ParseLocaleMap(obj["label"], p.Labels);
             p.CustomLabel = LocalizationHelper.Resolve(p.Labels, "English", name);
 
-            if (obj["options"] is JArray opts)
+            JToken optionsToken = obj["options"];
+            if (optionsToken != null && optionsToken.Type != JTokenType.Null && !(optionsToken is JArray))
+            { error = $"{owner.Id}: '{name}' options must be an array"; return null; }
+            if (optionsToken is JArray opts)
             {
                 p.Options = new List<string>(opts.Count);
                 foreach (var item in opts)
@@ -683,6 +699,8 @@ namespace PEV.Model
                         ParseLocaleMap(oObj["label"], opt.Value);
                         p.OptionLabels.Add(opt);
                     }
+                    else
+                    { error = $"{owner.Id}: '{name}' options entries must be strings or objects"; return null; }
                 }
             }
 

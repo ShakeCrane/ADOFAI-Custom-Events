@@ -224,6 +224,18 @@ def _validate_param(param: dict, kind: str, eid: str):
     for key in ("unit", "group", "fileKind", "fileType"):
         if key in param and param[key] is not None and not isinstance(param[key], str):
             raise ValueError(f"{label} {key} must be a string")
+    if "options" in param and param["options"] is not None:
+        raw_options = param["options"]
+        if not isinstance(raw_options, list):
+            raise ValueError(f"{label} options must be an array")
+        for item in raw_options:
+            if isinstance(item, str):
+                continue
+            if not isinstance(item, dict):
+                raise ValueError(f"{label} options entries must be strings or objects")
+            value = item.get("value")
+            if value is not None and not isinstance(value, str):
+                raise ValueError(f"{label} option value must be a string")
     if "order" in param and param["order"] is not None and not _int32(param["order"]):
         raise ValueError(f"{label} order must be a 32-bit integer")
     if "hidden" in param and param["hidden"] is not None and type(param["hidden"]) is not bool:
@@ -436,15 +448,20 @@ def collect_files(src_dir: str) -> dict[str, str]:
         "service-account.json", "service_account.json", "token.json", "client_secret.json",
         "credentials", "private_key.txt", "server.p8", "server.keystore", "backup.kdb",
     }
+    image_suffixes = (".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico", ".webp", ".svg")
     hidden_mask = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
     def excluded_name(name: str) -> bool:
         lower = name.lower()
         return (name.startswith(".") or lower.endswith(dev_suffixes) or
                 lower.endswith(secret_suffixes) or
-                bool(re.search(r"\.log(?:\.\d+(?:\.[a-z0-9]+)?|\.(?:old|gz|bz2|xz|zip|txt)|\.\d{4}-\d{2}-\d{2})?$", lower)) or
-                ".env." in lower or lower.startswith(("id_rsa", "id_dsa", "id_ecdsa", "id_ed25519")) or
-                lower in sensitive_names or lower.startswith(("unity_lic", "private_key", "client_secret", "service_account")))
+                bool(re.search(r"\.log(?:\.\d+(?:\.gz)?|\.(?:old|gz|bz2|xz|zip|txt)|\.\d{4}-\d{2}-\d{2}(?:\.gz)?)?$", lower)) or
+                ".env." in lower or ".pem." in lower or ".key." in lower or
+                lower in sensitive_names or lower.startswith("unity_lic") or
+                (not lower.endswith(image_suffixes) and lower.startswith((
+                    "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
+                    "private_key", "private-key", "client_secret", "service_account", "service-account",
+                    "credentials", "token_", "token."))))
 
     def visible(info: os.stat_result) -> bool:
         return not (getattr(info, "st_file_attributes", 0) & hidden_mask)
