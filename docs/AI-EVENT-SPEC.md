@@ -230,7 +230,7 @@ Light-tier scripts (`tier: "script"` or the JS half of `tier: "hybrid"`) run in 
 | Max compile emits / control keys / shaders | `512` / `128` / `32` | Rejected / ignored |
 | Max simultaneous live engines | `32` | Extra engines fault on init |
 
-The first successful callback gets at least `400 ms`. Later calls use the normal budgets above. First use of Jint/Unity interop can exceed the frame budget even for short scripts. Studio overlay graphs initialize and immediately clear a zero-size transparent box in `onStart`. Check the Core log during a cold game launch. A clean validation report or numeric simulation cannot demonstrate runtime timing.
+The first successful callback gets at least `400 ms`. Later calls use the normal budgets above. **On Windows these time budgets are measured as current-thread CPU time (kernel+user), so OS scheduler preemption under heavy load does not count against a legitimate script while infinite loops still accumulate CPU time and are isolated; non-Windows hosts fall back to monotonic wall-clock time.** First use of Jint/Unity interop can exceed the frame budget even for short scripts. Studio overlay graphs initialize and immediately clear a zero-size transparent box in `onStart`. Check the Core log during a cold game launch. A clean validation report or numeric simulation cannot demonstrate runtime timing.
 
 ## 2. Lifecycle Callbacks (Declare as Top-Level JS Functions)
 

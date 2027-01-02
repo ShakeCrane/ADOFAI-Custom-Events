@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using System.Text;
 using Jint;
 using Jint.Native;
@@ -51,9 +52,19 @@ namespace PEV.Runtime
 
         private sealed class BudgetedTimeoutConstraint : Constraint
         {
+            [DllImport("kernel32.dll")]
+            private static extern IntPtr GetCurrentThread();
+            [DllImport("kernel32.dll", SetLastError = true)]
+            private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit,
+                out long kernel, out long user);
+
             private readonly Stopwatch _sw = new Stopwatch();
             private long _budgetTicks;
+            private long _budgetCpuTicks;
             private int _budgetMs;
+            private bool _useThreadCpu = Environment.OSVersion.Platform == PlatformID.Win32NT;
+            private long _cpuStart;
+            private int _checks;
 
             internal BudgetedTimeoutConstraint(int initialBudgetMs) => SetBudgetMs(initialBudgetMs);
 
@@ -61,16 +72,56 @@ namespace PEV.Runtime
             {
                 _budgetMs = Math.Max(1, ms);
                 _budgetTicks = (long)(Stopwatch.Frequency * (_budgetMs / 1000.0));
+                _budgetCpuTicks = _budgetMs * 10000L; // GetThreadTimes uses 100ns units
             }
 
             public override bool IsAmortizable => true;
 
-            public override void Reset() => _sw.Restart();
+            public override void Reset()
+            {
+                _sw.Restart();
+                _checks = 0;
+                if (_useThreadCpu)
+                {
+                    long now = ReadThreadCpuTicks();
+                    if (now >= 0) _cpuStart = now;
+                    else _useThreadCpu = false;
+                }
+            }
 
             public override void Check()
             {
-                if (_sw.ElapsedTicks > _budgetTicks)
+                // Wall-clock starvation under scheduler contention must not kill a legitimate
+                // script. On Windows measure current-thread CPU time (kernel+user) instead;
+                // an infinite loop still accumulates CPU time and is isolated. Non-Windows
+                // hosts keep the monotonic wall-clock fallback.
+                long elapsed;
+                if (_useThreadCpu)
+                {
+                    // Query every 8th constraint callback; statement granularity stays tight
+                    // while avoiding a kernel transition on every single Jint statement.
+                    if ((++_checks & 7) != 0) return;
+                    long now = ReadThreadCpuTicks();
+                    if (now < 0) { _useThreadCpu = false; elapsed = _sw.ElapsedTicks; }
+                    else elapsed = Math.Max(0, now - _cpuStart);
+                    if (_useThreadCpu && elapsed > _budgetCpuTicks)
+                        throw new TimeoutException($"script execution exceeded {_budgetMs}ms CPU budget");
+                    if (_useThreadCpu) return;
+                }
+                else elapsed = _sw.ElapsedTicks;
+                if (elapsed > _budgetTicks)
                     throw new TimeoutException($"script execution exceeded {_budgetMs}ms budget");
+            }
+
+            private static long ReadThreadCpuTicks()
+            {
+                try
+                {
+                    if (GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user))
+                        return kernel + user;
+                }
+                catch { }
+                return -1;
             }
         }
 
