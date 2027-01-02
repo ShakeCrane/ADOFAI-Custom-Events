@@ -1,0 +1,822 @@
+{
+  "contract": 1,
+  "note": "Official event public surface frozen for PEV 3.0.0. Only additive changes are allowed; regenerate only for a new major contract with explicit review.",
+  "packages": {
+    "pev.black-hole": {
+      "events": {
+        "pev.black-hole": {
+          "decoration": {
+            "defaultColor": "ffb347",
+            "defaultTag": "",
+            "hideNative": [
+              "blendMode",
+              "maskingTarget",
+              "maskingType"
+            ],
+            "nativeType": "AddDecoration"
+          },
+          "kind": "decoration",
+          "params": [
+            {
+              "default": 1.0,
+              "max": 2.5,
+              "min": 0.0,
+              "name": "distortion",
+              "type": "Float"
+            },
+            {
+              "default": 1.0,
+              "max": 1.0,
+              "min": 0.2,
+              "name": "radiusScale",
+              "type": "Float"
+            },
+            {
+              "default": 0.26,
+              "max": 0.65,
+              "min": 0.08,
+              "name": "coreSize",
+              "type": "Float"
+            },
+            {
+              "default": 0.06,
+              "max": 0.2,
+              "min": 0.015,
+              "name": "ringWidth",
+              "type": "Float"
+            },
+            {
+              "default": 1.6,
+              "max": 3.0,
+              "min": 0.0,
+              "name": "ringIntensity",
+              "type": "Float"
+            },
+            {
+              "default": 1.8,
+              "max": 4.0,
+              "min": 0.5,
+              "name": "falloff",
+              "type": "Float"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [
+        "25BD1A73415D42FC8FCF6D2B73673F1141D566390763E8F4013FE211B254A1BD"
+      ],
+      "legacyContentSha256V1": [
+        "4D3F620BD8C766437D14680F65E3C6C6226024B63DE37AA1A14C46E71B544526",
+        "BE22444A2EB806DEE00C6E1818E20E892F58D38B333D5EF1BAD42247A327DF46",
+        "D1D2270610C5C8238B1C404689B8F1FD1D23BE3346D0A94CAC59AAFBCA278BA1"
+      ],
+      "references": [
+        "Project:PEV.Contracts.csproj",
+        "Reference:UnityEngine.AssetBundleModule",
+        "Reference:UnityEngine.CoreModule"
+      ],
+      "schema": 2,
+      "settings": [],
+      "tier": "native",
+      "version": "2.0.0"
+    },
+    "pev.camera-warp": {
+      "events": {
+        "pev.camera-warp": {
+          "kind": "action",
+          "params": [
+            {
+              "default": 0.8,
+              "max": 2,
+              "min": 0,
+              "name": "strength",
+              "type": "Float",
+              "unit": "x"
+            },
+            {
+              "default": 2,
+              "max": 16,
+              "min": 0,
+              "name": "duration",
+              "type": "Float",
+              "unit": "beats"
+            },
+            {
+              "default": "OutQuad",
+              "name": "ease",
+              "type": "Enum:Ease"
+            },
+            {
+              "default": "ffffff",
+              "name": "color",
+              "type": "Color"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [],
+      "legacyContentSha256V1": [
+        "1D918A55FB54DD0B029B7E88FC7E08AB28F026AB93EDDE6F78E1E72B472D1C66",
+        "B5283252F5D4779CA6965F13BB144CB2C046E2106EF7ACD8DF9802671985F0B3",
+        "FF3EBF71E883EB019DFFBCEE6B68A85A929694DDF5751A94A5C3D3D18F3F55BF"
+      ],
+      "references": [],
+      "schema": 2,
+      "settings": [],
+      "tier": "script",
+      "version": "2.0.0"
+    },
+    "pev.color-grading": {
+      "events": {
+        "pev.color-grading": {
+          "kind": "action",
+          "params": [
+            {
+              "default": true,
+              "name": "enabled",
+              "type": "Bool"
+            },
+            {
+              "default": 1,
+              "max": 1,
+              "min": 0,
+              "name": "strength",
+              "type": "Float"
+            },
+            {
+              "default": "Replace",
+              "name": "mode",
+              "options": [
+                "Replace",
+                "Stack"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": 0,
+              "max": 64,
+              "min": 0,
+              "name": "duration",
+              "type": "Float",
+              "unit": "beats"
+            },
+            {
+              "default": "OutCubic",
+              "name": "ease",
+              "options": [
+                "Linear",
+                "InSine",
+                "OutSine",
+                "InOutSine",
+                "InQuad",
+                "OutQuad",
+                "InOutQuad",
+                "InCubic",
+                "OutCubic",
+                "InOutCubic",
+                "OutExpo"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": 0,
+              "max": 5,
+              "min": -5,
+              "name": "exposure",
+              "type": "Float",
+              "unit": "stops"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "brightness",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "contrast",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "saturation",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "vibrance",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "temperature",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "tint",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "highlights",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "shadows",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "whites",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "blacks",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 5,
+              "min": 0.2,
+              "name": "gamma",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 4,
+              "min": 0,
+              "name": "gainR",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 4,
+              "min": 0,
+              "name": "gainG",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 4,
+              "min": 0,
+              "name": "gainB",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 0.5,
+              "min": -0.5,
+              "name": "offsetR",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 0.5,
+              "min": -0.5,
+              "name": "offsetG",
+              "type": "Float"
+            },
+            {
+              "default": 0,
+              "max": 0.5,
+              "min": -0.5,
+              "name": "offsetB",
+              "type": "Float"
+            },
+            {
+              "default": [
+                0,
+                0
+              ],
+              "name": "liftXY",
+              "type": "Vector2"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "liftL",
+              "type": "Float"
+            },
+            {
+              "default": [
+                0,
+                0
+              ],
+              "name": "gammaXY",
+              "type": "Vector2"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "gammaL",
+              "type": "Float"
+            },
+            {
+              "default": [
+                0,
+                0
+              ],
+              "name": "gainXY",
+              "type": "Vector2"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "gainL",
+              "type": "Float"
+            },
+            {
+              "default": [
+                0,
+                0
+              ],
+              "name": "offsetXY",
+              "type": "Vector2"
+            },
+            {
+              "default": 0,
+              "max": 1,
+              "min": -1,
+              "name": "offsetL",
+              "type": "Float"
+            },
+            {
+              "default": "0,0;1,1",
+              "name": "curveMaster",
+              "type": "String"
+            },
+            {
+              "default": "0,0;1,1",
+              "name": "curveRed",
+              "type": "String"
+            },
+            {
+              "default": "0,0;1,1",
+              "name": "curveGreen",
+              "type": "String"
+            },
+            {
+              "default": "0,0;1,1",
+              "name": "curveBlue",
+              "type": "String"
+            },
+            {
+              "default": "0,0.5;1,0.5",
+              "name": "hueVsHue",
+              "type": "String"
+            },
+            {
+              "default": "0,0.5;1,0.5",
+              "name": "hueVsSat",
+              "type": "String"
+            },
+            {
+              "default": "0,0.5;1,0.5",
+              "name": "hueVsLuma",
+              "type": "String"
+            },
+            {
+              "default": "0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0;0,0,0",
+              "name": "hslBands",
+              "type": "String"
+            },
+            {
+              "default": false,
+              "name": "showRaw",
+              "type": "Bool"
+            },
+            {
+              "default": "None",
+              "name": "lutPreset",
+              "options": [
+                "None",
+                "BundledTealOrange",
+                "BundledBleachBypass",
+                "BundledWarmFilm"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": "",
+              "name": "lutFile",
+              "type": "String"
+            },
+            {
+              "default": 1,
+              "max": 1,
+              "min": 0,
+              "name": "lutStrength",
+              "type": "Float"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [
+        "B9AB96CD5A08192BC6FF8F339C08BC1757FF7080894217E951ECE63E779A0B1D"
+      ],
+      "legacyContentSha256V1": [
+        "1BBD329C0407542315051429D2E574F10E42EFF3C0D2029502F27A3F2165D49C",
+        "2A06D687360624F7965168E1B267A1448BE7493DF45EA2E2C0832C4B1CA10AC1",
+        "A6A945962B7B2572518F99D67DD04A5ECBA5C521542766D77E440AEAB19965E6"
+      ],
+      "references": [
+        "Project:PEV.Contracts.csproj",
+        "Reference:UnityEngine.AssetBundleModule",
+        "Reference:UnityEngine.CoreModule",
+        "Reference:UnityEngine.IMGUIModule",
+        "Reference:UnityEngine.InputLegacyModule"
+      ],
+      "schema": 2,
+      "settings": [],
+      "tier": "native",
+      "version": "2.0.0"
+    },
+    "pev.noise-field": {
+      "events": {
+        "pev.noise-field": {
+          "decoration": {
+            "defaultColor": "ff5454",
+            "defaultTag": "",
+            "hideNative": [
+              "blendMode"
+            ],
+            "nativeType": "AddDecoration"
+          },
+          "kind": "decoration",
+          "params": [
+            {
+              "default": "Rect",
+              "name": "shape",
+              "options": [
+                "Rect",
+                "Circle",
+                "Mask"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": "Center",
+              "name": "anchor",
+              "options": [
+                "TopLeft",
+                "Top",
+                "TopRight",
+                "Left",
+                "Center",
+                "Right",
+                "BottomLeft",
+                "Bottom",
+                "BottomRight"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": false,
+              "name": "invert",
+              "type": "Bool"
+            },
+            {
+              "default": 0.5,
+              "max": 4,
+              "min": 0,
+              "name": "coastWidth",
+              "type": "Float"
+            },
+            {
+              "default": 0.045,
+              "max": 0.5,
+              "min": 0.005,
+              "name": "outlineWidth",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 1,
+              "min": 0,
+              "name": "touchOpacity",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 3,
+              "min": 0,
+              "name": "touchSize",
+              "type": "Float"
+            },
+            {
+              "default": 1,
+              "max": 3,
+              "min": 0,
+              "name": "animationSpeed",
+              "type": "Float"
+            },
+            {
+              "default": "",
+              "name": "emitterTag",
+              "type": "String"
+            },
+            {
+              "default": "",
+              "name": "maskTag",
+              "type": "String"
+            },
+            {
+              "default": 0.5,
+              "max": 0.95,
+              "min": 0.05,
+              "name": "maskThreshold",
+              "type": "Float"
+            }
+          ]
+        },
+        "pev.noise-field-state": {
+          "kind": "action",
+          "params": [
+            {
+              "default": "",
+              "name": "tag",
+              "type": "String"
+            },
+            {
+              "default": "Active",
+              "name": "action",
+              "options": [
+                "Disabled",
+                "Ready",
+                "Active",
+                "WarnThenActive"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": 0.5,
+              "max": 30,
+              "min": 0,
+              "name": "warningDuration",
+              "type": "Float",
+              "unit": "s"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [
+        "51AB81EA14567F267782F0A5290FF4687F29C681C7532772300136D2E127EC35"
+      ],
+      "legacyContentSha256V1": [
+        "0CAC8CE3FCFBDEA0765D477FB6448011DC99B8B248F8681800B361F71FF5FE14",
+        "88BA4000443DAB750288AD0E4AFA29BDB959EC97D8D4A2A33051008F5C788AB8",
+        "D6FF6283BAE38AE9E99347A78977AB6022AD8E65544519C6BCD551220F089935"
+      ],
+      "references": [
+        "Project:PEV.Contracts.csproj",
+        "Project:PEV.Host.ADOFAI.csproj",
+        "Reference:UnityEngine.AssetBundleModule",
+        "Reference:UnityEngine.CoreModule",
+        "Reference:UnityEngine.ParticleSystemModule",
+        "Reference:UnityEngine.SpriteMaskModule",
+        "Reference:UnityEngine.TextRenderingModule",
+        "Reference:UnityEngine.UI",
+        "Reference:UnityEngine.UIModule"
+      ],
+      "schema": 2,
+      "settings": [
+        {
+          "default": true,
+          "name": "captureScene",
+          "type": "Bool"
+        }
+      ],
+      "tier": "native",
+      "version": "2.0.0"
+    },
+    "pev.pulse": {
+      "events": {
+        "pev.pulse": {
+          "kind": "action",
+          "params": [
+            {
+              "default": 4,
+              "max": 32,
+              "min": 0.25,
+              "name": "duration",
+              "type": "Float",
+              "unit": "s"
+            },
+            {
+              "default": 2,
+              "max": 32,
+              "min": 0.25,
+              "name": "cycles",
+              "type": "Float"
+            },
+            {
+              "default": 0.8,
+              "max": 3,
+              "min": 0.01,
+              "name": "size",
+              "type": "Float"
+            },
+            {
+              "default": 0.25,
+              "max": 1,
+              "min": 0,
+              "name": "drift",
+              "type": "Float"
+            },
+            {
+              "default": "66ddff",
+              "name": "color",
+              "type": "Color"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [],
+      "legacyContentSha256V1": [
+        "781F5515D2E0E131C66704495FD438684DAC6C59A369D116FB85C6B2BA564520",
+        "E792552502D9AB3857DC072B7841A5987494974F31125ABDD7C01A00CE060776",
+        "F44DB057A1BBDBA2494FEA3946A48FF35814C938D647D5176D406BC02F2183A6"
+      ],
+      "references": [],
+      "schema": 2,
+      "settings": [],
+      "tier": "script",
+      "version": "2.0.0"
+    },
+    "pev.screen-shake": {
+      "events": {
+        "pev.screen-shake": {
+          "kind": "action",
+          "params": [
+            {
+              "default": 1.0,
+              "max": 10,
+              "min": 0,
+              "name": "strength",
+              "type": "Float"
+            },
+            {
+              "default": 0.5,
+              "max": 8,
+              "min": 0,
+              "name": "duration",
+              "type": "Float",
+              "unit": "beats"
+            },
+            {
+              "default": [
+                0,
+                "ThisTile"
+              ],
+              "name": "target",
+              "type": "Tile"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [],
+      "legacyContentSha256V1": [
+        "644E227014E171F2EA95E7E08E0A08D0402CC9018B51406BD00F02A92CCD9624",
+        "ADA11BF3C46271E2B9DE2BA83669F911B53DE252325BF129186776AC564AC8A7",
+        "E722E2926BFE3141B1BD3BD064E089AC25B451F47FDBF6CE529D44D796D10199"
+      ],
+      "references": [],
+      "schema": 2,
+      "settings": [],
+      "tier": "script",
+      "version": "2.0.0"
+    },
+    "pev.video": {
+      "events": {
+        "pev.video": {
+          "decoration": {
+            "defaultColor": "ffffff",
+            "defaultTag": "",
+            "hideNative": [
+              "maskingTarget",
+              "maskingType",
+              "syncFloorDepth"
+            ],
+            "nativeType": "AddDecoration"
+          },
+          "kind": "decoration",
+          "params": [
+            {
+              "default": "",
+              "name": "file",
+              "type": "File"
+            },
+            {
+              "default": 0,
+              "max": 3600,
+              "min": -3600,
+              "name": "start",
+              "type": "Float",
+              "unit": "beats"
+            },
+            {
+              "default": 0,
+              "max": 36000,
+              "min": 0,
+              "name": "trimStart",
+              "type": "Float",
+              "unit": "s"
+            },
+            {
+              "default": 0,
+              "max": 36000,
+              "min": 0,
+              "name": "trimEnd",
+              "type": "Float",
+              "unit": "s"
+            },
+            {
+              "default": 1,
+              "max": 8,
+              "min": 0.05,
+              "name": "speed",
+              "type": "Float"
+            },
+            {
+              "default": false,
+              "name": "loop",
+              "type": "Bool"
+            },
+            {
+              "default": true,
+              "name": "holdEnd",
+              "type": "Bool"
+            },
+            {
+              "default": "Fit",
+              "name": "mode",
+              "options": [
+                "Fit",
+                "Fill",
+                "Stretch"
+              ],
+              "type": "Choice"
+            },
+            {
+              "default": 100,
+              "max": 100,
+              "min": 0,
+              "name": "volume",
+              "type": "Float",
+              "unit": "%"
+            },
+            {
+              "default": true,
+              "name": "muted",
+              "type": "Bool"
+            }
+          ]
+        }
+      },
+      "legacyAssemblySha256V1": [
+        "AA11A25841DC21936767807E7502C5A4B1877E8F25E23B94A1806765970D0434"
+      ],
+      "legacyContentSha256V1": [
+        "A4AE91ECC655F02854885D067AA05D148F05E49B9FEC21226ABC6E73AA1F0D63",
+        "C69397C1F59DA25559A81C4EC4EC14FAB969292C040DD156E98DF85267DE6022",
+        "D13AE636DDACCFE1831EEA7B9B07271AF26795410B13E8D68788DFC725AFD041"
+      ],
+      "references": [
+        "Project:PEV.Contracts.csproj",
+        "Reference:UnityEngine.AudioModule",
+        "Reference:UnityEngine.CoreModule",
+        "Reference:UnityEngine.VideoModule"
+      ],
+      "schema": 2,
+      "settings": [],
+      "tier": "native",
+      "version": "2.0.0"
+    }
+  },
+  "productVersion": "3.0.0"
+}

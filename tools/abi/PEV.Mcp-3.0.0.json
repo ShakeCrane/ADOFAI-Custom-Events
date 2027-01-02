@@ -1,0 +1,829 @@
+{
+  "contract": 1,
+  "productVersion": "3.0.0",
+  "note": "Studio-over-MCP public surface frozen for PEV 3.0.0. Only additive tools/prompts/resources and optional arguments are allowed.",
+  "surface": {
+    "tools": {
+      "add_asset": {
+        "required": [
+          "base64",
+          "name",
+          "path",
+          "revision"
+        ],
+        "properties": {
+          "base64": {
+            "contentEncoding": "base64",
+            "format": "base64",
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "apply_changes": {
+        "required": [
+          "changes",
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "changes": {
+            "items": {
+              "oneOf": [
+                {
+                  "properties": {
+                    "fields": {
+                      "additionalProperties": {},
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "op": {
+                      "const": "package",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "fields"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "manifest": {
+                      "additionalProperties": {},
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "op": {
+                      "const": "manifest",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "manifest"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "addEvent",
+                      "type": "string"
+                    },
+                    "template": {
+                      "enum": [
+                        "pulse",
+                        "shake",
+                        "spectrum",
+                        "blank"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "template"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "removeEvent",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "fields": {
+                      "additionalProperties": {},
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "event",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "fields"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "fields": {
+                      "additionalProperties": {},
+                      "propertyNames": {
+                        "type": "string"
+                      },
+                      "type": "object"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "parameter",
+                      "type": "string"
+                    },
+                    "replace": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "name",
+                    "fields"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "name": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "removeParameter",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "name"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "graph": {
+                      "anyOf": [
+                        {
+                          "properties": {
+                            "nodes": {
+                              "items": {
+                                "properties": {
+                                  "id": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "inputs": {
+                                    "additionalProperties": {
+                                      "anyOf": [
+                                        {
+                                          "type": "string"
+                                        },
+                                        {
+                                          "type": "number"
+                                        },
+                                        {
+                                          "properties": {
+                                            "node": {
+                                              "minLength": 1,
+                                              "type": "string"
+                                            }
+                                          },
+                                          "required": [
+                                            "node"
+                                          ],
+                                          "type": "object"
+                                        }
+                                      ]
+                                    },
+                                    "propertyNames": {
+                                      "minLength": 1,
+                                      "type": "string"
+                                    },
+                                    "type": "object"
+                                  },
+                                  "type": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  },
+                                  "x": {
+                                    "type": "number"
+                                  },
+                                  "y": {
+                                    "type": "number"
+                                  }
+                                },
+                                "required": [
+                                  "id",
+                                  "type",
+                                  "x",
+                                  "y",
+                                  "inputs"
+                                ],
+                                "type": "object"
+                              },
+                              "type": "array"
+                            }
+                          },
+                          "required": [
+                            "nodes"
+                          ],
+                          "type": "object"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "graph",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "graph"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "node": {
+                      "properties": {
+                        "id": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "inputs": {
+                          "additionalProperties": {
+                            "anyOf": [
+                              {
+                                "type": "string"
+                              },
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "properties": {
+                                  "node": {
+                                    "minLength": 1,
+                                    "type": "string"
+                                  }
+                                },
+                                "required": [
+                                  "node"
+                                ],
+                                "type": "object"
+                              }
+                            ]
+                          },
+                          "propertyNames": {
+                            "minLength": 1,
+                            "type": "string"
+                          },
+                          "type": "object"
+                        },
+                        "type": {
+                          "minLength": 1,
+                          "type": "string"
+                        },
+                        "x": {
+                          "type": "number"
+                        },
+                        "y": {
+                          "type": "number"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "type",
+                        "x",
+                        "y",
+                        "inputs"
+                      ],
+                      "type": "object"
+                    },
+                    "op": {
+                      "const": "node",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "node"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "nodeId": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "removeNode",
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "nodeId"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "from": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "id": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "input": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "op": {
+                      "const": "connect",
+                      "type": "string"
+                    },
+                    "to": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "id",
+                    "from",
+                    "to",
+                    "input"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "op": {
+                      "const": "source",
+                      "type": "string"
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "path",
+                    "text"
+                  ],
+                  "type": "object"
+                },
+                {
+                  "properties": {
+                    "op": {
+                      "const": "removeFile",
+                      "type": "string"
+                    },
+                    "path": {
+                      "minLength": 1,
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "op",
+                    "path"
+                  ],
+                  "type": "object"
+                }
+              ]
+            },
+            "minItems": 1,
+            "type": "array"
+          },
+          "dryRun": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "build": {
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "buildNative": {
+            "default": false,
+            "type": "boolean"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "compile_graph": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "create_project": {
+        "required": [
+          "name",
+          "packageId",
+          "template"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "packageId": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "template": {
+            "enum": [
+              "pulse",
+              "shake",
+              "spectrum",
+              "blank",
+              "showcase"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "get_capabilities": {
+        "required": [],
+        "properties": {}
+      },
+      "get_reference": {
+        "required": [
+          "topic"
+        ],
+        "properties": {
+          "topic": {
+            "enum": [
+              "overview",
+              "manifest",
+              "script-api",
+              "native-contracts",
+              "studio-workflow",
+              "cookbook"
+            ],
+            "type": "string"
+          }
+        }
+      },
+      "import_package": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "base64": {
+            "contentEncoding": "base64",
+            "format": "base64",
+            "minLength": 1,
+            "pattern": "^$|^(?:[0-9a-zA-Z+/]{4})*(?:(?:[0-9a-zA-Z+/]{2}==)|(?:[0-9a-zA-Z+/]{3}=))?$",
+            "type": "string"
+          },
+          "example": {
+            "enum": [
+              "BlackHole.event",
+              "CameraWarp.event",
+              "ColorGrading.event",
+              "NoiseField.event",
+              "Pulse.event",
+              "ScreenShake.event",
+              "Video.event"
+            ],
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "list_projects": {
+        "required": [],
+        "properties": {}
+      },
+      "open_project": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "read_source": {
+        "required": [
+          "name",
+          "path"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "redo": {
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "simulate_graph": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "bpm": {
+            "default": 120,
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "seconds": {
+            "default": 0,
+            "type": "number"
+          },
+          "spectrum": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          }
+        }
+      },
+      "simulate_script": {
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "bpm": {
+            "exclusiveMinimum": 0,
+            "type": "number"
+          },
+          "durationSeconds": {
+            "exclusiveMinimum": 0,
+            "maximum": 30,
+            "type": "number"
+          },
+          "floor": {
+            "maximum": 4095,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "params": {
+            "additionalProperties": {},
+            "propertyNames": {
+              "type": "string"
+            },
+            "type": "object"
+          },
+          "spectrum": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array"
+          },
+          "stepSeconds": {
+            "exclusiveMinimum": 0,
+            "maximum": 1,
+            "type": "number"
+          },
+          "testEditorPreview": {
+            "type": "boolean"
+          },
+          "testPause": {
+            "type": "boolean"
+          },
+          "testStartReplay": {
+            "type": "boolean"
+          },
+          "tileCount": {
+            "maximum": 4096,
+            "minimum": 2,
+            "type": "integer"
+          }
+        }
+      },
+      "undo": {
+        "required": [
+          "name",
+          "revision"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "revision": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "validate": {
+        "required": [
+          "name"
+        ],
+        "properties": {
+          "name": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      }
+    },
+    "prompts": {
+      "audit_event": {
+        "required": [
+          "projectName"
+        ],
+        "properties": {
+          "projectName": {
+            "type": "required"
+          }
+        }
+      },
+      "design_event": {
+        "required": [
+          "idea"
+        ],
+        "properties": {
+          "idea": {
+            "type": "required"
+          },
+          "preferNoPrompt": {
+            "type": "optional"
+          },
+          "language": {
+            "type": "optional"
+          }
+        }
+      }
+    },
+    "resources": {
+      "pev-spec-cookbook": {
+        "uri": "pev://spec/cookbook",
+        "mimeType": "text/markdown"
+      },
+      "pev-spec-manifest": {
+        "uri": "pev://spec/manifest",
+        "mimeType": "text/markdown"
+      },
+      "pev-spec-native-contracts": {
+        "uri": "pev://spec/native-contracts",
+        "mimeType": "text/markdown"
+      },
+      "pev-spec-overview": {
+        "uri": "pev://spec/overview",
+        "mimeType": "text/markdown"
+      },
+      "pev-spec-script-api": {
+        "uri": "pev://spec/script-api",
+        "mimeType": "text/markdown"
+      },
+      "pev-spec-studio-workflow": {
+        "uri": "pev://spec/studio-workflow",
+        "mimeType": "text/markdown"
+      }
+    }
+  }
+}

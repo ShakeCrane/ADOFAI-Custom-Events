@@ -340,6 +340,7 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
     # gitignored, so a clean git status cannot prove it is untampered; npm ci removes the
     # tree and restores the lockfile-pinned packages before they can influence Studio ZIP.
     run([npm, "ci", "--no-audit", "--no-fund"], cwd=REPO / "studio")
+    run([npm, "run", "check:mcp"], cwd=REPO / "studio")
 
     run([
         "dotnet", "build", str(CORE_PROJECT),
@@ -375,6 +376,7 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
              str(host_dll), "--game-dir", game_dir])
     run([sys.executable, "-B", str(REPO / "tools" / "check_script_api.py")])
     run([sys.executable, "-B", str(REPO / "tools" / "check_core_boundary.py")])
+    run([sys.executable, "-B", str(REPO / "tools" / "check_official_events.py")])
 
     info_json = json.dumps({
         "Id": "PEV.Core",

@@ -11,6 +11,7 @@
     "build": "npm run docs && tsc --noEmit && node build.mjs",
     "docs": "tsx scripts/export-docs.ts",
     "mcp": "tsx server/mcp.ts",
+    "check:mcp": "tsx scripts/mcp-surface.ts",
     "test": "tsx --test tests/*.test.ts",
     "check": "tsc --noEmit"
   },
