@@ -59,3 +59,9 @@
 - Studio 模拟器 `vm` 超时放宽：init/onStart/replay onStart 1000ms，其他生命周期 500ms（降低冷启动/CI 抖动；无限循环检测仍有效）。候选 aa 实机 `test_game` 9 模式首跑通过、NoiseProbe 5 场景通过，`maskingTarget shown_when_Mask=True`、`decorationImage shown=True` 保持；当前证据更新为 aa。
 - `build_release.py` 每次构建前执行 `npm ci --no-audit --no-fund` 从 lockfile 还原被 `.gitignore` 忽略的 `studio/node_modules`，避免被篡改的依赖注入 Studio ZIP；Jint/Acornima 固定 DLL SHA-256 校验保持。候选 aa（`7dd47ef` 干净构建）Core `E9FC520B…`、Studio `1C6E8FBC…`。
 - 新披露/仍阻断：官方 BlackHole `hideNative` 还含 `maskingType/maskingTarget`，Video 含 `maskingType/maskingTarget/syncFloorDepth`；旧畸形 v2 占位符在移除强制隐藏后可能重新显示原始载体字段（P2）；Studio `validate`/`pack_event` 对 Enum/Choice/默认值/边界仍不等价于 Core（假绿）；HEAD `5a1c6ec` 远端 CI 实测 failure（模拟 vm 超时）；`Rating`/`Int` 越界 manifest 真实构造器 DoS 已在 aa 修复但缺真实构造器自动回归；其他 KNOWN-ISSUES 阻断未闭合，`3.0.0` 不发布、不称 LTS。
+
+## 2027-01-02 — 候选 ab 的打包输出/直接 API 纠正（仍未发布）
+
+- 构建完整性：`build_release.py` 构建前清空被忽略的 `src/**/bin,obj`、事件 `runtime`、`studio/mod/bin,obj` 与 `studio/dist`，并在构建后复核实际打包出的 Jint/Acornima SHA-256（不仅校验源码包输入），封堵旧 `bin/obj` 篡改绕过；`release-ready` 仅 clean 且非 candidate 时打印。候选 ab（`bc4b8c8` 干净构建）Core `FB8886F4…`、Studio `1C6E8FBC…`；`test_game` 首跑 9 模式通过、NoiseProbe 5 场景通过。
+- 直接 ParamSpec/边界：`Text` 直接构造在 `EnsureHostReady` 归一为 `LongString`；`Choice` 执行边界校验（拒绝 min/max）；`min/max` 解析仅接受标量数，JArray/字符串/超大值返回明确 manifest 错误而非未捕获异常；`Vector2` 列表边界仍不支持（宿主合法形状被 fail-closed 为解析错误）。Core 116/116。
+- 新确认残余：单个合法 manifest 可放 4097 个不同 Choice 参数（287,750 B < 2 MiB），耗尽进程级 4096 动态枚举配额并让整谱/后续谱面只读占位（P1）；`FloatPair` 缺失默认值通过 Core 但真实 `PropertyInfo.Validate` 访问 null 默认会 NRE（P2）；`showIf/hideIf` 只校验偶数长度，不校验引用存在/比较值类型（P2）；`Choice` 边界在 `EnsureHostReady` 的 fork 之后已修复；`TryCoerce` 低层对非白名单宿主类型仍宽松（P2）；Studio `validate`/`pack_event` 仍与 Core 在 Enum/Rating/边界/Tile/默认值上不等价（P1 假绿）；四语 README 仍称玩家字段完全归还，而 BlackHole/Video `hideNative` 隐藏 maskingType/maskingTarget；CI `7dd47ef`/`dbee02a` 已 success 但范围仍窄；公开旧 Latest/rc.1 默认-on 风险未处理；其他 KNOWN-ISSUES 阻断未闭合，`3.0.0` 不发布、不称 LTS。

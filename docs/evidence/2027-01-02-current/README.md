@@ -1,13 +1,13 @@
-# 2027-01-02 当前候选 aa 的隔离实机证据
+# 2027-01-02 当前候选 ab 的隔离实机证据
 
-对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`7dd47ef`**（包含 `8467e0e` Rating/min-max/Enum 空白与核心库短名/AQN 目标加载/直接 ParamSpec 统一校验，`65068dc` 模拟器超时稳定化，`7dd47ef` 构建前 npm ci）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106aa` 是运行目录标签，不是采集日期。  
-候选：`PEV.Core-3.0.0.zip` SHA-256 **`E9FC520B630759A263941B41FE71EBF692171911A30486094682BBB8D801DD4E`**，`PEV.Studio-3.0.0.zip` SHA-256 **`1C6E8FBC877B8A2872F83145664949306CF539265949CCFA61514EC08746C151`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
+对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`bc4b8c8`**（包含 `955e2ea` 直接 ParamSpec 的旧 Text 归一化与 Choice 边界校验，`769eb32` 构建器缩进修复，`bc4b8c8` min/max 仅接受标量数；`6f25184` 构建前清理忽略产物与 Jint/Acornima 打包输出校验）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106ab` 是运行目录标签，不是采集日期。  
+候选：`PEV.Core-3.0.0.zip` SHA-256 **`FB8886F4D1CF35180D061FE811459E3CC30A46A3EA656AD15937AE6BFA8F7678`**，`PEV.Studio-3.0.0.zip` SHA-256 **`1C6E8FBC877B8A2872F83145664949306CF539265949CCFA61514EC08746C151`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
 
-从干净的 `7dd47ef` 全清 `src/**/bin,obj` 与事件 `runtime/*.dll` 后以 `tools/build_release.py` 构建到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/w/x/y/z 的候选目录与历史记录在 Git 中。
+从干净的 `bc4b8c8` 以 `tools/build_release.py` 构建（构建器自动清理被忽略的 `bin/obj`、事件 `runtime` 与 `studio/dist`、从 lockfile `npm ci` 还原 `node_modules`、复核打包出的 Jint/Acornima SHA-256）到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/v/w/x/y/z/aa 的外部候选目录不在 Git 中；其历史证据提交保留在 Git 历史。
 
 ## 结果（本目录可复验）
 
-- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`，退出码 0。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 z 本次首跑即通过 9 模式；**历史注意**：上一候选 y 的第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因 z 通过就视为关闭。
+- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`，退出码 0。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 ab 本次首跑即通过 9 模式；**历史注意**：更早的候选 y 第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因后续候选通过就视为关闭。
 - `noise-mask/all-loaded.txt` 与 `.log`：7 包 / 8 个官方事件全部注册；官方含 `Enum:Ease`、`Choice`、`File` 的原生参数均成功发布（日志无 `publish failed` / 类型拒绝）；`DONE`。
 - `noise-mask/all-roundtrip.txt` 与 `.log`：8 个事件插入 → 保存 → 重开 → 逐个存活 → 导出 `main.adofai` + 7 个事件包，`DONE`。保存谱与导出谱为 `all-roundtrip-level.adofai`、`all-roundtrip-export-main.adofai`。
 - `noise-mask/native-families.txt` 与 `.log`：AddText / AddParticle / AddObject 的自定义 `probeParam` key 注入真实 `GCS.levelEventsInfo`，`DONE`。
