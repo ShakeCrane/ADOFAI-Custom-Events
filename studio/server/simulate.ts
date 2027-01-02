@@ -389,7 +389,7 @@ function createSandboxInstance(
 
   const context = createContext({ pev }, { codeGeneration: { strings: false, wasm: false } })
   const initScript = new Script(source, { filename: 'script.js' })
-  initScript.runInContext(context, { timeout: 150 })
+  initScript.runInContext(context, { timeout: 1000 })
 
   const hasFn = (name: string) => typeof (context as Record<string, unknown>)[name] === 'function'
   const invoke = (name: string, timeoutMs: number, ...args: unknown[]) => {
@@ -463,7 +463,7 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
     for (const cb of SCRIPT_CALLBACKS) if (compileSb.hasFn(cb.name)) callbacksFound.push(cb.name)
     if (compileSb.hasFn('onCompile')) {
       compileReport.ran = true
-      compileSb.invoke('onCompile', 150, [instance])
+      compileSb.invoke('onCompile', 500, [instance])
       compileReport.rejected = compileSb.state.compileRejected
       compileReport.rejectedReasons = compileSb.state.compileRejectReasons
       if (!compileReport.rejected) compileReport.emitted = compileSb.state.emits
@@ -501,11 +501,11 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
     playSb.state.currentFloor = floor
 
     stage = 'onStart'
-    playSb.invoke('onStart', 150, [instance])
+    playSb.invoke('onStart', 1000, [instance])
 
     if (kind === 'action') {
       stage = 'onTrigger'
-      playSb.invoke('onTrigger', 50, instance, {
+      playSb.invoke('onTrigger', 500, instance, {
         floor,
         songPosition: effectiveTriggerTime,
         triggerTime: effectiveTriggerTime,
@@ -524,7 +524,7 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
       playSb.state.currentFloor = curFloor
 
       stage = 'onUpdate'
-      playSb.invoke('onUpdate', 50, {
+      playSb.invoke('onUpdate', 500, {
         songPosition: t,
         dspTime: 10 + t,
         beat: t / secPerBeat,
@@ -537,7 +537,7 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
       })
 
       stage = 'onLateUpdate'
-      playSb.invoke('onLateUpdate', 50, {
+      playSb.invoke('onLateUpdate', 500, {
         songPosition: t,
         beat: t / secPerBeat,
         deltaTime: dt,
@@ -576,9 +576,9 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
     if (options.testPause !== false) {
       stage = 'onPause'
       playSb.state.paused = true
-      playSb.invoke('onPause', 50, true)
+      playSb.invoke('onPause', 500, true)
       playSb.state.paused = false
-      playSb.invoke('onPause', 50, false)
+      playSb.invoke('onPause', 500, false)
     }
 
     // Rewind + post-rewind frame check (verifies script clears internal active queues!)
@@ -586,14 +586,14 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
     playSb.state.songPosition = 0
     playSb.state.currentFloor = 0
     stage = 'onRewind'
-    playSb.invoke('onRewind', 50, { floor: 0, isRestart: true, reason: 'Restart' })
+    playSb.invoke('onRewind', 500, { floor: 0, isRestart: true, reason: 'Restart' })
 
     stage = 'postRewindFrame'
-    playSb.invoke('onUpdate', 50, {
+    playSb.invoke('onUpdate', 500, {
       songPosition: 0, dspTime: 10, beat: 0, deltaTime: dt, unscaledDeltaTime: dt,
       floor: 0, bpm, pitch: 1, paused: false,
     })
-    playSb.invoke('onLateUpdate', 50, {
+    playSb.invoke('onLateUpdate', 500, {
       songPosition: 0, beat: 0, deltaTime: dt, floor: 0, bpm, pitch: 1, paused: false,
     })
 
@@ -614,7 +614,7 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
     }
 
     stage = 'onDispose'
-    playSb.invoke('onDispose', 50)
+    playSb.invoke('onDispose', 500)
   } catch (e) {
     errors.push({ stage, message: e instanceof Error ? e.message : String(e) })
   }
@@ -629,8 +629,8 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
       const triggerTime = floor * secPerBeat
       replaySb.state.songPosition = triggerTime + 0.05
       replaySb.state.currentFloor = floor
-      replaySb.invoke('onStart', 150, [instance])
-      startReplayCheck.ran = replaySb.invoke('onTrigger', 50, instance, {
+      replaySb.invoke('onStart', 1000, [instance])
+      startReplayCheck.ran = replaySb.invoke('onTrigger', 500, instance, {
         floor,
         songPosition: triggerTime + 0.05,
         triggerTime,
@@ -646,7 +646,7 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
           message: 'ctx.isStartReplay 为 true 时调用了 pev.native.trigger，检查点/中途开局会错误补发一次性原版闪光或特效。',
         })
       }
-      replaySb.invoke('onDispose', 50)
+      replaySb.invoke('onDispose', 500)
     } catch (e) {
       errors.push({ stage: 'startReplay', message: e instanceof Error ? e.message : String(e) })
     }
@@ -662,12 +662,12 @@ export function simulateScript(options: SimulateScriptOptions): SimulateScriptRe
       previewSb.state.started = false
       if (previewSb.hasFn('onEditorPreview')) {
         editorPreview.ran = true
-        previewSb.invoke('onEditorPreview', 50, [instance], 0.016)
-        previewSb.invoke('onEditorPreview', 50, [instance], 0.016)
+        previewSb.invoke('onEditorPreview', 500, [instance], 0.016)
+        previewSb.invoke('onEditorPreview', 500, [instance], 0.016)
         editorPreview.visibleBoxCount = previewSb.visibleBoxes().length
         editorPreview.camera = { ...previewSb.state.camera }
       }
-      previewSb.invoke('onDispose', 50)
+      previewSb.invoke('onDispose', 500)
     } catch (e) {
       errors.push({ stage: 'onEditorPreview', message: e instanceof Error ? e.message : String(e) })
     }
