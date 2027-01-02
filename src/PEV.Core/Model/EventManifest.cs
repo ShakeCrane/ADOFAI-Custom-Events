@@ -444,11 +444,71 @@ namespace PEV.Model
                     m.Params.Add(ps);
                 }
             }
+            if (!ValidateVisibilityConditions(m, out error)) return null;
 
             if (ReferenceEquals(evObj, root) || evObj == (root["events"] as JArray)?.FirstOrDefault())
                 m.GlobalSettings.AddRange(sharedSettings);
 
             return m;
+        }
+
+        /// <summary>
+        /// ADOFAI's PropertyInfo.ValueMatch indexes propertiesInfo by the referenced control
+        /// name and converts Int/Rating/Float comparison values with Convert.ToInt32/ToSingle.
+        /// Validate both at parse time so a malformed rule cannot throw from the Inspector.
+        /// Decoration manifests may additionally reference read-only native carrier fields.
+        /// </summary>
+        private static bool ValidateVisibilityConditions(EventManifest manifest, out string error)
+        {
+            error = null;
+            var byName = new Dictionary<string, ParamSpec>(StringComparer.Ordinal);
+            foreach (var spec in manifest.Params) byName[spec.Name] = spec;
+            foreach (var spec in manifest.Params)
+            {
+                foreach (var pair in new[] { ("showIf", spec.ShowIf), ("hideIf", spec.HideIf) })
+                {
+                    if (pair.Item2 == null) continue;
+                    for (int i = 0; i + 1 < pair.Item2.Count; i += 2)
+                    {
+                        string reference = pair.Item2[i];
+                        string expected = pair.Item2[i + 1];
+                        if (!byName.TryGetValue(reference, out var target))
+                        {
+                            if (manifest.DecorationBacked &&
+                                Registry.DecorationParams.IsNativeConditionReference(reference)) continue;
+                            error = $"{manifest.Id}: '{spec.Name}' {pair.Item1} references unknown parameter '{reference}'";
+                            return false;
+                        }
+                        if (!IsSafeConditionValue(target.Type, expected, out string reason))
+                        {
+                            error = $"{manifest.Id}: '{spec.Name}' {pair.Item1} value '{expected}' is invalid for {target.Type} '{reference}': {reason}";
+                            return false;
+                        }
+                    }
+                }
+            }
+            return true;
+        }
+
+        private static bool IsSafeConditionValue(string type, string value, out string reason)
+        {
+            reason = null;
+            if (value == null) { reason = "value is null"; return false; }
+            if (type == "Int" || type == "Rating")
+            {
+                if (int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out _)) return true;
+                reason = "expected an Int32 integer string";
+                return false;
+            }
+            if (type == "Float")
+            {
+                if (float.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out float parsed) &&
+                    !float.IsNaN(parsed) && !float.IsInfinity(parsed)) return true;
+                reason = "expected a finite Single number string";
+                return false;
+            }
+            // Bool, String, Enum and other host branches never parse the comparison text.
+            return true;
         }
 
         private static ParamSpec ParseParam(JObject obj, EventManifest owner, out string error)
@@ -486,6 +546,32 @@ namespace PEV.Model
                 catch { error = $"{owner.Id}: '{name}' {boundName} is outside the supported numeric range"; return null; }
             }
 
+            bool hidden = false;
+            JToken hiddenToken = obj["hidden"];
+            if (hiddenToken != null && hiddenToken.Type != JTokenType.Null)
+            {
+                if (hiddenToken.Type != JTokenType.Boolean)
+                { error = $"{owner.Id}: '{name}' hidden must be true or false"; return null; }
+                hidden = hiddenToken.Value<bool>();
+            }
+            int? order = null;
+            JToken orderToken = obj["order"];
+            if (orderToken != null && orderToken.Type != JTokenType.Null)
+            {
+                if (orderToken.Type != JTokenType.Integer)
+                { error = $"{owner.Id}: '{name}' order must be an integer"; return null; }
+                try { order = orderToken.Value<int>(); }
+                catch { error = $"{owner.Id}: '{name}' order is outside Int32 range"; return null; }
+            }
+            string OptionalText(string key)
+            {
+                JToken token = obj[key];
+                return token == null || token.Type == JTokenType.Null ? null : TrimOrNull(token.Value<string>());
+            }
+            string unit = OptionalText("unit");
+            string fileKind = OptionalText("fileKind") ?? OptionalText("fileType");
+            string group = OptionalText("group");
+
             var p = new ParamSpec
             {
                 Name = name,
@@ -493,11 +579,11 @@ namespace PEV.Model
                 Default = UnwrapDefault(obj["default"]),
                 Min = min,
                 Max = max,
-                Unit = TrimOrNull(obj.Value<string>("unit")),
-                FileKind = TrimOrNull(obj.Value<string>("fileKind") ?? obj.Value<string>("fileType")),
-                Group = TrimOrNull(obj.Value<string>("group")),
-                Hidden = obj.Value<bool?>("hidden") ?? false,
-                Order = obj.Value<int?>("order")
+                Unit = unit,
+                FileKind = fileKind,
+                Group = group,
+                Hidden = hidden,
+                Order = order
             };
 
             ParseLocaleMap(obj["label"], p.Labels);
@@ -538,8 +624,16 @@ namespace PEV.Model
                 owner.LocaleNotes[key] = noteLocales;
             }
 
-            if (obj["showIf"] is JArray showArr) p.ShowIf = showArr.Select(t => t.ToString()).ToList();
-            if (obj["hideIf"] is JArray hideArr) p.HideIf = hideArr.Select(t => t.ToString()).ToList();
+            foreach (string conditionName in new[] { "showIf", "hideIf" })
+            {
+                JToken token = obj[conditionName];
+                if (token == null || token.Type == JTokenType.Null) continue;
+                if (!(token is JArray conditionArray) ||
+                    conditionArray.Any(t => t.Type == JTokenType.Object || t.Type == JTokenType.Array))
+                { error = $"{owner.Id}: '{name}' {conditionName} must be an array of scalar name/value pairs"; return null; }
+                var values = conditionArray.Select(t => t.ToString()).ToList();
+                if (conditionName == "showIf") p.ShowIf = values; else p.HideIf = values;
+            }
             if ((p.ShowIf?.Count ?? 0) % 2 != 0 || (p.HideIf?.Count ?? 0) % 2 != 0)
             { error = $"{owner.Id}: '{name}' visibility conditions require name/value pairs"; return null; }
 
@@ -728,7 +822,14 @@ namespace PEV.Model
         {
             error = null;
             if (p.Type == "Choice" || p.Type.StartsWith("Enum:", StringComparison.Ordinal)) return true;
-            if (p.Default == null) return true;
+            if (p.Default == null)
+            {
+                // Real PropertyInfo.ValueMatch dereferences value_default for FloatPair; unlike
+                // Vector2 the constructor leaves it null when the manifest omits default.
+                if (p.Type == "FloatPair")
+                { error = $"{ownerId}: '{specName}' FloatPair default must be two finite numbers"; return false; }
+                return true;
+            }
             switch (p.Type)
             {
                 case "Float":

@@ -557,6 +557,44 @@ namespace PEV.Core.Tests
                     }
                     catch (ArgumentException) { choiceBoundsRejected = true; }
                     Assert(choiceBoundsRejected, "Choice min/max bounds were not rejected by ToPropertyDict");
+                    var missingFloatPair = EventManifest.ParsePackage(
+                        defaultJson("Vector2", "[0,0]").Replace("\"type\": \"Vector2\", \"default\": [0,0]", "\"type\": \"FloatPair\""),
+                        "defaults.event", out string missingFloatPairError);
+                    Assert(missingFloatPair == null && !string.IsNullOrEmpty(missingFloatPairError),
+                        "FloatPair without default was accepted (real Validate would dereference null)");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"default\": 0", "\"default\": 0, \"order\": 1.5"),
+                              "defaults.event", out _) == null, "fractional order accepted");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"default\": 0", "\"default\": 0, \"order\": 2147483648"),
+                              "defaults.event", out _) == null, "out-of-range order accepted");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"default\": 0", "\"default\": 0, \"hidden\": \"yes\""),
+                              "defaults.event", out _) == null, "non-boolean hidden accepted");
+                    string ConditionManifest(string extra) =>
+                        @"{ ""schema"": 2, ""packageId"": ""com.test.conditions"", ""version"": ""1.0.0"",
+                          ""runtime"": { ""tier"": ""script"", ""script"": ""main.js"" },
+                          ""events"": [{ ""id"": ""com.test.conditions.ev"", ""kind"": ""action"", ""name"": { ""en"": ""Conditions"" },
+                            ""params"": [{ ""name"": ""mode"", ""type"": ""Int"", ""default"": 1 },
+                              { ""name"": ""amount"", ""type"": ""Float"", ""default"": 0.5, " + extra + @" }] }] }";
+                    Assert(EventManifest.ParsePackage(
+                              ConditionManifest(@"""showIf"": [""mode"", ""1"", ""amount"", ""0.5""], ""hideIf"": [""amount"", ""0""]"),
+                              "conditions.event", out string validConditionError) != null,
+                        "valid visibility conditions rejected: " + validConditionError);
+                    foreach (string badCondition in new[] {
+                        @"""showIf"": [""missing"", ""1""]",
+                        @"""showIf"": [""mode"", ""1.5""]",
+                        @"""showIf"": [""mode"", ""2147483648""]",
+                        @"""hideIf"": [""amount"", ""abc""]",
+                        @"""hideIf"": [""amount"", ""NaN""]",
+                        @"""showIf"": ""mode""",
+                        @"""showIf"": [""mode"", [""1""]]" })
+                    {
+                        var badConditions = EventManifest.ParsePackage(ConditionManifest(badCondition),
+                            "conditions.event", out string conditionError);
+                        Assert(badConditions == null && !string.IsNullOrEmpty(conditionError),
+                            "invalid visibility condition accepted: " + badCondition);
+                    }
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };
                     var textDict = textSpec.ToPropertyDict();

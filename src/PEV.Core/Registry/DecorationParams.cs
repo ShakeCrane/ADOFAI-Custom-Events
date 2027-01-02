@@ -94,6 +94,14 @@ namespace PEV.Registry
             return spec == null || ParamCoercion.IsNativeTypeCompatible(spec, native);
         }
 
+        /// <summary>
+        /// A decoration manifest may reference an undeclared native carrier field in
+        /// showIf/hideIf (for example a read-only native property). Those names are allowed
+        /// by the manifest model; unknown custom names are rejected there.
+        /// </summary>
+        internal static bool IsNativeConditionReference(string name) =>
+            !string.IsNullOrEmpty(name) && NativePassthroughWhitelist.Contains(name);
+
         private static string GeneratedKey(EventManifest manifest, string name)
         {
             var type = EventRegistry.GetVirtualType(manifest.Id);
