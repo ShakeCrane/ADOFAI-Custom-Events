@@ -20,5 +20,8 @@ jobs:
           cache-dependency-path: studio/package-lock.json
       - run: npm ci
       - run: npm test
+      - run: npm run check:mcp
       - working-directory: .
         run: python tools/check_script_api.py
+      - working-directory: .
+        run: python tools/check_official_events.py
