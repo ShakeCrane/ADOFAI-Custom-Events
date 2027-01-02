@@ -1,9 +1,9 @@
-# 2027-01-02 当前候选 z 的隔离实机证据
+# 2027-01-02 当前候选 aa 的隔离实机证据
 
-对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`df2844a`**（包含 `f5ab6ff` Enum 原名保留/内建别名优先/非枚举默认值严格校验、`11ab293` maskingTarget 归还、`df2844a` 构建器 own-git/固定依赖校验；`047472c` 仅更新探针测试）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106z` 是运行目录标签，不是采集日期。  
-候选：`PEV.Core-3.0.0.zip` SHA-256 **`28BD2DECF635301A00FE9454B1D256254A2F2E5DFA4A6E265DD917EE56090E35`**，`PEV.Studio-3.0.0.zip` SHA-256 **`BD3FA94FAD13353C38294BDAF216D169A648B637368DECBE6ACFCA9285B5C9B5`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
+对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`7dd47ef`**（包含 `8467e0e` Rating/min-max/Enum 空白与核心库短名/AQN 目标加载/直接 ParamSpec 统一校验，`65068dc` 模拟器超时稳定化，`7dd47ef` 构建前 npm ci）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106aa` 是运行目录标签，不是采集日期。  
+候选：`PEV.Core-3.0.0.zip` SHA-256 **`E9FC520B630759A263941B41FE71EBF692171911A30486094682BBB8D801DD4E`**，`PEV.Studio-3.0.0.zip` SHA-256 **`1C6E8FBC877B8A2872F83145664949306CF539265949CCFA61514EC08746C151`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
 
-从干净的 `df2844a` 全清 `src/**/bin,obj` 与事件 `runtime/*.dll` 后以 `tools/build_release.py` 构建到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/w/x/y 的候选目录与历史记录在 Git 中。
+从干净的 `7dd47ef` 全清 `src/**/bin,obj` 与事件 `runtime/*.dll` 后以 `tools/build_release.py` 构建到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/w/x/y/z 的候选目录与历史记录在 Git 中。
 
 ## 结果（本目录可复验）
 

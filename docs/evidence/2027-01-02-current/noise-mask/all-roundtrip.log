@@ -27,7 +27,7 @@ Begin MonoManager ReloadAssembly
 [Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods.
 [Manager] Injection successful.
 - Loaded All Assemblies, in  0.435 seconds
-- Finished resetting the current domain, in  0.002 seconds
+- Finished resetting the current domain, in  0.001 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
 [Physics::Module] Id: 0xf2b8ea05
@@ -36,7 +36,7 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.417500 ms
+UnloadTime: 0.430500 ms
 [Manager] Starting.
 [Manager] Parsing mods.
 [Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods\PEV.Core\Info.json'.
@@ -101,21 +101,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.548600 ms
+UnloadTime: 2.518800 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70571.
-Total: 18.811900 ms (FindLiveObjects: 2.596200 ms CreateObjectMapping: 1.356300 ms MarkObjects: 12.825300 ms  DeleteObjects: 2.033800 ms)
+Total: 19.543200 ms (FindLiveObjects: 2.591100 ms CreateObjectMapping: 1.398700 ms MarkObjects: 13.131000 ms  DeleteObjects: 2.422000 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.451s
-Skipping audio break checking. Detected delta time: 1.196339
+Shader warmup: 125 shaders 1373 combinations 0.128s
+Skipping audio break checking. Detected delta time: 0.8891387
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 25.932500 ms
+UnloadTime: 26.251500 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19024.
-Total: 47.984400 ms (FindLiveObjects: 0.589700 ms CreateObjectMapping: 0.240200 ms MarkObjects: 45.130100 ms  DeleteObjects: 2.024000 ms)
+Total: 64.851400 ms (FindLiveObjects: 0.584600 ms CreateObjectMapping: 0.244500 ms MarkObjects: 61.718000 ms  DeleteObjects: 2.303800 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49189.
-Total: 24.594100 ms (FindLiveObjects: 1.929900 ms CreateObjectMapping: 0.764400 ms MarkObjects: 17.766100 ms  DeleteObjects: 4.133300 ms)
+Total: 26.515100 ms (FindLiveObjects: 1.895800 ms CreateObjectMapping: 0.772100 ms MarkObjects: 18.862800 ms  DeleteObjects: 4.984200 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -124,24 +124,24 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 1 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 180853.
-Total: 63.020800 ms (FindLiveObjects: 8.638300 ms CreateObjectMapping: 2.975500 ms MarkObjects: 51.168900 ms  DeleteObjects: 0.237600 ms)
+Total: 51.921300 ms (FindLiveObjects: 11.788800 ms CreateObjectMapping: 3.048400 ms MarkObjects: 36.881800 ms  DeleteObjects: 0.201800 ms)
 
 Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] published 9 event types to the editor
 Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 180187.
-Total: 70.551500 ms (FindLiveObjects: 15.367500 ms CreateObjectMapping: 4.156700 ms MarkObjects: 50.826700 ms  DeleteObjects: 0.200200 ms)
+Total: 48.803200 ms (FindLiveObjects: 10.899500 ms CreateObjectMapping: 2.481700 ms MarkObjects: 35.284000 ms  DeleteObjects: 0.137500 ms)
 
-[PEV2] placed 'pev.camera-warp' uid=cdf86b371261433f8fee0b3feb6f31ec at floor 1
-[PEV2] placed 'pev.color-grading' uid=8ab5656733c94bdcbcdd9dfeb31f2b0a at floor 1
-[PEV2] placed 'pev.noise-field-state' uid=40e58682a326473eb6de1cb090bc0779 at floor 1
-[PEV2] placed 'pev.pulse' uid=1e4933506d334a3296ace91144b39e0c at floor 1
-[PEV2] placed 'pev.screen-shake' uid=3ce28e36d96c4e6db74fe967dee8d833 at floor 1
+[PEV2] placed 'pev.camera-warp' uid=012c5aeba90f4160bfbba635ff4f180a at floor 1
+[PEV2] placed 'pev.color-grading' uid=9dd503a7a55849459f5e11a51fa518f0 at floor 1
+[PEV2] placed 'pev.noise-field-state' uid=81225a20299d4d64b303c1101ab23d2c at floor 1
+[PEV2] placed 'pev.pulse' uid=e45225d48ac94fd09ee6ba204503f576 at floor 1
+[PEV2] placed 'pev.screen-shake' uid=b82bd9836878448e946cd41ed7682baa at floor 1
 [PEV2] encode: written=5, removedStale=5
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] published 9 event types to the editor
 Unloading 56 unused Assets to reduce memory usage. Loaded Objects now: 180377.
-Total: 70.980400 ms (FindLiveObjects: 14.120700 ms CreateObjectMapping: 2.817100 ms MarkObjects: 53.650900 ms  DeleteObjects: 0.391000 ms)
+Total: 46.174300 ms (FindLiveObjects: 9.226400 ms CreateObjectMapping: 1.453500 ms MarkObjects: 35.203200 ms  DeleteObjects: 0.290900 ms)
 
 [PEV2] encode: written=5, removedStale=5
