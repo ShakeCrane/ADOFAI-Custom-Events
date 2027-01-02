@@ -29,7 +29,10 @@ for (const file of await readdir('../template-events')) {
   if (file.endsWith('.event')) await copyFile('../template-events/' + file, join(root, 'template-events', file))
 }
 await mkdir(join(root, 'THIRD-PARTY-NOTICES'), { recursive: true })
-for (const file of await readdir('../docs/third-party')) {
+// Explicit allowlist: gitignored stray files (logs, keys) in docs/third-party must
+// never be swept into the shipped Studio ZIP.
+const noticeAllowlist = ['Acornima-LICENSE.txt', 'Jint-LICENSE.txt', 'README.md']
+for (const file of noticeAllowlist) {
   await copyFile('../docs/third-party/' + file, join(root, 'THIRD-PARTY-NOTICES', file))
 }
 execFileSync(process.platform === 'win32' ? 'python' : 'python3',

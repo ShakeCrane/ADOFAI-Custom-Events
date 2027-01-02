@@ -29,6 +29,23 @@ PINNED_DLL_SHA256 = {
     "Jint.dll": "A29683EFD3E1FA77BD5B8DFA200E6A53E8A578E8E15BE168BF3CCAF88DC21EA4",
     "Acornima.dll": "1B8EB7E9A88B29C8CDF88E9F0182851E9724B1D64BA13E1808AFEB01DEAAE2D1",
 }
+THIRD_PARTY_NOTICES = ("Acornima-LICENSE.txt", "Jint-LICENSE.txt", "README.md")
+
+
+def _third_party_notices() -> list[Path]:
+    """Only reviewed top-level notices may enter a release ZIP.
+
+    docs/third-party is a directory, not a trust boundary: gitignored local files
+    (for example audit-leak.log or a key) must never be swept into Core or Studio.
+    """
+    directory = REPO / "docs" / "third-party"
+    result = []
+    for name in THIRD_PARTY_NOTICES:
+        path = directory / name
+        if not path.is_file() or path.is_symlink():
+            raise RuntimeError(f"missing third-party notice: {name}")
+        result.append(path)
+    return result
 
 
 def sha256_file(path: Path) -> str:
@@ -83,7 +100,15 @@ def _check_studio_zip(studio_zip: Path, version: str, events_dir: Path) -> None:
             if zf.read("PEV.Studio/template-events/" + name) != (events_dir / name).read_bytes():
                 raise RuntimeError(f"Studio ZIP embeds a stale template: {name}")
         notices = [n for n in names if n.startswith("PEV.Studio/THIRD-PARTY-NOTICES/")]
-        if not any(n.startswith("PEV.Studio/THIRD-PARTY-NOTICES/npm/") for n in notices):
+        expected_top = {f"PEV.Studio/THIRD-PARTY-NOTICES/{path.name}" for path in _third_party_notices()}
+        actual_top = {n for n in notices if n.count("/") == 2}
+        if actual_top != expected_top:
+            raise RuntimeError(f"Studio ZIP third-party notice allowlist mismatch: {sorted(actual_top)}")
+        for path in _third_party_notices():
+            if zf.read(f"PEV.Studio/THIRD-PARTY-NOTICES/{path.name}") != path.read_bytes():
+                raise RuntimeError(f"Studio ZIP has a stale third-party notice: {path.name}")
+        npm_notices = [n for n in notices if n not in actual_top]
+        if not npm_notices or any(not n.startswith("PEV.Studio/THIRD-PARTY-NOTICES/npm/") for n in npm_notices):
             raise RuntimeError("Studio ZIP has no npm third-party notices")
     print(f"Studio ZIP cross-check OK: {len(names)} entries, {len(expected_templates)} templates match fresh packages")
 
@@ -339,14 +364,23 @@ def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
         write_zip_entry(zf, "PEV.Core/Info.json", info_json.encode("utf-8"))
         write_zip_file(zf, REPO / "LICENSE", "PEV.Core/LICENSE")
-        for notice in sorted((REPO / "docs" / "third-party").glob("*")):
-            if notice.is_file():
-                write_zip_file(zf, notice, f"PEV.Core/THIRD-PARTY-NOTICES/{notice.name}")
+        for notice in _third_party_notices():
+            write_zip_file(zf, notice, f"PEV.Core/THIRD-PARTY-NOTICES/{notice.name}")
         for f in (core_dll, contracts_dll, jint_dll, acornima_dll):
             write_zip_file(zf, f, f"PEV.Core/{f.name}")
         write_zip_file(zf, host_dll, f"PEV.Core/{host_dll.name}")
         if host_xml.is_file():
             write_zip_file(zf, host_xml, f"PEV.Core/{host_xml.name}")
+
+    with zipfile.ZipFile(zip_path) as zf:
+        names = zf.namelist()
+        expected_notices = {f"PEV.Core/THIRD-PARTY-NOTICES/{path.name}" for path in _third_party_notices()}
+        actual_notices = {n for n in names if n.startswith("PEV.Core/THIRD-PARTY-NOTICES/")}
+        if actual_notices != expected_notices:
+            raise RuntimeError(f"Core ZIP third-party notice allowlist mismatch: {sorted(actual_notices)}")
+        for path in _third_party_notices():
+            if zf.read(f"PEV.Core/THIRD-PARTY-NOTICES/{path.name}") != path.read_bytes():
+                raise RuntimeError(f"Core ZIP has a stale third-party notice: {path.name}")
 
     print(f"RELEASE ZIP: {zip_path} ({zip_path.stat().st_size} bytes)")
     print(f"  PEV.Core.dll      SHA-256: {sha256_file(core_dll)}")
