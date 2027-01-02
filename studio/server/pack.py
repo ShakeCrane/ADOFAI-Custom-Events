@@ -161,6 +161,13 @@ def build_native(name, sources):
     contracts = next((p for p in candidates if p.is_file()), None)
     if not contracts:
         raise ValueError("Install PEV.Core under ADOFAI_GAME_DIR/Mods or build PEV.Contracts in Release")
+    # Official native effects (for example NoiseField) also use the concrete Host
+    # services shipped in Core ZIP / built here. Expose Host when present so Studio
+    # can compile them without weakening the default Contracts-only environment.
+    host_candidates = [Path(game) / "Mods" / "PEV.Core" / "PEV.Host.ADOFAI.dll",
+                       REPO / "src/PEV.Host.ADOFAI/bin/Release/PEV.Host.ADOFAI.dll",
+                       REPO / "src/PEV.Core/bin/Release/PEV.Host.ADOFAI.dll"]
+    host = next((p for p in host_candidates if p.is_file()), None)
 
     # Only controlled names enter the build tree. In particular no package paths, DLLs,
     # response files, projects, analyzers, props or targets are passed to MSBuild.
@@ -169,6 +176,8 @@ def build_native(name, sources):
     refs = build / "refs"
     refs.mkdir()
     shutil.copyfile(contracts, refs / "PEV.Contracts.dll")
+    if host is not None:
+        shutil.copyfile(host, refs / "PEV.Host.ADOFAI.dll")
     for dll in managed.glob("UnityEngine*.dll"):
         if re.fullmatch(r"UnityEngine(?:\.[A-Za-z0-9_]+)*\.dll", dll.name):
             shutil.copyfile(dll, refs / dll.name)

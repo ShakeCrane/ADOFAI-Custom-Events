@@ -1,4 +1,5 @@
 import { eventsOf, type Diagnostic, type Project } from './model.js'
+import { readFileSync } from 'node:fs'
 
 type Fields = Record<string, unknown>
 type Report = (code: string, path: string, message: string, severity?: Diagnostic['severity']) => void
@@ -189,15 +190,76 @@ function options(param: Fields, path: string, choice: boolean, report: Report) {
 
 const color = (v: unknown) => typeof v === 'string' && /^#?[a-f0-9]{6}(?:[a-f0-9]{2})?$/i.test(v)
 const strings = new Set(['File', 'String', 'LongString', 'Text'])
+// Core accepts Rating defaults that Convert.ToInt32(double) can round into Int32.
+const ratingDefault = (v: unknown): v is number => finite(v) && v >= -2147483648.5 && v < 2147483647.5
+
+type HostEnum = { name: string; members: Record<string, string> }
+declare const PEV_HOST_ENUMS_TEXT: string
+let enumEntries: [string, HostEnum][] | null = null
+function hostEnums(): [string, HostEnum][] {
+  if (!enumEntries) {
+    const text = typeof PEV_HOST_ENUMS_TEXT !== 'undefined'
+      ? PEV_HOST_ENUMS_TEXT
+      : readFileSync(new URL('../../docs/host-enums.json', import.meta.url), 'utf8')
+    const parsed = JSON.parse(text) as { format?: string; enums?: Record<string, HostEnum> }
+    if (parsed.format !== 'pev-host-enums-v1' || !parsed.enums) throw new Error('invalid host enum catalog')
+    enumEntries = Object.entries(parsed.enums)
+  }
+  return enumEntries
+}
+
+type ResolvedHostEnum = { name: string; members: Record<string, string> }
+// Mirrors EventManifest.ResolveEnumType against the r152 host catalog: built-in aliases
+// never fall through to a global same-named scan; otherwise exact full names, then
+// simple-name scans only for unqualified names without a dot.
+function resolveHostEnum(declared: string): ResolvedHostEnum | undefined {
+  const raw = declared.trim()
+  if (!raw) return undefined
+  const comma = raw.indexOf(',')
+  const typeName = (comma >= 0 ? raw.slice(0, comma) : raw).trim()
+  const assemblyName = comma >= 0 ? raw.slice(comma + 1).split(',')[0].trim() : ''
+  if (!typeName) return undefined
+  const entries = hostEnums()
+  const assemblyOf = (key: string) => key.slice(0, key.indexOf(':'))
+  const fullNameOf = (key: string) => key.slice(key.indexOf(':') + 1)
+  const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+  if (typeName === 'Ease' || typeName === 'ParticleArcMode') {
+    const aliasAssembly = typeName === 'Ease' ? 'DOTween' : 'UnityEngine.ParticleSystemModule'
+    const aliasFull = typeName === 'Ease' ? 'DG.Tweening.Ease' : 'UnityEngine.ParticleSystemShapeMultiModeValue'
+    if (!assemblyName || same(assemblyName, aliasAssembly)) {
+      const exact = entries.find(([key]) => key === aliasAssembly + ':' + aliasFull)
+      if (exact) return exact[1]
+    }
+    if (assemblyName) {
+      const exact = entries.find(([key]) => same(key, assemblyName + ':' + aliasFull))
+      return exact?.[1]
+    }
+    return entries.find(([key]) => fullNameOf(key) === aliasFull)?.[1]
+  }
+  const candidates = assemblyName ? entries.filter(([key]) => same(assemblyOf(key), assemblyName)) : entries
+  const direct = candidates.find(([key]) => fullNameOf(key) === typeName)
+  if (direct) return direct[1]
+  if (!typeName.includes('.')) return candidates.find(([, info]) => info.name === typeName)?.[1]
+  return undefined
+}
 
 function defaults(p: Fields, type: string, path: string, report: Report) {
   const { min, max, default: value } = p
-  const valid = type === 'Int' ? int32 : finite
-  const expected = type === 'Int' ? '32 位整数' : '有限数值'
-  for (const [key, bound] of [['min', min], ['max', max]] as const) {
-    if (bound != null && !valid(bound)) report('param.bound', path + '/' + key, `${key} 须为${expected}。`)
+  const enumName = type.startsWith('Enum:') ? type.slice(5).trim() : ''
+  const enumSpec = enumName ? resolveHostEnum(enumName) : undefined
+  if (enumName && !enumSpec) {
+    report('param.enumType', path + '/type', `无法在宿主枚举目录中解析「${enumName}」；请使用真实宿主枚举（如 Ease、DecPlacementType、LevelEventType）或程序集限定名。`)
   }
-  const reversed = valid(min) && valid(max) && min > max
+  const integralBounds = type === 'Int' || type === 'Rating' || type === 'Tile'
+  const singleBounds = type === 'Float' || type === 'FloatPair'
+  const boundsAllowed = integralBounds || singleBounds
+  const validBound = (v: unknown): v is number => integralBounds ? int32(v) : singleBounds && finite(v)
+  for (const [key, bound] of [['min', min], ['max', max]] as const) {
+    if (bound == null) continue
+    if (!boundsAllowed) report('param.bound', path + '/' + key, `${type} 不支持 ${key}；原生边界仅适用于 Int/Rating/Tile（32 位整数）和 Float/FloatPair（有限数值）。`)
+    else if (!validBound(bound)) report('param.bound', path + '/' + key, integralBounds ? `${key} 须为 32 位整数。` : `${key} 须为有限数值。`)
+  }
+  const reversed = boundsAllowed && validBound(min) && validBound(max) && min > max
   if (reversed) report('param.range', path + '/min', '最小值不能大于最大值，请调整 min 或 max。')
 
   const fileKey = p.fileKind != null ? 'fileKind' : 'fileType'
@@ -205,13 +267,22 @@ function defaults(p: Fields, type: string, path: string, report: Report) {
   if (file !== undefined && (!text(file) || !strings.has(type))) {
     report('param.fileKind', path + '/' + fileKey, '文件类别须为非空字符串，请配合 File、String 或 LongString 参数使用。')
   }
-  if (value == null) return
   const at = path + '/default'
   const invalid = (format: string) => report('param.default', at, `${type} 的默认值须为${format}。`)
+  if (value == null) {
+    if (type === 'FloatPair') invalid('两个有限数值组成的数组，如 [0, 0]')
+    else if (enumSpec && !Object.values(enumSpec.members).some(v => v === '0')) {
+      report('param.default', at, `${type} 没有 0 值成员，必须明确填写已定义的成员名或整数值。`)
+    }
+    return
+  }
   if (type === 'Float' || type === 'Int' || type === 'Rating') {
-    if (!valid(value)) invalid(expected)
-    else if (!reversed && ((valid(min) && value < min) || (valid(max) && value > max))) {
-      report('param.range', at, `默认值 ${value} 超出范围，请设为 ${valid(min) ? min : '−∞'} 到 ${valid(max) ? max : '+∞'} 之间的值。`)
+    const ok = type === 'Int' ? int32(value) : type === 'Rating' ? ratingDefault(value) : finite(value)
+    const expected = type === 'Int' ? '32 位整数' : type === 'Rating' ? '可转换为 32 位整数的有限数值' : '有限数值'
+    if (!ok) invalid(expected)
+    else if (typeof value === 'number' && !reversed &&
+      ((validBound(min) && value < min) || (validBound(max) && value > max))) {
+      report('param.range', at, `默认值 ${value} 超出范围，请设为 ${validBound(min) ? min : '−∞'} 到 ${validBound(max) ? max : '+∞'} 之间的值。`)
     }
   } else if (strings.has(type)) {
     if (typeof value !== 'string') invalid('字符串')
@@ -224,8 +295,21 @@ function defaults(p: Fields, type: string, path: string, report: Report) {
     if (!Array.isArray(value) || value.length !== 2 || !value.every(finite)) invalid('两个有限数值组成的数组，如 [0, 0]')
   } else if (type === 'Tile') {
     if (!Array.isArray(value) || value.length !== 2 || !int32(value[0]) || typeof value[1] !== 'string' ||
-        !/^(Start|ThisTile|End)$/i.test(value[1])) invalid('[整数偏移量, "Start"、"ThisTile" 或 "End"]')
-  } else if (type.startsWith('Enum:') && !text(value) && !int32(value)) invalid('枚举名称或整数值')
+        !/^(Start|ThisTile|End)$/.test(value[1])) invalid('[整数偏移量, "Start"、"ThisTile" 或 "End"]')
+  } else if (type.startsWith('Enum:') && enumSpec) {
+    if (typeof value === 'string') {
+      if (!Object.prototype.hasOwnProperty.call(enumSpec.members, value)) {
+        invalid(`${enumSpec.name} 的精确成员名`)
+      }
+    } else if (typeof value === 'number' && Number.isSafeInteger(value)) {
+      const wanted = BigInt(value)
+      if (!Object.values(enumSpec.members).some(member => {
+        try { return BigInt(member) === wanted } catch { return false }
+      })) invalid(`${enumSpec.name} 的已定义整型值`)
+    } else {
+      invalid(`${enumSpec.name} 的精确成员名或整数值`)
+    }
+  }
 }
 
 const reserved = new Set(['eventtype', 'floor', 'active', 'visible', 'locked', 'selecttarget'])
@@ -237,6 +321,18 @@ const passthrough = new Set([
 ])
 
 type Parameter = { type: string; keys: Set<string> }
+
+const conditionText = (v: unknown) => typeof v === 'string' ? v
+  : typeof v === 'boolean' ? (v ? 'true' : 'false')
+  : typeof v === 'number' && Number.isFinite(v) ? String(v) : ''
+const conditionInt = (v: unknown) => {
+  const s = conditionText(v).trim()
+  return /^[+-]?\d+$/.test(s) && int32(Number(s))
+}
+const conditionFloat = (v: unknown) => {
+  const s = conditionText(v).trim()
+  return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s) && finite(Number(s))
+}
 
 function conditions(p: Fields, path: string, params: Map<string, Parameter>, decoration: boolean, report: Report) {
   for (const key of ['showIf', 'hideIf']) {
@@ -260,7 +356,11 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
         report('condition.value', target, '比较值须为字符串、布尔值或有限数值。')
       } else if (ref?.type === 'Choice' && ![...ref.keys].some(k => k.toLowerCase() === String(value).toLowerCase())) {
         report('condition.choice', target, `请填写「${name}」中已有的选项值。`)
-      } else if (ref?.type === 'Bool' && !/^(true|false)$/i.test(String(value))) {
+      } else if (ref?.type === 'Int' || ref?.type === 'Rating') {
+        if (!conditionInt(value)) report('condition.int', target, `「${name}」是 ${ref.type} 参数，比较值须为 32 位整数字符串。`)
+      } else if (ref?.type === 'Float') {
+        if (!conditionFloat(value)) report('condition.float', target, `「${name}」是 Float 参数，比较值须为有限数值字符串。`)
+      } else if (ref?.type === 'Bool' && !/^(true|false|Enabled)$/.test(conditionText(value))) {
         report('condition.bool', target, `「${name}」是布尔参数，请与 true 或 false 比较。`)
       }
     }

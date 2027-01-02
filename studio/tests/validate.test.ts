@@ -198,6 +198,56 @@ test('parameter defaults are type checked and numeric bounds are inclusive', () 
   }
 })
 
+test('strict host-contract parity: enum, rating, bounds, tile direction and missing FloatPair default', () => {
+  const invalid = [
+    { name: 'choiceBound', type: 'Choice', options: ['A'], default: 'A', min: 0 },
+    { name: 'boolBound', type: 'Bool', default: false, max: 1 },
+    { name: 'stringBound', type: 'String', default: '', min: 1 },
+    { name: 'ratingHuge', type: 'Rating', default: 1e20 },
+    { name: 'ratingOverflow', type: 'Rating', default: 2147483648 },
+    { name: 'ratingDecimalBound', type: 'Rating', default: 1, min: 0.5 },
+    { name: 'tileDecimalBound', type: 'Tile', default: [0, 'ThisTile'], min: 0.5 },
+    { name: 'tileLower', type: 'Tile', default: [0, 'thistile'] },
+    { name: 'easeMember', type: 'Enum:Ease', default: 'DefinitelyNotEase' },
+    { name: 'easeNumericString', type: 'Enum:Ease', default: '6' },
+    { name: 'enumMissing', type: 'Enum:NoSuchEnum', default: 'A' },
+    { name: 'enumAssembly', type: 'Enum:NoSuch.Type, NoSuchAssembly', default: 'A' },
+    { name: 'floatPairMissing', type: 'FloatPair' },
+  ]
+  for (const param of invalid) {
+    assert.ok(errors(project({ params: [param] })).length > 0, 'invalid parameter passed validate: ' + JSON.stringify(param))
+  }
+  const valid = [
+    { name: 'rating', type: 'Rating', default: 2.5, min: 0, max: 5 },
+    { name: 'tile', type: 'Tile', default: [-1, 'End'], min: -4, max: 4 },
+    { name: 'ease', type: 'Enum:Ease', default: 'OutQuad' },
+    { name: 'easeNumber', type: 'Enum:Ease', default: 6 },
+    { name: 'easeZero', type: 'Enum:Ease' },
+    { name: 'placement', type: 'Enum:DecPlacementType', default: 0 },
+    { name: 'levelType', type: 'Enum:LevelEventType', default: 'SetSpeed' },
+    { name: 'day', type: 'Enum:System.DayOfWeek', default: 1 },
+    { name: 'day2', type: 'Enum:DayOfWeek', default: 'Monday' },
+    { name: 'pair', type: 'FloatPair', default: [1, 2], min: -4, max: 4 },
+  ]
+  assert.deepEqual(validate(project({ params: valid })), [])
+})
+
+test('visibility comparison values match host Int/Float/Bool conversion rules', () => {
+  const condition = (target: string, value: unknown) => project({ params: [
+    { name: 'n', type: 'Int', default: 0 },
+    { name: 'r', type: 'Rating', default: 0 },
+    { name: 'f', type: 'Float', default: 0 },
+    { name: 'b', type: 'Bool', default: false },
+    { name: 'guard', type: 'Int', default: 0, showIf: [target, value] },
+  ] })
+  for (const [target, value] of [['n', '1.5'], ['r', '2147483648'], ['f', 'abc'], ['f', 'NaN'], ['b', 'yes']] as const) {
+    assert.ok(errors(condition(target, value)).length > 0, `invalid condition passed: ${target}=${value}`)
+  }
+  for (const [target, value] of [['n', '1'], ['r', 2], ['f', '0.5'], ['b', true], ['b', 'Enabled']] as const) {
+    assert.deepEqual(validate(condition(target, value)), [], `valid condition rejected: ${target}=${value}`)
+  }
+})
+
 test('locale maps support partial translations and plain strings; file defaults are chart-relative', () => {
   const p = project({
     name: 'Demo', groups: [{ name: 'main', default: true, label: { ja: '主' } }],

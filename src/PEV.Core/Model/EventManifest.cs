@@ -507,7 +507,15 @@ namespace PEV.Model
                 reason = "expected a finite Single number string";
                 return false;
             }
-            // Bool, String, Enum and other host branches never parse the comparison text.
+            if (type == "Bool")
+            {
+                // The host treats only exact "true" and "Enabled" as true; all other text
+                // never throws, but malformed rules should be rejected while authoring.
+                if (value == "true" || value == "false" || value == "Enabled") return true;
+                reason = "expected true, false or Enabled";
+                return false;
+            }
+            // String, Enum and other host branches never parse the comparison text.
             return true;
         }
 
@@ -631,7 +639,8 @@ namespace PEV.Model
                 if (!(token is JArray conditionArray) ||
                     conditionArray.Any(t => t.Type == JTokenType.Object || t.Type == JTokenType.Array))
                 { error = $"{owner.Id}: '{name}' {conditionName} must be an array of scalar name/value pairs"; return null; }
-                var values = conditionArray.Select(t => t.ToString()).ToList();
+                var values = conditionArray.Select(t => t.Type == JTokenType.Boolean
+                    ? (t.Value<bool>() ? "true" : "false") : t.ToString()).ToList();
                 if (conditionName == "showIf") p.ShowIf = values; else p.HideIf = values;
             }
             if ((p.ShowIf?.Count ?? 0) % 2 != 0 || (p.HideIf?.Count ?? 0) % 2 != 0)

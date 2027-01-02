@@ -15,8 +15,13 @@ const contracts = (await readdir('../src/PEV.Contracts', { recursive: true }))
   .filter(path => /^[^/\\]+[/\\][^/\\]+Contracts\.cs$/.test(path)).sort()
 const declarations = await Promise.all(contracts.map(async path =>
   (await readFile(join('../src/PEV.Contracts', path), 'utf8')).trim().replace(/\r\n/g, '\n')))
+const hostEnumsText = await readFile(resolve('../docs/host-enums.json'), 'utf8')
+if (JSON.parse(hostEnumsText).format !== 'pev-host-enums-v1') throw new Error('invalid docs/host-enums.json')
 await build({
-  define: { PEV_CONTRACT_TEXT: JSON.stringify(declarations.join('\n\n')) },
+  define: {
+    PEV_CONTRACT_TEXT: JSON.stringify(declarations.join('\n\n')),
+    PEV_HOST_ENUMS_TEXT: JSON.stringify(hostEnumsText),
+  },
   entryPoints: ['server/bridge.ts','server/mcp.ts'], outdir: server, bundle: true,
   target: 'node22.18', platform: 'node', format: 'esm', outExtension: { '.js': '.mjs' },
   banner: { js: "import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);" },
@@ -44,10 +49,11 @@ if (toolsOnly) {
   })
 } else {
   for (const [src, target] of [
-    ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
-    ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
-    ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
-  ]) await copyFile(src, join(root, target))
+  ['mod/Info.json','Info.json'], ['mod/bin/Release/net48/PEV.Studio.dll','PEV.Studio.dll'],
+  ['../LICENSE','LICENSE'], ['README.md','README.md'], ['SHOWCASE.md','SHOWCASE.md'],
+  ['../docs/AI-EVENT-SPEC.md','AI-EVENT-SPEC.md'],
+  ['../docs/host-enums.json','host-enums.json'],
+]) await copyFile(src, join(root, target))
   execFileSync(process.platform === 'win32' ? 'python' : 'python3',
     [resolve('../tools/zip_dir_deterministic.py'), resolve('dist/PEV.Studio.zip'), root, 'PEV.Studio'],
     { stdio: 'inherit' })

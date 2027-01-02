@@ -199,6 +199,107 @@ class V2PurityAndPackagingTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 pack_event.validate_package(str(p))
 
+    def test_rejects_strict_parameter_rule_violations(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            (p / "script").mkdir()
+            (p / "script" / "main.js").write_text("", encoding="utf-8")
+
+            def check(params, kind="action"):
+                (p / "manifest.json").write_text(json.dumps({
+                    "schema": 2, "id": "test.params", "version": "1.0.0", "kind": kind,
+                    "runtime": {"tier": "script", "script": "script/main.js"},
+                    "params": params,
+                }), encoding="utf-8")
+                return pack_event.validate_package(str(p))
+
+            bad = [
+                {"name": "c", "type": "Choice", "options": ["A"], "default": "B"},
+                {"name": "c", "type": "Choice", "options": ["A"], "default": "A", "min": 0},
+                {"name": "b", "type": "Bool", "default": False, "max": 1},
+                {"name": "s", "type": "String", "default": "", "min": 1},
+                {"name": "r", "type": "Rating", "default": 1e20},
+                {"name": "r", "type": "Rating", "default": 2147483648},
+                {"name": "r", "type": "Rating", "default": 1, "min": 0.5},
+                {"name": "t", "type": "Tile", "default": [0, "thistile"]},
+                {"name": "t", "type": "Tile", "default": [0, "ThisTile"], "min": 0.5},
+                {"name": "t", "type": "Tile", "default": [0, "ThisTile"], "max": 2147483648},
+                {"name": "e", "type": "Enum:Ease", "default": "NotAnEase"},
+                {"name": "e", "type": "Enum:Ease", "default": "6"},
+                {"name": "e", "type": "Enum:NoSuchEnum", "default": "A"},
+                {"name": "e", "type": "Enum:NoSuch.Type, NoSuchAssembly", "default": "A"},
+                {"name": "fp", "type": "FloatPair"},
+                {"name": "x", "type": "Int", "default": 0, "order": 1.5},
+                {"name": "x", "type": "Int", "default": 0, "hidden": "yes"},
+                {"name": "guard", "type": "Int", "default": 0, "showIf": ["missing", "1"]},
+                [{"name": "n", "type": "Int", "default": 0},
+                 {"name": "guard", "type": "Int", "default": 0, "showIf": ["n", "1.5"]}],
+                [{"name": "f", "type": "Float", "default": 0},
+                 {"name": "guard", "type": "Bool", "default": False, "showIf": ["f", "NaN"]}],
+                [{"name": "b", "type": "Bool", "default": False},
+                 {"name": "guard", "type": "Bool", "default": False, "hideIf": ["b", "yes"]}],
+            ]
+            for case in bad:
+                params = case if isinstance(case, list) else [case]
+                with self.subTest(params=params), self.assertRaises(ValueError):
+                    check(params)
+
+            good = [
+                {"name": "c", "type": "Choice", "options": ["A", {"value": " B ", "label": {"en": "B"}}],
+                 "default": "B"},
+                {"name": "r", "type": "Rating", "default": 2.5, "min": 0, "max": 5},
+                {"name": "t", "type": "Tile", "default": [-1, "End"], "min": -4, "max": 4},
+                {"name": "e1", "type": "Enum:Ease", "default": "OutQuad"},
+                {"name": "e2", "type": "Enum:Ease", "default": 6},
+                {"name": "e3", "type": "Enum:Ease"},
+                {"name": "e4", "type": "Enum:DecPlacementType", "default": 0},
+                {"name": "e5", "type": "Enum:LevelEventType", "default": "SetSpeed"},
+                {"name": "e6", "type": "Enum:DayOfWeek", "default": "Monday"},
+                {"name": "fp", "type": "FloatPair", "default": [1, 2], "min": -4, "max": 4},
+                {"name": "n", "type": "Int", "default": 0},
+                {"name": "f", "type": "Float", "default": 0},
+                {"name": "b", "type": "Bool", "default": False},
+                {"name": "guard", "type": "Int", "default": 0,
+                 "showIf": ["n", "1", "f", "0.5", "b", "Enabled"]},
+            ]
+            self.assertTrue(check(good)[0]["params"])
+            # Decoration manifests may reference undeclared native carrier fields.
+            self.assertTrue(check([{"name": "x", "type": "Float", "default": 1,
+                                     "hideIf": ["opacity", 0]}], kind="decoration")[0]["params"])
+
+    def test_collect_files_uses_package_allowlist(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td)
+            for directory in ("script", "assets", "src", "notes", "included"):
+                (p / directory).mkdir(parents=True, exist_ok=True)
+            files = {
+                "manifest.json": json.dumps({
+                    "schema": 2, "id": "test.allowlist", "version": "1.0.0",
+                    "runtime": {"tier": "script", "script": "script/main.js"},
+                }),
+                "README.md": "docs", "LICENSE.txt": "license", "icon.png": "png",
+                "script/main.js": "onStart(){}", "assets/data.txt": "asset",
+                "included/extra.png": "png", "audit-leak.log": "secret", "audit-leak.key": "secret",
+                "assets/audit-leak.log": "secret", ".env": "secret", "notes/leak.txt": "secret",
+            }
+            for name, data in files.items():
+                (p / name).write_text(data, encoding="utf-8")
+            collected = set(pack_event.collect_files(str(p)))
+            self.assertEqual(collected, {"manifest.json", "README.md", "LICENSE.txt", "icon.png",
+                                         "script/main.js", "assets/data.txt", "included/extra.png"})
+            # A non-standard directory is admitted only for exact manifest references.
+            files["manifest.json"] = json.dumps({
+                "schema": 2, "id": "test.allowlist", "version": "1.0.0",
+                "runtime": {"tier": "script", "script": "src/main.js"},
+            })
+            (p / "manifest.json").write_text(files["manifest.json"], encoding="utf-8")
+            (p / "src" / "main.js").write_text("", encoding="utf-8")
+            (p / "src" / "notes.txt").write_text("not referenced", encoding="utf-8")
+            collected = set(pack_event.collect_files(str(p)))
+            self.assertIn("src/main.js", collected)
+            self.assertNotIn("src/notes.txt", collected)
+            self.assertFalse(any(name.endswith((".log", ".key")) or name.startswith(".env") for name in collected))
+
 
     def test_colorgrading_gamma_clamp_matches_manifest(self):
         """CG-4: runtime clamp floor must equal manifest min (both 0.2)."""

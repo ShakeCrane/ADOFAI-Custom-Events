@@ -127,16 +127,16 @@ export interface ParamTypeSpec {
 export const PARAM_TYPES: readonly ParamTypeSpec[] = [
   { type: 'Float', defaultFormat: 'finite number (e.g. 1.5)', notes: 'Supports min, max, unit (e.g. "beats", "s", "°", "%"). Required type if parameter is named "angleOffset" on kind:"action".' },
   { type: 'Int', defaultFormat: '32-bit integer (e.g. 8)', notes: 'Supports min, max, unit.' },
-  { type: 'Rating', defaultFormat: 'finite number (e.g. 4)', notes: 'ADOFAI star/rating slider; supports min, max.' },
-  { type: 'Bool', defaultFormat: 'boolean (true / false)', notes: 'Checkbox; in showIf/hideIf compare against "true"/"false" or boolean.' },
+  { type: 'Rating', defaultFormat: 'finite number convertible to Int32 (e.g. 4)', notes: 'ADOFAI star/rating slider; default must fit Single and host Convert.ToInt32; min/max must be exact Int32.' },
+  { type: 'Bool', defaultFormat: 'boolean (true / false)', notes: 'Checkbox; showIf/hideIf comparison must be exactly "true", "false" or "Enabled" (JSON booleans normalize to "true"/"false").' },
   { type: 'String', defaultFormat: 'string (e.g. "")', notes: 'Single-line text. Required type if parameter is named "tag". Optional fileKind marks chart-relative export asset.' },
   { type: 'LongString', defaultFormat: 'string (e.g. "")', notes: 'Multi-line text box. Runtime translates this to ADOFAI\'s real "Text" PropertyInfo key; legacy manifests may still spell it "Text".' },
   { type: 'Color', defaultFormat: '6- or 8-digit hex string (e.g. "ff5454", optional "#")', notes: 'Native ADOFAI color picker; 8-digit includes alpha.' },
-  { type: 'Choice', defaultFormat: 'string matching one option key verbatim', notes: 'Generates a native ADOFAI dropdown enum. Requires 1..64 unique option keys matching /^[A-Za-z_][A-Za-z0-9_]{0,63}$/ (not "value__"). Options may be strings or { value, label: { en, "zh-CN" } }.' },
-  { type: 'Enum:<Name>', defaultFormat: 'enum member name string or int (e.g. "OutQuad")', notes: 'Binds to a native ADOFAI CLR enum such as Enum:Ease. For native passthrough the resolved type must equal the host field\'s actual enumType.' },
-  { type: 'Tile', defaultFormat: '[intOffset, "Start" | "ThisTile" | "End"]', notes: 'Native ADOFAI tile selector; resolve with resolveTargetFloor(inst.floor, ref[1], ref[0]).' },
+  { type: 'Choice', defaultFormat: 'string matching one option key verbatim', notes: 'Generates a native ADOFAI dropdown enum. Requires 1..64 unique option keys matching /^[A-Za-z_][A-Za-z0-9_]{0,63}$/ (not "value__") and a default matching one key exactly; min/max are rejected. Options may be strings or { value, label: { en, "zh-CN" } }.' },
+  { type: 'Enum:<Name>', defaultFormat: 'exact enum member name or defined integer (e.g. "OutQuad")', notes: 'Binds to a loaded native CLR enum such as Enum:Ease (aliases Ease/ParticleArcMode, short/full/AQN type names). Unknown types/non-enums/undefined members are rejected; numeric strings and combinations are rejected. Default may be omitted only when 0 is a defined member. Studio/pack validate against the committed r152 host catalog; custom assemblies are not in that catalog.' },
+  { type: 'Tile', defaultFormat: '[intOffset, "Start" | "ThisTile" | "End"]', notes: 'Native ADOFAI tile selector; direction is case-sensitive, min/max must be exact Int32, and resolve with resolveTargetFloor(inst.floor, ref[1], ref[0]).' },
   { type: 'Vector2', defaultFormat: '[x, y] finite numbers', notes: '2D vector input.' },
-  { type: 'FloatPair', defaultFormat: '[a, b] finite numbers', notes: 'Two-float pair input (e.g. width/height).' },
+  { type: 'FloatPair', defaultFormat: '[a, b] finite numbers', notes: 'Two-float pair input (e.g. width/height). Default is REQUIRED (host Validate dereferences it on NaN); min/max must be finite Single-range numbers.' },
   { type: 'File', defaultFormat: 'chart-relative safe path or ""', notes: 'Native file picker; automatically collected during chart export. fileKind (e.g. "Video", "Image", "Audio") is optional; omitted defaults to "Audio".' },
   { type: 'Note', defaultFormat: 'none (use "text": { en, "zh-CN" })', notes: 'Read-only localized informational banner inside the inspector; stores no runtime value.' },
 ] as const
@@ -507,14 +507,21 @@ Only the types in this table plus \`Enum:<Name>\` are manifest parameter types. 
 - **Native passthrough type safety**: a declared parameter reuses the bare native field only when its manifest type is strictly compatible with that family's real \`PropertyInfo.type\` (and, for \`Enum:<Name>\`, with the host \`enumType\`). \`String\`/\`LongString\` may feed native \`Color\` for legacy hex colors; a string never feeds \`AddParticle.color\` (\`MinMaxGradient\`). \`Choice\` never reuses a native enum. An incompatible declaration is published under a generated \`__pev_...\` key instead and does not drive or overwrite the native field. Do not declare \`MinMaxGradient\`.
 - **Visibility conditions (\`showIf\` / \`hideIf\`)**:
   - Must be flat arrays of \`[paramName, compareValue, ...]\` pairs (even length).
+  - Each reference must name a declared parameter in the same event; decoration manifests may also reference undeclared native passthrough fields listed above. Unknown references are rejected.
+  - Comparison values must be scalar strings/booleans/finite numbers. For \`Int\`/\`Rating\` targets the text must parse as an Int32 integer; for \`Float\` it must be a finite number string; for \`Bool\` it must be exactly \`"true"\`, \`"false"\` or \`"Enabled"\` after boolean normalization. Other targets compare text without numeric conversion.
   - PEV enforces **strict AND** semantics across all pairs on decorations (fixing ADOFAI's built-in OR quirk).
   - Forward references to parameters declared later in \`params\` are allowed.
+- **Numeric defaults and bounds**:
+  - All defaults are validated before host construction: \`Float\` single-range finite number; \`Int\` exact Int32 JSON integer; \`Rating\` finite number that host \`Convert.ToInt32\` can round into Int32; \`Bool\` boolean; string types strings; \`Vector2\`/\`FloatPair\` two finite single-range numbers (FloatPair default required); \`Tile\` exact Int32 plus case-sensitive direction; \`Note\` unrestricted.
+  - \`min\`/\`max\` are accepted only for \`Int\`/\`Rating\`/\`Tile\` (exact Int32) and \`Float\`/\`FloatPair\` (finite Single range), with \`min <= max\`. Bounds on any other type (including \`Choice\`, \`Bool\`, \`String\`, \`Vector2\`, enums) are rejected.
+  - \`order\` must be an Int32 integer (or omitted/null); \`hidden\` must be a boolean.
 
 ## 5. Archive & Path Security Limits
 
 - Max entries: \`${SANDBOX_LIMITS.maxPackageEntries}\` | Max expanded & compressed size: \`${SANDBOX_LIMITS.maxPackageMiB} MiB\` | Max ZIP directory: \`2 MiB\`
 - Per-file limits: \`manifest.json\` <= \`${SANDBOX_LIMITS.maxManifestMiB} MiB\`, scripts <= \`${SANDBOX_LIMITS.maxScriptMiB} MiB\`, icons <= \`${SANDBOX_LIMITS.maxIconMiB} MiB\`, assemblies/files <= \`${SANDBOX_LIMITS.maxAssemblyMiB} MiB\`, max \`runtime/*.dll\` count = \`${SANDBOX_LIMITS.maxRuntimeDlls}\` (unique basenames, case-insensitive).
 - All package paths must use canonical \`/\` separators, no leading \`/\`, no \`..\`, no control chars or Windows reserved device names (\`CON\`, \`PRN\`, \`AUX\`, \`NUL\`, \`COM0-9\`, \`LPT0-9\`), no symlinks/reparse points.
+- \`tools/pack_event.py\` source collection is allowlisted to \`manifest.json\`, root docs/images (\`.md\`, \`.txt\`, image formats), \`assets/\`, \`script/\`, \`runtime/\`, \`included/\`, and exact paths referenced by \`icon\`/\`script\`/\`runtime.script\`/\`runtime.assembly\`. Development files (\`.cs\`, \`.csproj\`, \`.pdb\`, \`.user\`) and stray logs/keys/hidden files are never packed. For a non-standard script directory, only exact manifest-referenced files are admitted.
 `
 
 const SCRIPT_API_MD = `# PEV ${CORE_VERSION} Light Tier — JavaScript Sandbox API (\`pev.*\`)
@@ -632,7 +639,7 @@ When building via PEV Studio or MCP with \`build({ name, revision, buildNative: 
 - Compile only reviewed sources. The temporary project isolates build inputs, but dotnet runs with the current user’s privileges. Importing a package grants no consent to compile or load it.
 - Requires \`ADOFAI_GAME_DIR\` set to the ADOFAI installation root + .NET SDK with \`net48\` targeting pack.
 - Compiles all \`*.cs\` files in the project's \`sources\` into the path declared in \`runtime.assembly\` (must be \`runtime/<Name>.dll\`).
-- Automatically references **\`PEV.Contracts.dll\`** from the installed Core and all **\`UnityEngine*.dll\`** from \`Managed/\` (\`TargetFramework: net48\`, \`LangVersion: latest\`).
+- Automatically references **\`PEV.Contracts.dll\`** from the installed Core and all **\`UnityEngine*.dll\`** from \`Managed/\` (\`TargetFramework: net48\`, \`LangVersion: latest\`). When **\`PEV.Host.ADOFAI.dll\`** is present in the installed Core (or built in this repo), Studio also copies it to the isolated refs directory so official native effects that use concrete Host services (for example NoiseField) compile; Contracts-only packages remain unaffected.
 - **Does NOT reference \`Assembly-CSharp.dll\` or \`0Harmony.dll\`** by default — use \`PEV.Contracts\` interfaces (and defensive reflection only if strictly needed for optional editor conveniences like \`tileSize\`/\`editorCollider\`).
 - For external CLI builds in this repo, packages may optionally import \`src/PEV.EventSDK/PEV.EventSDK.props\` (source-included helpers: \`QuadVisualHelpers\`, \`CurveBaker\`, \`CubeLutParser\`, \`LiveScopeAnalyzer\`, \`ImGuiColorControls\`).
 

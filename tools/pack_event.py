@@ -10,7 +10,9 @@ Usage:
 import argparse
 import hashlib
 import json
+import math
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -28,6 +30,270 @@ NATIVE_DECORATION_TYPES = {"AddDecoration", "AddParticle", "AddText", "AddObject
 MIB = 1024 * 1024
 MAX_ENTRIES = 4096
 MAX_PACKAGE_BYTES = 128 * MIB
+FLOAT_MAX = 3.4028234663852886e38
+INTEGRAL_BOUND_TYPES = {"Int", "Rating", "Tile"}
+SINGLE_BOUND_TYPES = {"Float", "FloatPair"}
+NATIVE_PASSTHROUGH = {
+    "position", "relativeTo", "pivotOffset", "rotation", "lockRotation", "scale", "lockScale",
+    "tile", "color", "opacity", "depth", "parallax", "parallaxOffset", "tag", "hitbox",
+    "hitboxEventTag", "failHitboxType", "failHitboxScale", "failHitboxOffset", "failHitboxRotation",
+}
+_HOST_ENUMS = None
+
+
+def _host_enums():
+    """Load the committed r152 host enum catalog shared with Studio validation."""
+    global _HOST_ENUMS
+    if _HOST_ENUMS is not None:
+        return _HOST_ENUMS
+    here = Path(__file__).resolve()
+    candidates = [here.parent.parent / "docs" / "host-enums.json",
+                  here.parent.parent / "host-enums.json",
+                  here.parent / "host-enums.json"]
+    path = next((p for p in candidates if p.is_file()), None)
+    if path is None:
+        raise ValueError("host enum catalog missing (docs/host-enums.json or host-enums.json)")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("format") != "pev-host-enums-v1" or not isinstance(data.get("enums"), dict):
+        raise ValueError("invalid host enum catalog")
+    _HOST_ENUMS = data["enums"]
+    return _HOST_ENUMS
+
+
+def _resolve_host_enum(declared: str):
+    """Mirror EventManifest.ResolveEnumType and Studio's catalog resolver."""
+    raw = declared.strip()
+    if not raw:
+        return None
+    comma = raw.find(",")
+    type_name = (raw[:comma] if comma >= 0 else raw).strip()
+    assembly = raw[comma + 1:].split(",")[0].strip() if comma >= 0 else ""
+    if not type_name:
+        return None
+    entries = _host_enums()
+
+    def assembly_of(key):
+        return key.split(":", 1)[0]
+
+    def full_of(key):
+        return key.split(":", 1)[1]
+
+    if type_name in ("Ease", "ParticleArcMode"):
+        alias_assembly = "DOTween" if type_name == "Ease" else "UnityEngine.ParticleSystemModule"
+        alias_full = "DG.Tweening.Ease" if type_name == "Ease" else "UnityEngine.ParticleSystemShapeMultiModeValue"
+        if not assembly or assembly.lower() == alias_assembly.lower():
+            info = entries.get(alias_assembly + ":" + alias_full)
+            if info is not None:
+                return info
+        if assembly:
+            wanted = (assembly + ":" + alias_full).lower()
+            return next((info for key, info in entries.items() if key.lower() == wanted), None)
+        return next((info for key, info in entries.items() if full_of(key) == alias_full), None)
+
+    candidates = [(k, v) for k, v in entries.items()
+                  if not assembly or assembly_of(k).lower() == assembly.lower()]
+    for key, info in candidates:
+        if full_of(key) == type_name:
+            return info
+    if "." not in type_name:
+        for _, info in candidates:
+            if info.get("name") == type_name:
+                return info
+    return None
+
+
+def _is_number(value) -> bool:
+    return type(value) in (int, float)
+
+
+def _finite_single(value) -> bool:
+    return _is_number(value) and math.isfinite(value) and abs(value) <= FLOAT_MAX
+
+
+def _int32(value) -> bool:
+    return type(value) is int and -2147483648 <= value <= 2147483647
+
+
+def _rating_default(value) -> bool:
+    if not _finite_single(value):
+        return False
+    # Convert.ToInt32(double) uses banker's rounding and rejects overflow.
+    try:
+        return -2147483648 <= round(value) <= 2147483647
+    except (OverflowError, ValueError):
+        return False
+
+
+def _condition_text(value):
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, str):
+        return value
+    if type(value) in (int, float) and math.isfinite(value):
+        return str(value)
+    return None
+
+
+def _choice_options(param):
+    raw = param.get("options")
+    if not isinstance(raw, list):
+        raise ValueError("Choice requires options array")
+    values = []
+    for item in raw:
+        if isinstance(item, str):
+            values.append(item)
+        elif isinstance(item, dict):
+            value = item.get("value")
+            if not isinstance(value, str):
+                continue
+            value = value.strip()
+            if value:
+                values.append(value)
+    if not 1 <= len(values) <= 64 or len(set(values)) != len(values):
+        raise ValueError("Choice requires 1 to 64 unique options")
+    for key in values:
+        if key == "value__" or not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]{0,63}", key):
+            raise ValueError(f"invalid Choice option key: {key!r}")
+    default = param.get("default")
+    if not isinstance(default, str) or default not in values:
+        raise ValueError("Choice default must exactly match one of its options")
+    return values
+
+
+def _validate_enum_param(param, declared: str, default_present: bool):
+    info = _resolve_host_enum(declared)
+    if info is None:
+        raise ValueError(f"enum type {declared!r} could not be resolved in host enum catalog")
+    value = param.get("default")
+    members = info.get("members", {})
+    if value is None:
+        if any(_member_int(text) == 0 for text in members.values()):
+            return
+        raise ValueError(f"Enum:{declared} requires an explicitly defined default")
+    if isinstance(value, str):
+        if value not in members:
+            raise ValueError(f"Enum:{declared} default {value!r} is not an exact defined member")
+        return
+    if type(value) is int:
+        if not any(_member_int(text) == value for text in members.values()):
+            raise ValueError(f"Enum:{declared} default {value} is not a defined enum value")
+        return
+    raise ValueError(f"Enum:{declared} default must be an exact member name or integer")
+
+
+def _member_int(text):
+    try:
+        return int(text, 10)
+    except (TypeError, ValueError):
+        return None
+
+
+def _validate_param(param: dict, kind: str, eid: str):
+    pname = _text(param.get("name", ""))
+    ptype = _text(param.get("type", ""))
+    effective = "LongString" if ptype == "Text" else ptype
+    label = f"{eid}: param {pname!r}"
+    if "order" in param and param["order"] is not None and not _int32(param["order"]):
+        raise ValueError(f"{label} order must be a 32-bit integer")
+    if "hidden" in param and param["hidden"] is not None and type(param["hidden"]) is not bool:
+        raise ValueError(f"{label} hidden must be boolean")
+    if effective == "Choice":
+        _choice_options(param)
+    elif effective.startswith("Enum:"):
+        enum_name = effective[5:]
+        if not enum_name.strip():
+            raise ValueError(f"{label} has an empty Enum type")
+        _validate_enum_param(param, enum_name, "default" in param)
+    # Bounds follow Core's per-type host contract and are rejected for other types.
+    for bound in ("min", "max"):
+        value = param.get(bound)
+        if value is None:
+            continue
+        if effective not in INTEGRAL_BOUND_TYPES and effective not in SINGLE_BOUND_TYPES:
+            raise ValueError(f"{label} {bound} is not supported for type {effective}")
+        if effective in INTEGRAL_BOUND_TYPES:
+            if not _int32(value):
+                raise ValueError(f"{label} {bound} must be an exact Int32 value")
+        elif not _finite_single(value):
+            raise ValueError(f"{label} {bound} must be a finite Single-range number")
+    lo, hi = param.get("min"), param.get("max")
+    if lo is not None and hi is not None and _is_number(lo) and _is_number(hi) and lo > hi:
+        raise ValueError(f"{label} min cannot exceed max")
+
+    value = param.get("default")
+    if effective in ("Choice",) or effective.startswith("Enum:"):
+        return
+    if value is None:
+        if effective == "FloatPair":
+            raise ValueError(f"{label} FloatPair default must be two finite numbers")
+        return
+    if effective == "Float":
+        ok = _finite_single(value)
+    elif effective == "Rating":
+        ok = _rating_default(value)
+    elif effective == "Int":
+        ok = _int32(value)
+    elif effective == "Bool":
+        ok = type(value) is bool
+    elif effective in ("String", "LongString", "Color", "File"):
+        ok = isinstance(value, str)
+    elif effective in ("Vector2", "FloatPair"):
+        ok = isinstance(value, list) and len(value) == 2 and all(_finite_single(x) for x in value)
+    elif effective == "Tile":
+        ok = (isinstance(value, list) and len(value) == 2 and _int32(value[0]) and
+              isinstance(value[1], str) and value[1] in ("Start", "ThisTile", "End"))
+    elif effective == "Note":
+        ok = True
+    else:
+        ok = False
+    if not ok:
+        raise ValueError(f"{label} has invalid {ptype} default: {value!r}")
+
+
+def _validate_conditions(params: list[dict], decoration: bool, eid: str):
+    by_name = {}
+    for param in params:
+        name = _text(param.get("name", ""))
+        ptype = _text(param.get("type", ""))
+        by_name[name] = "LongString" if ptype == "Text" else ptype
+    for param in params:
+        pname = _text(param.get("name", ""))
+        for field in ("showIf", "hideIf"):
+            if field not in param or param[field] is None:
+                continue
+            pairs = param[field]
+            if not isinstance(pairs, list) or len(pairs) % 2:
+                raise ValueError(f"{eid}: param {pname!r} {field} requires name/value pairs")
+            for i in range(0, len(pairs), 2):
+                ref, value = pairs[i], pairs[i + 1]
+                if isinstance(value, (dict, list)) or value is None:
+                    raise ValueError(f"{eid}: param {pname!r} {field} comparison value must be scalar")
+                if not isinstance(ref, str) or not ref:
+                    raise ValueError(f"{eid}: param {pname!r} {field} reference must be a parameter name")
+                target = by_name.get(ref)
+                if target is None:
+                    if decoration and ref in NATIVE_PASSTHROUGH:
+                        continue
+                    raise ValueError(f"{eid}: param {pname!r} {field} references unknown parameter {ref!r}")
+                text = _condition_text(value)
+                if text is None:
+                    raise ValueError(f"{eid}: param {pname!r} {field} comparison value must be finite scalar")
+                if target in ("Int", "Rating"):
+                    stripped = text.strip()
+                    if not re.fullmatch(r"[+-]?\d+", stripped) or not _int32(int(stripped)):
+                        raise ValueError(f"{eid}: param {pname!r} {field} requires an Int32 value for {ref!r}")
+                elif target == "Float":
+                    stripped = text.strip()
+                    if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", stripped):
+                        raise ValueError(f"{eid}: param {pname!r} {field} requires a finite float value for {ref!r}")
+                    try:
+                        parsed = float(stripped)
+                    except ValueError:
+                        parsed = math.inf
+                    if not math.isfinite(parsed) or abs(parsed) > FLOAT_MAX:
+                        raise ValueError(f"{eid}: param {pname!r} {field} requires a finite float value for {ref!r}")
+                elif target == "Bool" and text not in ("true", "false", "Enabled"):
+                    raise ValueError(f"{eid}: param {pname!r} {field} requires true/false/Enabled for {ref!r}")
 
 
 def _control_char(c: str) -> bool:
@@ -105,19 +371,67 @@ def collect_files(src_dir: str) -> dict[str, str]:
     files: dict[str, str] = {}
     seen: set[bytes] = set()
     total = 0
+    standard_dirs = {"assets", "script", "runtime", "included"}
+    dev_suffixes = (".csproj", ".cs", ".pdb", ".user")
+    secret_suffixes = (".log", ".key", ".pem", ".pfx", ".p12", ".env", ".tmp", ".bak", ".swp")
+    root_suffixes = (".md", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico")
+
+    # Collect only package-shaped files. The manifest and native build may explicitly
+    # reference files in other directories; those exact paths are admitted too. Stray
+    # gitignored logs/keys or editor backup files in the source tree are never swept in.
+    referenced: set[str] = set()
+    manifest_path = os.path.join(src_dir, "manifest.json")
+    if os.path.isfile(manifest_path):
+        try:
+            manifest_raw = json.loads(_read_entry(manifest_path).decode("utf-8-sig"), object_pairs_hook=_unique_object)
+            items = [manifest_raw] + (manifest_raw.get("events") or [] if isinstance(manifest_raw, dict) else [])
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                runtime = item.get("runtime") if isinstance(item.get("runtime"), dict) else {}
+                for value in (item.get("icon"), item.get("script"), runtime.get("script"), runtime.get("assembly")):
+                    if isinstance(value, str) and value.strip():
+                        try:
+                            referenced.add(norm_rel(value.strip()))
+                        except ValueError:
+                            pass
+        except Exception:
+            # Structural manifest errors are reported by _validate with a useful message.
+            pass
+    referenced_dirs = {rel.split("/", 1)[0] for rel in referenced if "/" in rel}
+    allowed_top_dirs = standard_dirs | referenced_dirs
+
+    def candidate(rel: str, is_root: bool) -> bool:
+        parts = rel.split("/")
+        name = parts[-1]
+        lower = name.lower()
+        if name.startswith("."):
+            return False
+        if lower.endswith(dev_suffixes) or lower.endswith(secret_suffixes):
+            return False
+        if rel in referenced:
+            return True
+        if is_root:
+            return lower == "manifest.json" or lower.endswith(root_suffixes)
+        if parts[0] in standard_dirs:
+            return True
+        return False
 
     def fail(error):
         raise error
 
     for root, dirs, names in os.walk(src_dir, onerror=fail):
-        dirs[:] = sorted(d for d in dirs if d not in ("obj", "bin", ".vs", "__pycache__"))
+        relroot = os.path.relpath(root, src_dir).replace("\\", "/")
+        at_root = relroot == "."
+        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("obj", "bin", ".vs", "__pycache__")
+                         and (not at_root or d in allowed_top_dirs))
         for directory in dirs:
             _check_entry(os.path.join(root, directory))
         for name in sorted(names):
-            if name.endswith((".csproj", ".cs", ".pdb", ".user")):
-                continue
             full = os.path.join(root, name)
             rel = norm_rel(os.path.relpath(full, src_dir))
+            if not candidate(rel, at_root):
+                continue
             info = _check_entry(full)
             if not stat.S_ISREG(info.st_mode) or info.st_size > 64 * MIB:
                 raise ValueError(f"not a regular file or exceeds 64 MiB: {rel}")
@@ -283,9 +597,11 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
             if (not ptype or (pname == "tag" and ptype != "String") or
                     (kind == "action" and pname == "angleOffset" and ptype != "Float")):
                 raise ValueError(f"{eid}: missing or incompatible type for {pname!r}")
+            _validate_param(param, kind, eid)
             for field in ("showIf", "hideIf"):
                 if field in param and (not isinstance(param[field], list) or len(param[field]) % 2):
                     raise ValueError(f"{eid}: {field} requires name/value pairs")
+        _validate_conditions(params, kind == "decoration", eid)
 
     return manifest, files, sha_hex
 
