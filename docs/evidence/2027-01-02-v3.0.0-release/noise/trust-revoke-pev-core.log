@@ -1,28 +1,28 @@
-19:43:23.224  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-19:43:23.248  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\
-19:43:23.249  PEV.Host.ADOFAI services installed
-19:43:23.797  PEV.Core 3.0.0 ready
-19:43:30.715  decoration params: 27 added to AddDecoration
-19:43:30.716  decoration params: 4 added to AddParticle
-19:43:30.716  decoration params: 4 added to AddText
-19:43:30.717  decoration params: 4 added to AddObject
-19:43:30.721  published 12 event types to the editor
-19:43:31.771  placed 'pev.camera-warp' uid=e36f9292b8c147139bbb9ee4e725aaba at floor 1
-19:43:32.098  placed 'pev.color-grading' uid=f96bcdd1c5344faaaa7d9cf8edc2632d at floor 1
-19:43:32.255  placed 'pev.noise-field-state' uid=9cb02041213d49658c24aed388f13a05 at floor 1
-19:43:32.369  placed 'pev.pulse' uid=c212741740b44cf5827bfb0eb9c69d55 at floor 1
-19:43:32.470  placed 'pev.screen-shake' uid=4be70654200a445799f7170d2d22a919 at floor 1
-19:43:32.529  encode: written=5, removedStale=5
-19:43:33.114  decoration params: 16 added to AddDecoration
-19:43:33.115  decoration params: 4 added to AddParticle
-19:43:33.115  decoration params: 4 added to AddText
-19:43:33.115  decoration params: 4 added to AddObject
-19:43:33.118  published 10 event types to the editor
-19:43:33.219    pev.noise-field-state at 1: Invalid carrier, missing or mismatched provider
-19:43:33.220    pev.noise-field at 1: Invalid carrier, missing or mismatched provider
-19:43:34.244  trusted native event '添加噪域' (NoiseField.event) sha256=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F
-19:43:34.288  decoration params: 27 added to AddDecoration
-19:43:34.289  decoration params: 4 added to AddParticle
-19:43:34.290  decoration params: 4 added to AddText
-19:43:34.290  decoration params: 4 added to AddObject
-19:43:34.293  published 12 event types to the editor
+21:57:57.141  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+21:57:57.169  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\
+21:57:57.169  PEV.Host.ADOFAI services installed
+21:57:57.725  PEV.Core 3.0.0 ready
+21:58:04.657  decoration params: 27 added to AddDecoration
+21:58:04.657  decoration params: 4 added to AddParticle
+21:58:04.657  decoration params: 4 added to AddText
+21:58:04.658  decoration params: 4 added to AddObject
+21:58:04.664  published 12 event types to the editor
+21:58:05.732  placed 'pev.camera-warp' uid=55b37cbeeba94776910e20889aa8232e at floor 1
+21:58:06.072  placed 'pev.color-grading' uid=7971b42d82844948b551024b207d97f0 at floor 1
+21:58:06.228  placed 'pev.noise-field-state' uid=b78d5ea63ca84e14bc447f3c8ca86237 at floor 1
+21:58:06.340  placed 'pev.pulse' uid=58cd3ab1b748422da94d4298e4503302 at floor 1
+21:58:06.449  placed 'pev.screen-shake' uid=f881505b6c8749c09057bdd9dee6d4fe at floor 1
+21:58:06.513  encode: written=5, removedStale=5
+21:58:07.080  decoration params: 16 added to AddDecoration
+21:58:07.080  decoration params: 4 added to AddParticle
+21:58:07.080  decoration params: 4 added to AddText
+21:58:07.080  decoration params: 4 added to AddObject
+21:58:07.082  published 10 event types to the editor
+21:58:07.177    pev.noise-field-state at 1: Invalid carrier, missing or mismatched provider
+21:58:07.177    pev.noise-field at 1: Invalid carrier, missing or mismatched provider
+21:58:08.182  trusted native event '添加噪域' (NoiseField.event) sha256=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F
+21:58:08.217  decoration params: 27 added to AddDecoration
+21:58:08.217  decoration params: 4 added to AddParticle
+21:58:08.218  decoration params: 4 added to AddText
+21:58:08.218  decoration params: 4 added to AddObject
+21:58:08.220  published 12 event types to the editor

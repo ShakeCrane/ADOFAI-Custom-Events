@@ -1,15 +1,3 @@
-  正在确定要还原的项目…
-  所有项目均是最新的，无法还原。
-  PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
-  PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
-  PEV.Host.ADOFAI -> D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll
-  PEV.Core.Tests -> D:\Project\ADOFAI-Custom-Events\tests\PEV.Core.Tests\bin\Release\PEV.Core.Tests.exe
-
-已成功生成。
-    0 个警告
-    0 个错误
-
-已用时间 00:00:01.38
 PEV.Host.ADOFAI services installed
 PASS  Host_GatewayForwardsToHostAssembly_AndCoreHasNoHostReference
 PASS  S1_CompileRuntime_DoesNotClearMainRuntimeResources
@@ -113,9 +101,12 @@ PASS  LTS_CompilerBatchAndScriptFeedback
 PASS  Budget_ScriptSandbox_NormalMultiEngine_NotMisKilled
 PASS  Budget_ScriptSandbox_AggregateMemory_IsolatesExcessEngine
 PASS  Budget_ScriptSandbox_AggregateCpu_IsolatesOffender
+PASS  Budget_ScriptSandbox_EditorPlaytestHandoff_NoDoubleCount
+PASS  Budget_ScriptSandbox_CompileHeadroom_And_ReservedBytes
 PASS  Budget_ColorGrading_LutReadLimit_RejectsOversizeBeforeParse
 PASS  Budget_ColorGrading_LutCachePolicy_CountByteAndLru
 PASS  Budget_Video_Converter_FfmpegDiscovery_OnlyTrustedAbsolutePath
+PASS  Budget_Video_Converter_RejectsUncDriveRelative_And_CancelOnDispose
 PASS  Budget_Video_Converter_GlobalFfmpegGate_ConcurrencyQueueReject
 PASS  Budget_Video_Converter_SuccessReclaimsJob_CleansTmp_LruEvictsCache
 PASS  Budget_Video_RenderTexture_PixelsInstancesBytes
@@ -140,4 +131,4 @@ PASS  Loading_NativeMetadata
 PASS  Loading_SnapshotAndCapabilities
 PASS  Loading_ChoiceBudget_IsolatesOversizedPackageBeforePublish
 
-HEADLESS SUMMARY pass=128 fail=0 total=128
+HEADLESS SUMMARY pass=131 fail=0 total=131

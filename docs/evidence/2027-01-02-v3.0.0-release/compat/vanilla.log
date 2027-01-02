@@ -1,10 +1,10 @@
-Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/A Dance of Fire and Ice_Data/Managed'
-Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/MonoBleedingEdge/etc'
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-16d60d3c850f480a9c2e0d39baf88f92/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-16d60d3c850f480a9c2e0d39baf88f92/MonoBleedingEdge/etc'
 Input System module state changed to: Initialized.
 [Physics::Module] Initialized fallback backend.
 [Physics::Module] Id: 0xdecafbad
 Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
-[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/A Dance of Fire and Ice_Data/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-16d60d3c850f480a9c2e0d39baf88f92/A Dance of Fire and Ice_Data/UnitySubsystems
 GfxDevice: creating device client; kGfxThreadingModeThreaded
 Direct3D:
     Version:  Direct3D 11.0 [level 11.1]
@@ -24,10 +24,10 @@ Begin MonoManager ReloadAssembly
 [Manager] Game: A Dance of Fire and Ice.
 [Manager] IsSupportOnSessionStart: False.
 [Manager] IsSupportOnSessionStop: False.
-[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58\Mods.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-16d60d3c850f480a9c2e0d39baf88f92\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.557 seconds
-- Finished resetting the current domain, in  0.002 seconds
+- Loaded All Assemblies, in  0.508 seconds
+- Finished resetting the current domain, in  0.001 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
 [Physics::Module] Id: 0xf2b8ea05
@@ -36,15 +36,15 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.578300 ms
+UnloadTime: 0.719700 ms
 [Manager] Starting.
 [Manager] Parsing mods.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58\Mods\PEV.GameProbe\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-16d60d3c850f480a9c2e0d39baf88f92\Mods\PEV.GameProbe\Info.json'.
 [Manager] Sorting mods.
 [Manager] Loading mods.
 [PEV.GameProbe] Version '1.0.0'. Loading.
 [PEV.GameProbe] Active.
-[PEV.GameProbe] Loading time 0.03 s.
+[PEV.GameProbe] Loading time 0.02 s.
 [Manager] FINISH. SUCCESSFUL LOADED 1/1 MODS.
 
 
@@ -92,30 +92,30 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.693400 ms
+UnloadTime: 2.649800 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
-Total: 22.993500 ms (FindLiveObjects: 3.014700 ms CreateObjectMapping: 1.644800 ms MarkObjects: 16.162600 ms  DeleteObjects: 2.170900 ms)
+Total: 27.025500 ms (FindLiveObjects: 4.705000 ms CreateObjectMapping: 1.775600 ms MarkObjects: 17.933900 ms  DeleteObjects: 2.609700 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.152s
-Skipping audio break checking. Detected delta time: 1.065636
+Shader warmup: 125 shaders 1373 combinations 0.145s
+Skipping audio break checking. Detected delta time: 1.05909
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 30.009800 ms
+UnloadTime: 32.438500 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
-Total: 67.252400 ms (FindLiveObjects: 0.825700 ms CreateObjectMapping: 0.826400 ms MarkObjects: 63.661900 ms  DeleteObjects: 1.938000 ms)
+Total: 47.263300 ms (FindLiveObjects: 0.735300 ms CreateObjectMapping: 0.316100 ms MarkObjects: 44.246500 ms  DeleteObjects: 1.964900 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
-Total: 30.967600 ms (FindLiveObjects: 2.063400 ms CreateObjectMapping: 0.871000 ms MarkObjects: 23.890200 ms  DeleteObjects: 4.142400 ms)
+Total: 30.866300 ms (FindLiveObjects: 3.131900 ms CreateObjectMapping: 1.333300 ms MarkObjects: 20.987900 ms  DeleteObjects: 5.412700 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 165013.
-Total: 52.122400 ms (FindLiveObjects: 8.807300 ms CreateObjectMapping: 3.271500 ms MarkObjects: 39.847600 ms  DeleteObjects: 0.195700 ms)
+Total: 54.670400 ms (FindLiveObjects: 11.160400 ms CreateObjectMapping: 3.404700 ms MarkObjects: 39.851400 ms  DeleteObjects: 0.253600 ms)
 
-Unzip: Extracting to existing empty directory at 'D:\Project\pev-ingame-evidence-20270102-final\vanilla-unpack-plain'.
+Unzip: Extracting to existing empty directory at 'D:\Project\pev-live-final-compat\vanilla-unpack-plain'.
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 1 unused Assets to reduce memory usage. Loaded Objects now: 165092.
-Total: 53.682000 ms (FindLiveObjects: 7.589700 ms CreateObjectMapping: 3.226200 ms MarkObjects: 42.588600 ms  DeleteObjects: 0.276900 ms)
+Total: 53.790400 ms (FindLiveObjects: 8.467600 ms CreateObjectMapping: 1.293900 ms MarkObjects: 43.817400 ms  DeleteObjects: 0.211100 ms)
 
 [Manager] Destroying when exit.
 [Physics::Module] Cleanup current backend.

@@ -36,11 +36,11 @@ PASS NoiseField compute shader available
 PASS NoiseField render shader variants available
 pixel_layers=PEV.NF.Layer.1:on
 PASS NoiseField preview GPU layer is active (no missing preview)
-PASS baseline(off)/frame(on) captured in the same rendered frame=4707
-pixel_png_baseline=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside-baseline.png
-pixel_png_frame=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside.png
-pixel_png_diff=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside-diff.png
-pixel_changed_total=2491/518400 unstable_baseline_pixels=0 channel_threshold=8
+PASS baseline(off)/frame(on) captured in the same rendered frame=5171
+pixel_png_baseline=D:\Project\pev-live-final-noise\text-mask-inside-baseline.png
+pixel_png_frame=D:\Project\pev-live-final-noise\text-mask-inside.png
+pixel_png_diff=D:\Project\pev-live-final-noise\text-mask-inside-diff.png
+pixel_changed_total=2468/518400 unstable_baseline_pixels=0 channel_threshold=8
 PASS NoiseField changed pixels > 0 (baseline off vs frame on)
 PASS circular mask native sprite renderer available for pixel classification
 pixel_mask_geometry=center=561,270 radiusPx=27.213 radiusWorld=0.5039 marginPx=4 sprite= spriteBounds=(1.28, 1.28, 0.20) lossyScale=(1.00, 1.00, 1.00) rawMaskScale=(100.00, 100.00)

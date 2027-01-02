@@ -1,10 +1,10 @@
-Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/A Dance of Fire and Ice_Data/Managed'
-Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/MonoBleedingEdge/etc'
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab/MonoBleedingEdge/etc'
 Input System module state changed to: Initialized.
 [Physics::Module] Initialized fallback backend.
 [Physics::Module] Id: 0xdecafbad
 Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
-[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/A Dance of Fire and Ice_Data/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab/A Dance of Fire and Ice_Data/UnitySubsystems
 GfxDevice: creating device client; kGfxThreadingModeThreaded
 Direct3D:
     Version:  Direct3D 11.0 [level 11.1]
@@ -24,9 +24,9 @@ Begin MonoManager ReloadAssembly
 [Manager] Game: A Dance of Fire and Ice.
 [Manager] IsSupportOnSessionStart: False.
 [Manager] IsSupportOnSessionStop: False.
-[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.517 seconds
+- Loaded All Assemblies, in  0.520 seconds
 - Finished resetting the current domain, in  0.002 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
@@ -36,23 +36,23 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.637300 ms
+UnloadTime: 0.447000 ms
 [Manager] Starting.
 [Manager] Parsing mods.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\Info.json'.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.NoiseProbe\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.NoiseProbe\Info.json'.
 [Manager] Sorting mods.
 [Manager] Loading mods.
 [PEV.Core] Version '3.0.0'. Loading.
-[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\
+[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.70 s.
+[PEV.Core] Loading time 0.62 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
-[PEV.NoiseProbe] Loading time 0.01 s.
+[PEV.NoiseProbe] Loading time 0.00 s.
 [Manager] FINISH. SUCCESSFUL LOADED 2/2 MODS.
 
 
@@ -100,21 +100,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.722000 ms
+UnloadTime: 4.685800 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
-Total: 23.061800 ms (FindLiveObjects: 4.516300 ms CreateObjectMapping: 1.422700 ms MarkObjects: 14.973400 ms  DeleteObjects: 2.148900 ms)
+Total: 23.299400 ms (FindLiveObjects: 2.866600 ms CreateObjectMapping: 1.845100 ms MarkObjects: 16.174100 ms  DeleteObjects: 2.413000 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.149s
-Skipping audio break checking. Detected delta time: 1.044337
+Shader warmup: 125 shaders 1373 combinations 0.158s
+Skipping audio break checking. Detected delta time: 1.148225
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 28.121300 ms
-Unloading 265 unused Assets to reduce memory usage. Loaded Objects now: 19015.
-Total: 51.632400 ms (FindLiveObjects: 0.817400 ms CreateObjectMapping: 0.999400 ms MarkObjects: 47.074100 ms  DeleteObjects: 2.740900 ms)
+UnloadTime: 27.513600 ms
+Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
+Total: 48.226000 ms (FindLiveObjects: 0.676900 ms CreateObjectMapping: 0.283200 ms MarkObjects: 45.079100 ms  DeleteObjects: 2.186200 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
-Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49180.
-Total: 32.024600 ms (FindLiveObjects: 3.128000 ms CreateObjectMapping: 2.134600 ms MarkObjects: 22.534800 ms  DeleteObjects: 4.226800 ms)
+Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
+Total: 30.352600 ms (FindLiveObjects: 2.096700 ms CreateObjectMapping: 0.820000 ms MarkObjects: 22.679300 ms  DeleteObjects: 4.756300 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -122,14 +122,14 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 4 added to AddText
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
-Unloading 3 unused Assets to reduce memory usage. Loaded Objects now: 184325.
-Total: 55.025800 ms (FindLiveObjects: 10.335200 ms CreateObjectMapping: 4.466800 ms MarkObjects: 40.034200 ms  DeleteObjects: 0.189100 ms)
+Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 184325.
+Total: 71.314400 ms (FindLiveObjects: 10.546600 ms CreateObjectMapping: 3.094400 ms MarkObjects: 57.453100 ms  DeleteObjects: 0.219800 ms)
 
-[PEV2] placed 'pev.camera-warp' uid=3167406493f74e11a6a45f5d0ec9e892 at floor 1
-[PEV2] placed 'pev.color-grading' uid=e8f3525875c646b686f287fe840246d1 at floor 1
-[PEV2] placed 'pev.noise-field-state' uid=b171fa8c16ff43efbdc986b92e18829e at floor 1
-[PEV2] placed 'pev.pulse' uid=f3a2d511379446708bf0b43474e64696 at floor 1
-[PEV2] placed 'pev.screen-shake' uid=82217d5e1bc54bd3b90331134499d327 at floor 1
+[PEV2] placed 'pev.camera-warp' uid=2d649e2d3f794aafa9db8f070ecb4aa4 at floor 1
+[PEV2] placed 'pev.color-grading' uid=2f5748eed7024a93ac7d49ddc920598a at floor 1
+[PEV2] placed 'pev.noise-field-state' uid=9c230a0aaa2546de86868b1329a5c35e at floor 1
+[PEV2] placed 'pev.pulse' uid=dc26148a655648c99bcc84df7d635827 at floor 1
+[PEV2] placed 'pev.screen-shake' uid=b61ba64b9adf4da3bcf0f266407a1f8b at floor 1
 [PEV2] encode: written=5, removedStale=5
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -138,7 +138,7 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 55 unused Assets to reduce memory usage. Loaded Objects now: 184515.
-Total: 54.571300 ms (FindLiveObjects: 12.950600 ms CreateObjectMapping: 2.705900 ms MarkObjects: 38.670200 ms  DeleteObjects: 0.244200 ms)
+Total: 58.240700 ms (FindLiveObjects: 10.878800 ms CreateObjectMapping: 3.077200 ms MarkObjects: 43.959400 ms  DeleteObjects: 0.324900 ms)
 
 [PEV2] encode: written=5, removedStale=5
-Unzip: Extracting to existing empty directory at 'D:\Project\pev-noise-acceptance-20270102-final\all-roundtrip-unpack'.
+Unzip: Extracting to existing empty directory at 'D:\Project\pev-live-final-noise\all-roundtrip-unpack'.

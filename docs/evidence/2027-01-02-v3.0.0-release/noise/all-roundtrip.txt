@@ -143,7 +143,7 @@ PASS all-roundtrip-saved saved row unique pev.black-hole
 PASS all-roundtrip-saved manifest available for pev.black-hole
 PASS all-roundtrip-saved saved carrier kind pev.black-hole=decoration
 PASS all-roundtrip-saved saved version 2.0.0 for pev.black-hole got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.black-hole=309931591cff4f20b389f416366d9b09
+PASS all-roundtrip-saved saved UID preserved for pev.black-hole=24d2abf474ff404db3bddc0a6cdd4355
 PASS all-roundtrip-saved saved user tag preserved for pev.black-hole=
 PASS all-roundtrip-saved saved payload contains pev.black-hole.distortion
 PASS all-roundtrip-saved saved payload pev.black-hole.distortion=1.65 expected=1.65
@@ -151,7 +151,7 @@ PASS all-roundtrip-saved saved row unique pev.camera-warp
 PASS all-roundtrip-saved manifest available for pev.camera-warp
 PASS all-roundtrip-saved saved carrier kind pev.camera-warp=action
 PASS all-roundtrip-saved saved version 2.0.0 for pev.camera-warp got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.camera-warp=3167406493f74e11a6a45f5d0ec9e892
+PASS all-roundtrip-saved saved UID preserved for pev.camera-warp=2d649e2d3f794aafa9db8f070ecb4aa4
 PASS all-roundtrip-saved saved user tag preserved for pev.camera-warp=
 PASS all-roundtrip-saved saved payload contains pev.camera-warp.strength
 PASS all-roundtrip-saved saved payload pev.camera-warp.strength=1.35 expected=1.35
@@ -163,7 +163,7 @@ PASS all-roundtrip-saved saved row unique pev.color-grading
 PASS all-roundtrip-saved manifest available for pev.color-grading
 PASS all-roundtrip-saved saved carrier kind pev.color-grading=action
 PASS all-roundtrip-saved saved version 2.0.0 for pev.color-grading got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.color-grading=e8f3525875c646b686f287fe840246d1
+PASS all-roundtrip-saved saved UID preserved for pev.color-grading=2f5748eed7024a93ac7d49ddc920598a
 PASS all-roundtrip-saved saved user tag preserved for pev.color-grading=
 PASS all-roundtrip-saved saved payload contains pev.color-grading.exposure
 PASS all-roundtrip-saved saved payload pev.color-grading.exposure=0.75 expected=0.75
@@ -173,7 +173,7 @@ PASS all-roundtrip-saved saved row unique pev.noise-field
 PASS all-roundtrip-saved manifest available for pev.noise-field
 PASS all-roundtrip-saved saved carrier kind pev.noise-field=decoration
 PASS all-roundtrip-saved saved version 2.0.0 for pev.noise-field got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.noise-field=4a506493b5e74f04b1c2fa406903fff2
+PASS all-roundtrip-saved saved UID preserved for pev.noise-field=c6536c2599a24194a15894029b2a2e04
 PASS all-roundtrip-saved saved user tag preserved for pev.noise-field=
 PASS all-roundtrip-saved saved payload contains pev.noise-field.shape
 PASS all-roundtrip-saved saved payload pev.noise-field.shape=Circle expected=Circle
@@ -185,7 +185,7 @@ PASS all-roundtrip-saved saved row unique pev.noise-field-state
 PASS all-roundtrip-saved manifest available for pev.noise-field-state
 PASS all-roundtrip-saved saved carrier kind pev.noise-field-state=action
 PASS all-roundtrip-saved saved version 2.0.0 for pev.noise-field-state got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.noise-field-state=b171fa8c16ff43efbdc986b92e18829e
+PASS all-roundtrip-saved saved UID preserved for pev.noise-field-state=9c230a0aaa2546de86868b1329a5c35e
 PASS all-roundtrip-saved saved user tag preserved for pev.noise-field-state=
 PASS all-roundtrip-saved saved payload contains pev.noise-field-state.action
 PASS all-roundtrip-saved saved payload pev.noise-field-state.action=WarnThenActive expected=WarnThenActive
@@ -195,7 +195,7 @@ PASS all-roundtrip-saved saved row unique pev.pulse
 PASS all-roundtrip-saved manifest available for pev.pulse
 PASS all-roundtrip-saved saved carrier kind pev.pulse=action
 PASS all-roundtrip-saved saved version 2.0.0 for pev.pulse got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.pulse=f3a2d511379446708bf0b43474e64696
+PASS all-roundtrip-saved saved UID preserved for pev.pulse=dc26148a655648c99bcc84df7d635827
 PASS all-roundtrip-saved saved user tag preserved for pev.pulse=
 PASS all-roundtrip-saved saved payload contains pev.pulse.duration
 PASS all-roundtrip-saved saved payload pev.pulse.duration=5.5 expected=5.5
@@ -205,7 +205,7 @@ PASS all-roundtrip-saved saved row unique pev.screen-shake
 PASS all-roundtrip-saved manifest available for pev.screen-shake
 PASS all-roundtrip-saved saved carrier kind pev.screen-shake=action
 PASS all-roundtrip-saved saved version 2.0.0 for pev.screen-shake got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.screen-shake=82217d5e1bc54bd3b90331134499d327
+PASS all-roundtrip-saved saved UID preserved for pev.screen-shake=b61ba64b9adf4da3bcf0f266407a1f8b
 PASS all-roundtrip-saved saved user tag preserved for pev.screen-shake=
 PASS all-roundtrip-saved saved payload contains pev.screen-shake.strength
 PASS all-roundtrip-saved saved payload pev.screen-shake.strength=2.25 expected=2.25
@@ -213,7 +213,7 @@ PASS all-roundtrip-saved saved row unique pev.video
 PASS all-roundtrip-saved manifest available for pev.video
 PASS all-roundtrip-saved saved carrier kind pev.video=decoration
 PASS all-roundtrip-saved saved version 2.0.0 for pev.video got=2.0.0
-PASS all-roundtrip-saved saved UID preserved for pev.video=442add173e524ec1913e043548663ddb
+PASS all-roundtrip-saved saved UID preserved for pev.video=13e80cbf6db647d3a04a1b5b31dca1cb
 PASS all-roundtrip-saved saved user tag preserved for pev.video=
 PASS all-roundtrip-saved saved payload contains pev.video.speed
 PASS all-roundtrip-saved saved payload pev.video.speed=1.75 expected=1.75
@@ -339,7 +339,7 @@ PASS roundtrip reloaded pev.screen-shake
 PASS roundtrip reloaded pev.video
 PASS all-roundtrip export produced files
 PASS all-roundtrip export archive contains main.adofai
-all-roundtrip_export_archive=D:\Project\pev-noise-acceptance-20270102-final\all-roundtrip-export.adozip
+all-roundtrip_export_archive=D:\Project\pev-live-final-noise\all-roundtrip-export.adozip
 all-roundtrip_export_unpacked_files=BlackHole.event,CameraWarp.event,ColorGrading.event,NoiseField.event,Pulse.event,ScreenShake.event,Video.event,main.adofai
 PASS roundtrip exported archive includes BlackHole.event
 PASS roundtrip exported archive includes CameraWarp.event
@@ -353,7 +353,7 @@ PASS all-roundtrip-export saved row unique pev.black-hole
 PASS all-roundtrip-export manifest available for pev.black-hole
 PASS all-roundtrip-export saved carrier kind pev.black-hole=decoration
 PASS all-roundtrip-export saved version 2.0.0 for pev.black-hole got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.black-hole=309931591cff4f20b389f416366d9b09
+PASS all-roundtrip-export saved UID preserved for pev.black-hole=24d2abf474ff404db3bddc0a6cdd4355
 PASS all-roundtrip-export saved user tag preserved for pev.black-hole=
 PASS all-roundtrip-export saved payload contains pev.black-hole.distortion
 PASS all-roundtrip-export saved payload pev.black-hole.distortion=1.65 expected=1.65
@@ -361,7 +361,7 @@ PASS all-roundtrip-export saved row unique pev.camera-warp
 PASS all-roundtrip-export manifest available for pev.camera-warp
 PASS all-roundtrip-export saved carrier kind pev.camera-warp=action
 PASS all-roundtrip-export saved version 2.0.0 for pev.camera-warp got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.camera-warp=3167406493f74e11a6a45f5d0ec9e892
+PASS all-roundtrip-export saved UID preserved for pev.camera-warp=2d649e2d3f794aafa9db8f070ecb4aa4
 PASS all-roundtrip-export saved user tag preserved for pev.camera-warp=
 PASS all-roundtrip-export saved payload contains pev.camera-warp.strength
 PASS all-roundtrip-export saved payload pev.camera-warp.strength=1.35 expected=1.35
@@ -373,7 +373,7 @@ PASS all-roundtrip-export saved row unique pev.color-grading
 PASS all-roundtrip-export manifest available for pev.color-grading
 PASS all-roundtrip-export saved carrier kind pev.color-grading=action
 PASS all-roundtrip-export saved version 2.0.0 for pev.color-grading got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.color-grading=e8f3525875c646b686f287fe840246d1
+PASS all-roundtrip-export saved UID preserved for pev.color-grading=2f5748eed7024a93ac7d49ddc920598a
 PASS all-roundtrip-export saved user tag preserved for pev.color-grading=
 PASS all-roundtrip-export saved payload contains pev.color-grading.exposure
 PASS all-roundtrip-export saved payload pev.color-grading.exposure=0.75 expected=0.75
@@ -383,7 +383,7 @@ PASS all-roundtrip-export saved row unique pev.noise-field
 PASS all-roundtrip-export manifest available for pev.noise-field
 PASS all-roundtrip-export saved carrier kind pev.noise-field=decoration
 PASS all-roundtrip-export saved version 2.0.0 for pev.noise-field got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.noise-field=4a506493b5e74f04b1c2fa406903fff2
+PASS all-roundtrip-export saved UID preserved for pev.noise-field=c6536c2599a24194a15894029b2a2e04
 PASS all-roundtrip-export saved user tag preserved for pev.noise-field=
 PASS all-roundtrip-export saved payload contains pev.noise-field.shape
 PASS all-roundtrip-export saved payload pev.noise-field.shape=Circle expected=Circle
@@ -395,7 +395,7 @@ PASS all-roundtrip-export saved row unique pev.noise-field-state
 PASS all-roundtrip-export manifest available for pev.noise-field-state
 PASS all-roundtrip-export saved carrier kind pev.noise-field-state=action
 PASS all-roundtrip-export saved version 2.0.0 for pev.noise-field-state got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.noise-field-state=b171fa8c16ff43efbdc986b92e18829e
+PASS all-roundtrip-export saved UID preserved for pev.noise-field-state=9c230a0aaa2546de86868b1329a5c35e
 PASS all-roundtrip-export saved user tag preserved for pev.noise-field-state=
 PASS all-roundtrip-export saved payload contains pev.noise-field-state.action
 PASS all-roundtrip-export saved payload pev.noise-field-state.action=WarnThenActive expected=WarnThenActive
@@ -405,7 +405,7 @@ PASS all-roundtrip-export saved row unique pev.pulse
 PASS all-roundtrip-export manifest available for pev.pulse
 PASS all-roundtrip-export saved carrier kind pev.pulse=action
 PASS all-roundtrip-export saved version 2.0.0 for pev.pulse got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.pulse=f3a2d511379446708bf0b43474e64696
+PASS all-roundtrip-export saved UID preserved for pev.pulse=dc26148a655648c99bcc84df7d635827
 PASS all-roundtrip-export saved user tag preserved for pev.pulse=
 PASS all-roundtrip-export saved payload contains pev.pulse.duration
 PASS all-roundtrip-export saved payload pev.pulse.duration=5.5 expected=5.5
@@ -415,7 +415,7 @@ PASS all-roundtrip-export saved row unique pev.screen-shake
 PASS all-roundtrip-export manifest available for pev.screen-shake
 PASS all-roundtrip-export saved carrier kind pev.screen-shake=action
 PASS all-roundtrip-export saved version 2.0.0 for pev.screen-shake got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.screen-shake=82217d5e1bc54bd3b90331134499d327
+PASS all-roundtrip-export saved UID preserved for pev.screen-shake=b61ba64b9adf4da3bcf0f266407a1f8b
 PASS all-roundtrip-export saved user tag preserved for pev.screen-shake=
 PASS all-roundtrip-export saved payload contains pev.screen-shake.strength
 PASS all-roundtrip-export saved payload pev.screen-shake.strength=2.25 expected=2.25
@@ -423,7 +423,7 @@ PASS all-roundtrip-export saved row unique pev.video
 PASS all-roundtrip-export manifest available for pev.video
 PASS all-roundtrip-export saved carrier kind pev.video=decoration
 PASS all-roundtrip-export saved version 2.0.0 for pev.video got=2.0.0
-PASS all-roundtrip-export saved UID preserved for pev.video=442add173e524ec1913e043548663ddb
+PASS all-roundtrip-export saved UID preserved for pev.video=13e80cbf6db647d3a04a1b5b31dca1cb
 PASS all-roundtrip-export saved user tag preserved for pev.video=
 PASS all-roundtrip-export saved payload contains pev.video.speed
 PASS all-roundtrip-export saved payload pev.video.speed=1.75 expected=1.75

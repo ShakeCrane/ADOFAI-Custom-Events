@@ -1,52 +1,6 @@
+legacy source roots unavailable (skipped, use --require-legacy-sources to fail): v3.0.0-rc.1
+legacy fingerprint sources OK (28 assets recomputed from real releases)
 PEV official event surface OK (7 packages, additive=0; legacy fingerprints verified against provenance ledger)
 PEV manifest schema 2 contract OK (187 frozen vectors, 5 catalog-dependent enum-member vectors skipped, 7 official manifests, host enum catalog: not configured; source parity verified)
 PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, pev2 legacy pair, UID rules; Core constants verified)
-test_available_real_assets_match_ledger (__main__.LegacyLedgerTests.test_available_real_assets_match_ledger) ... ok
-test_current_candidate_fingerprint_not_legacy_eligible (__main__.LegacyLedgerTests.test_current_candidate_fingerprint_not_legacy_eligible) ... ok
-test_current_manifests_only_reference_verified_history (__main__.LegacyLedgerTests.test_current_manifests_only_reference_verified_history) ... ok
-test_fingerprint_from_other_package_rejected (__main__.LegacyLedgerTests.test_fingerprint_from_other_package_rejected) ... ok
-test_forged_assembly_fingerprint_rejected (__main__.LegacyLedgerTests.test_forged_assembly_fingerprint_rejected) ... ok
-test_forged_fingerprint_rejected (__main__.LegacyLedgerTests.test_forged_fingerprint_rejected) ... ok
-test_ledger_contains_every_historical_source (__main__.LegacyLedgerTests.test_ledger_contains_every_historical_source) ... ok
-test_ledger_rejects_missing_or_incomplete_entries (__main__.LegacyLedgerTests.test_ledger_rejects_missing_or_incomplete_entries) ... ok
-test_malformed_fingerprint_rejected (__main__.LegacyLedgerTests.test_malformed_fingerprint_rejected) ... ok
-test_tampered_ledger_entry_detected (__main__.LegacyLedgerTests.test_tampered_ledger_entry_detected) ... ok
-test_unverified_claims_are_recorded_but_never_allowed (__main__.LegacyLedgerTests.test_unverified_claims_are_recorded_but_never_allowed) ... ok
-test_capabilities_remove_or_change_rejected_append_allowed (__main__.OfficialEventsGateTests.test_capabilities_remove_or_change_rejected_append_allowed) ... ok
-test_choice_append_option_is_additive_and_existing_options_frozen (__main__.OfficialEventsGateTests.test_choice_append_option_is_additive_and_existing_options_frozen) ... ok
-test_compare_list_append_vs_removal_reorder_and_change (__main__.OfficialEventsGateTests.test_compare_list_append_vs_removal_reorder_and_change) ... ok
-test_current_tree_passes_with_zero_additions (__main__.OfficialEventsGateTests.test_current_tree_passes_with_zero_additions) ... ok
-test_event_order_and_allow_first_floor_are_frozen (__main__.OfficialEventsGateTests.test_event_order_and_allow_first_floor_are_frozen) ... ok
-test_external_dependencies_are_frozen (__main__.OfficialEventsGateTests.test_external_dependencies_are_frozen) ... ok
-test_hide_native_may_shrink_but_never_grow (__main__.OfficialEventsGateTests.test_hide_native_may_shrink_but_never_grow) ... ok
-test_legacy_lists_still_append_only (__main__.OfficialEventsGateTests.test_legacy_lists_still_append_only) ... ok
-test_new_event_appended_is_additive (__main__.OfficialEventsGateTests.test_new_event_appended_is_additive) ... ok
-test_package_and_events_additive (__main__.OfficialEventsGateTests.test_package_and_events_additive) ... ok
-test_param_append_is_additive (__main__.OfficialEventsGateTests.test_param_append_is_additive) ... ok
-test_params_removed_changed_or_reordered_rejected (__main__.OfficialEventsGateTests.test_params_removed_changed_or_reordered_rejected) ... ok
-test_runtime_entry_points_and_tier_are_frozen (__main__.OfficialEventsGateTests.test_runtime_entry_points_and_tier_are_frozen) ... ok
-test_settings_append_is_additive_not_rejected (__main__.OfficialEventsGateTests.test_settings_append_is_additive_not_rejected) ... ok
-test_settings_remove_change_reorder_rejected (__main__.OfficialEventsGateTests.test_settings_remove_change_reorder_rejected) ... ok
-
-----------------------------------------------------------------------
-Ran 26 tests in 0.143s
-
-OK
-test_param_vectors_are_executable (__main__.ManifestContractTests.test_param_vectors_are_executable) ... ok
-test_run_checks_passes_with_explicit_local_enum_catalog (__main__.ManifestContractTests.test_run_checks_passes_with_explicit_local_enum_catalog) ... ok
-test_run_checks_passes_without_local_enum_catalog (__main__.ManifestContractTests.test_run_checks_passes_without_local_enum_catalog) ... ok
-test_tampered_frozen_constant_is_detected_by_source_parity (__main__.ManifestContractTests.test_tampered_frozen_constant_is_detected_by_source_parity) ... ok
-test_tampered_valid_vector_is_detected (__main__.ManifestContractTests.test_tampered_valid_vector_is_detected) ... ok
-test_valid_and_invalid_manifest_examples (__main__.ManifestContractTests.test_valid_and_invalid_manifest_examples) ... ok
-test_action_envelope_roundtrip (__main__.StorageContractTests.test_action_envelope_roundtrip) ... ok
-test_legacy_pair_and_v3_precedence (__main__.StorageContractTests.test_legacy_pair_and_v3_precedence) ... ok
-test_pev3_base64url_and_tag_rules (__main__.StorageContractTests.test_pev3_base64url_and_tag_rules) ... ok
-test_run_checks_passes (__main__.StorageContractTests.test_run_checks_passes) ... ok
-test_tampered_constant_is_detected_by_core_parity (__main__.StorageContractTests.test_tampered_constant_is_detected_by_core_parity) ... ok
-test_tampered_golden_vector_is_detected (__main__.StorageContractTests.test_tampered_golden_vector_is_detected) ... ok
-test_uid_policy (__main__.StorageContractTests.test_uid_policy) ... ok
-
-----------------------------------------------------------------------
-Ran 13 tests in 2.175s
-
-OK
+PEV MCP public surface OK (15 tools, 2 prompts, 6 resources, additive=0)

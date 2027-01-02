@@ -1,13 +1,15 @@
-test_alpha_mask_provider_is_per_target_tags_and_active_only (__main__.ComputeKernelContractTests.test_alpha_mask_provider_is_per_target_tags_and_active_only) ... ok
-test_classic_masks_threshold_before_union (__main__.ComputeKernelContractTests.test_classic_masks_threshold_before_union) ... ok
-test_dispatch_order_follows_edge_tracking_then_final_clip (__main__.ComputeKernelContractTests.test_dispatch_order_follows_edge_tracking_then_final_clip) ... ok
-test_final_keep_mask_clears_every_output_channel (__main__.ComputeKernelContractTests.test_final_keep_mask_clears_every_output_channel) ... ok
-test_final_clip_zeroes_leaked_channels_outside_mask (__main__.CpuMaskModelTests.test_final_clip_zeroes_leaked_channels_outside_mask) ... ok
-test_inside_outside_thresholds_are_complements_inclusive (__main__.CpuMaskModelTests.test_inside_outside_thresholds_are_complements_inclusive) ... ok
-test_low_cutoff_mask_does_not_relax_a_stricter_mask (__main__.CpuMaskModelTests.test_low_cutoff_mask_does_not_relax_a_stricter_mask) ... ok
-test_generated_files_match_generator_output (__main__.GeneratedShaderSyncTests.test_generated_files_match_generator_output) ... ok
+
+--- STDERR ---
+test_alpha_mask_provider_is_per_target_tags_and_active_only (test_noisefield_mask_contract.ComputeKernelContractTests.test_alpha_mask_provider_is_per_target_tags_and_active_only) ... ok
+test_classic_masks_threshold_before_union (test_noisefield_mask_contract.ComputeKernelContractTests.test_classic_masks_threshold_before_union) ... ok
+test_dispatch_order_follows_edge_tracking_then_final_clip (test_noisefield_mask_contract.ComputeKernelContractTests.test_dispatch_order_follows_edge_tracking_then_final_clip) ... ok
+test_final_keep_mask_clears_every_output_channel (test_noisefield_mask_contract.ComputeKernelContractTests.test_final_keep_mask_clears_every_output_channel) ... ok
+test_final_clip_zeroes_leaked_channels_outside_mask (test_noisefield_mask_contract.CpuMaskModelTests.test_final_clip_zeroes_leaked_channels_outside_mask) ... ok
+test_inside_outside_thresholds_are_complements_inclusive (test_noisefield_mask_contract.CpuMaskModelTests.test_inside_outside_thresholds_are_complements_inclusive) ... ok
+test_low_cutoff_mask_does_not_relax_a_stricter_mask (test_noisefield_mask_contract.CpuMaskModelTests.test_low_cutoff_mask_does_not_relax_a_stricter_mask) ... ok
+test_generated_files_match_generator_output (test_noisefield_mask_contract.GeneratedShaderSyncTests.test_generated_files_match_generator_output) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.028s
+Ran 8 tests in 0.025s
 
 OK

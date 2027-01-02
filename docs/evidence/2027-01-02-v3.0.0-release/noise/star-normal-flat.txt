@@ -28,12 +28,12 @@ PASS NoiseField compute shader available
 PASS NoiseField render shader variants available
 pixel_layers=PEV.NF.Layer.1:on
 PASS NoiseField preview GPU layer is active (no missing preview)
-PASS baseline(off)/frame(on) captured in the same rendered frame=4410
-pixel_png_baseline=D:\Project\pev-noise-acceptance-20270102-final\star-normal-flat-baseline.png
-pixel_png_frame=D:\Project\pev-noise-acceptance-20270102-final\star-normal-flat.png
-pixel_png_diff=D:\Project\pev-noise-acceptance-20270102-final\star-normal-flat-diff.png
-pixel_changed_total=4838/518400 unstable_baseline_pixels=0 channel_threshold=8
+PASS baseline(off)/frame(on) captured in the same rendered frame=5059
+pixel_png_baseline=D:\Project\pev-live-final-noise\star-normal-flat-baseline.png
+pixel_png_frame=D:\Project\pev-live-final-noise\star-normal-flat.png
+pixel_png_diff=D:\Project\pev-live-final-noise\star-normal-flat-diff.png
+pixel_changed_total=4845/518400 unstable_baseline_pixels=0 channel_threshold=8
 PASS NoiseField changed pixels > 0 (baseline off vs frame on)
-pixel_counts=mode=star-normal-flat masked=False outside=False text=False total_changed=4838 threshold_gt=24
-PASS unmasked changed pixels 4838 > 24
+pixel_counts=mode=star-normal-flat masked=False outside=False text=False total_changed=4845 threshold_gt=24
+PASS unmasked changed pixels 4845 > 24
 DONE

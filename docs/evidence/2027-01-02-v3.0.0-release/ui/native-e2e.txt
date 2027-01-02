@@ -130,7 +130,7 @@ PASS text inspector control active for probeText (__pev_1514405830_probeText)
 PASS text inspector control active for probeEase (__pev_1514405830_probeEase)
 PASS text inspector control active for probeColor (__pev_1514405830_probeColor)
 ui_state=AddText selected=True inspectorOpen=True panelActive=True controlsActive=4
-ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-text-ui.png size=960x540 nonblack=198334
+ui_screenshot=D:\Project\pev-live-final-ui\native-e2e-text-ui.png size=960x540 nonblack=198521
 PASS manifest test.native-families.particle
 PASS GCS.levelEventsInfo family AddParticle
 PASS particle row created through editor.AddEventAtSelected
@@ -256,7 +256,7 @@ PASS particle inspector control active for probeText (__pev_1626778519_probeText
 PASS particle inspector control active for probeEase (__pev_1626778519_probeEase)
 PASS particle inspector control active for probeColor (__pev_1626778519_probeColor)
 ui_state=AddParticle selected=True inspectorOpen=True panelActive=True controlsActive=4
-ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-particle-ui.png size=960x540 nonblack=198706
+ui_screenshot=D:\Project\pev-live-final-ui\native-e2e-particle-ui.png size=960x540 nonblack=198846
 PASS manifest test.native-families.object
 PASS GCS.levelEventsInfo family AddObject
 PASS object row created through editor.AddEventAtSelected
@@ -380,9 +380,9 @@ PASS object inspector control active for probeText (__pev_1110158738_probeText)
 PASS object inspector control active for probeEase (__pev_1110158738_probeEase)
 PASS object inspector control active for probeColor (__pev_1110158738_probeColor)
 ui_state=AddObject selected=True inspectorOpen=True panelActive=True controlsActive=4
-ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-object-ui.png size=960x540 nonblack=199489
+ui_screenshot=D:\Project\pev-live-final-ui\native-e2e-object-ui.png size=960x540 nonblack=199448
 PASS camera available for native-e2e report PNG
-screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e.png
+screenshot=D:\Project\pev-live-final-ui\native-e2e.png
 saved_len=5732
 PASS native-e2e chart saved with pev3 tokens
 PASS native-e2e saved decorations count==3 got=3
@@ -400,7 +400,7 @@ PASS native-e2e-saved saved row unique test.native-families.text
 PASS native-e2e-saved manifest available for test.native-families.text
 PASS native-e2e-saved saved carrier kind test.native-families.text=decoration
 PASS native-e2e-saved saved version 1.0.0 for test.native-families.text got=1.0.0
-PASS native-e2e-saved saved UID preserved for test.native-families.text=f34f9829204f409fbc33e46b1f5f655d
+PASS native-e2e-saved saved UID preserved for test.native-families.text=8951cc82aa6741ccb3e8043112e70a52
 PASS native-e2e-saved saved user tag preserved for test.native-families.text=
 PASS native-e2e-saved saved payload contains test.native-families.text.probeFloat
 PASS native-e2e-saved saved payload test.native-families.text.probeFloat=3.5 expected=3.5
@@ -414,7 +414,7 @@ PASS native-e2e-saved saved row unique test.native-families.particle
 PASS native-e2e-saved manifest available for test.native-families.particle
 PASS native-e2e-saved saved carrier kind test.native-families.particle=decoration
 PASS native-e2e-saved saved version 1.0.0 for test.native-families.particle got=1.0.0
-PASS native-e2e-saved saved UID preserved for test.native-families.particle=2fd7712409ba4b5db4a1c6cff4e6047b
+PASS native-e2e-saved saved UID preserved for test.native-families.particle=70150db790284dfa985f515881b53a5f
 PASS native-e2e-saved saved user tag preserved for test.native-families.particle=
 PASS native-e2e-saved saved payload contains test.native-families.particle.probeFloat
 PASS native-e2e-saved saved payload test.native-families.particle.probeFloat=3.5 expected=3.5
@@ -428,7 +428,7 @@ PASS native-e2e-saved saved row unique test.native-families.object
 PASS native-e2e-saved manifest available for test.native-families.object
 PASS native-e2e-saved saved carrier kind test.native-families.object=decoration
 PASS native-e2e-saved saved version 1.0.0 for test.native-families.object got=1.0.0
-PASS native-e2e-saved saved UID preserved for test.native-families.object=92f262df18f14a088237dbdc885d24f3
+PASS native-e2e-saved saved UID preserved for test.native-families.object=3c42e2b2c66140cca8fc6a3488b2de1e
 PASS native-e2e-saved saved user tag preserved for test.native-families.object=
 PASS native-e2e-saved saved payload contains test.native-families.object.probeFloat
 PASS native-e2e-saved saved payload test.native-families.object.probeFloat=3.5 expected=3.5
@@ -491,7 +491,7 @@ PASS native-e2e reopened object live tag has no protocol token
 PASS native-e2e reopened row.info is real family table AddObject
 PASS native-e2e export produced files
 PASS native-e2e export archive contains main.adofai
-native-e2e_export_archive=D:\Project\pev-noise-ui-20270102-final\native-e2e-export.adozip
+native-e2e_export_archive=D:\Project\pev-live-final-ui\native-e2e-export.adozip
 native-e2e_export_unpacked_files=NativeFamilyFixture.event,main.adofai
 PASS native-e2e export includes NativeFamilyFixture.event
 PASS native-e2e exported unpacked main.adofai decorations count==3
@@ -503,7 +503,7 @@ PASS native-e2e-export saved row unique test.native-families.text
 PASS native-e2e-export manifest available for test.native-families.text
 PASS native-e2e-export saved carrier kind test.native-families.text=decoration
 PASS native-e2e-export saved version 1.0.0 for test.native-families.text got=1.0.0
-PASS native-e2e-export saved UID preserved for test.native-families.text=f34f9829204f409fbc33e46b1f5f655d
+PASS native-e2e-export saved UID preserved for test.native-families.text=8951cc82aa6741ccb3e8043112e70a52
 PASS native-e2e-export saved user tag preserved for test.native-families.text=
 PASS native-e2e-export saved payload contains test.native-families.text.probeFloat
 PASS native-e2e-export saved payload test.native-families.text.probeFloat=3.5 expected=3.5
@@ -517,7 +517,7 @@ PASS native-e2e-export saved row unique test.native-families.particle
 PASS native-e2e-export manifest available for test.native-families.particle
 PASS native-e2e-export saved carrier kind test.native-families.particle=decoration
 PASS native-e2e-export saved version 1.0.0 for test.native-families.particle got=1.0.0
-PASS native-e2e-export saved UID preserved for test.native-families.particle=2fd7712409ba4b5db4a1c6cff4e6047b
+PASS native-e2e-export saved UID preserved for test.native-families.particle=70150db790284dfa985f515881b53a5f
 PASS native-e2e-export saved user tag preserved for test.native-families.particle=
 PASS native-e2e-export saved payload contains test.native-families.particle.probeFloat
 PASS native-e2e-export saved payload test.native-families.particle.probeFloat=3.5 expected=3.5
@@ -531,7 +531,7 @@ PASS native-e2e-export saved row unique test.native-families.object
 PASS native-e2e-export manifest available for test.native-families.object
 PASS native-e2e-export saved carrier kind test.native-families.object=decoration
 PASS native-e2e-export saved version 1.0.0 for test.native-families.object got=1.0.0
-PASS native-e2e-export saved UID preserved for test.native-families.object=92f262df18f14a088237dbdc885d24f3
+PASS native-e2e-export saved UID preserved for test.native-families.object=3c42e2b2c66140cca8fc6a3488b2de1e
 PASS native-e2e-export saved user tag preserved for test.native-families.object=
 PASS native-e2e-export saved payload contains test.native-families.object.probeFloat
 PASS native-e2e-export saved payload test.native-families.object.probeFloat=3.5 expected=3.5

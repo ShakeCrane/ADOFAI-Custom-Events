@@ -1,18 +1,10 @@
 assembliesScanned=182 assembliesWithEnums=110 enums=3419 members=32953 bytes=1050292
-npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
 
-added 107 packages in 1s
-npm warn install-scripts 1 package had install scripts blocked because they are not covered by allowScripts:
-npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
-npm warn install-scripts
-npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
-npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
-npm notice run pev-studio@3.0.0 check:mcp
-npm notice run tsx scripts/mcp-surface.ts
+added 107 packages in 2s
 PEV MCP public surface OK (15 tools, 2 prompts, 6 resources, additive=0)
   正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\PEV.Contracts.csproj (用时 2 毫秒)。
-  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Core\PEV.Core.csproj (用时 3 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Core\PEV.Core.csproj (用时 13 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\PEV.Contracts.csproj (用时 13 毫秒)。
   PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
   PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
 
@@ -20,9 +12,9 @@ PEV MCP public surface OK (15 tools, 2 prompts, 6 resources, additive=0)
     0 个警告
     0 个错误
 
-已用时间 00:00:00.35
+已用时间 00:00:00.36
   正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj (用时 3 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\PEV.Host.ADOFAI.csproj (用时 25 毫秒)。
   2 个项目(共 3 个)是最新的，无法还原。
   PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
   PEV.Core -> D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Core.dll
@@ -32,9 +24,9 @@ PEV MCP public surface OK (15 tools, 2 prompts, 6 resources, additive=0)
     0 个警告
     0 个错误
 
-已用时间 00:00:00.35
+已用时间 00:00:00.47
 PEV.Contracts v2 ABI OK (497 entries); v3 public ABI OK (621 entries, D:\Project\ADOFAI-Custom-Events\src\PEV.Core\bin\Release\PEV.Contracts.dll)
-PEV.Host.ADOFAI public ABI OK (762 entries, D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll)
+PEV.Host.ADOFAI public ABI OK (683 Contract-1 entries; 34 [Assembly-CSharp] escape-hatch entries excluded per ��2.1, D:\Project\ADOFAI-Custom-Events\src\PEV.Host.ADOFAI\bin\Release\PEV.Host.ADOFAI.dll)
 JS pev.* ABI OK (21 signatures, 9 callbacks)
 PEV.Core boundary debt: files=33, adofai_files=12, unity_files=7, harmony_files=5, umm_files=1, harmony_patch_markers=19
 Boundary debt did not increase (zero is the eventual target).
@@ -42,7 +34,7 @@ PEV official event surface OK (7 packages, additive=0; legacy fingerprints verif
 PEV manifest schema 2 contract OK (187 frozen vectors, 5 catalog-dependent enum-member vectors skipped, 7 official manifests, host enum catalog: not configured; source parity verified)
 PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, pev2 legacy pair, UID rules; Core constants verified)
   正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\BlackHole.event\BlackHole.Module.csproj (用时 2 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\BlackHole.event\BlackHole.Module.csproj (用时 3 毫秒)。
   1 个项目(共 2 个)是最新的，无法还原。
   PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
   BlackHole.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\BlackHole.event\runtime\BlackHole.Module.dll
@@ -51,9 +43,9 @@ PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, 
     0 个警告
     0 个错误
 
-已用时间 00:00:00.18
+已用时间 00:00:00.22
   正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\ColorGrading.event\ColorGrading.Module.csproj (用时 3 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\ColorGrading.event\ColorGrading.Module.csproj (用时 4 毫秒)。
   1 个项目(共 2 个)是最新的，无法还原。
   PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
   ColorGrading.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\ColorGrading.event\runtime\ColorGrading.Module.dll
@@ -62,7 +54,7 @@ PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, 
     0 个警告
     0 个错误
 
-已用时间 00:00:00.23
+已用时间 00:00:00.22
   正在确定要还原的项目…
   已还原 D:\Project\ADOFAI-Custom-Events\src\Events\NoiseField.event\NoiseField.Module.csproj (用时 4 毫秒)。
   3 个项目(共 4 个)是最新的，无法还原。
@@ -75,9 +67,9 @@ PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, 
     0 个警告
     0 个错误
 
-已用时间 00:00:00.47
+已用时间 00:00:00.49
   正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\Video.event\Video.Module.csproj (用时 11 毫秒)。
+  已还原 D:\Project\ADOFAI-Custom-Events\src\Events\Video.event\Video.Module.csproj (用时 4 毫秒)。
   1 个项目(共 2 个)是最新的，无法还原。
   PEV.Contracts -> D:\Project\ADOFAI-Custom-Events\src\PEV.Contracts\bin\Release\PEV.Contracts.dll
   Video.Module -> D:\Project\ADOFAI-Custom-Events\src\Events\Video.event\runtime\Video.Module.dll
@@ -86,7 +78,55 @@ PEV storage contract OK (76 golden vectors; @PEV2 envelope, pev3 base64url/tag, 
     0 个警告
     0 个错误
 
-已用时间 00:00:00.19
+已用时间 00:00:00.20
+Exported: D:\Project\ADOFAI-Custom-Events\docs\AI-EVENT-SPEC.md
+Exported: D:\Project\ADOFAI-Custom-Events\llms.txt
+  正在确定要还原的项目…
+  已还原 D:\Project\ADOFAI-Custom-Events\studio\mod\PEV.Studio.csproj (用时 7 毫秒)。
+  PEV.Studio -> D:\Project\ADOFAI-Custom-Events\studio\mod\bin\Release\net48\PEV.Studio.dll
+
+已成功生成。
+    0 个警告
+    0 个错误
+
+已用时间 00:00:00.20
+copied 106 npm license/notice files to D:\Project\ADOFAI-Custom-Events\studio\dist\build-fDYVPk\PEV.Studio\THIRD-PARTY-NOTICES\npm
+deterministic ZIP: D:\Project\ADOFAI-Custom-Events\studio\dist\PEV.Studio.zip (1341287 bytes, 137 files)
+Studio ZIP layout OK (no host-enums data): 137 entries
+Built dist/PEV.Studio.zip from D:\Project\ADOFAI-Custom-Events\studio\dist\build-fDYVPk\PEV.Studio
+RELEASE ZIP: D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\PEV.Core-3.0.0.zip (1360657 bytes)
+  PEV.Core.dll      SHA-256: 6011E5EC6268C5BF0D6CD5F5F0D265841F4F78F7A396391755362696F48180C0
+  PEV.Contracts.dll SHA-256: D5C264A8BF62696A02931BBA5EC028A4FB225F7F06F70BFB149E641415E7F72A
+  PEV.Host.ADOFAI.dll SHA-256: 4937BB94CB38CCD6678C7A6C4A7D7905989217A1FD409C8A3BCE266142ABF5E9
+OK pev.black-hole (native) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\BlackHole.event (48792 bytes sha256=5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6 contentSha256V1=071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1)
+OK pev.camera-warp (script) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\CameraWarp.event (13950 bytes contentSha256V1=D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA)
+OK pev.color-grading (native) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\ColorGrading.event (202082 bytes sha256=419BF8274FC9550A4E5A9222B1445283C0B48088789783E01A9056C1DFA79D19 contentSha256V1=A06DD3312BF48E6E2132B5E0B36DF0AEC86FD333A6668D02652A74C956D436AB)
+OK pev.noise-field (native) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\NoiseField.event (254196 bytes sha256=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F contentSha256V1=3ED992FD212B1B89B03DB7BF647E45F2A1A54156A71C0EC4B6792029C42BEB33)
+OK pev.pulse (script) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\Pulse.event (14003 bytes contentSha256V1=1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63)
+OK pev.screen-shake (script) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\ScreenShake.event (13754 bytes contentSha256V1=147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373)
+OK pev.video (native) -> D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\Video.event (31156 bytes sha256=1AD1283DCEA207507A6092FBE4BF72FE2352882271A566876B284BB9F8B70D23 contentSha256V1=5A36D672C4F7FABF9CC9AAB45806C067270836D96FC82F2E6B264BC617811322)
+Studio ZIP cross-check OK: 137 entries, 7 templates match fresh packages
+RELEASE SHA256SUMS: D:\Project\.pev-release-20270102-v3.0.0-final.staging-ne49d1cj\SHA256SUMS.txt (9 artifacts)
+  BlackHole.event  339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C
+  CameraWarp.event  FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73
+  ColorGrading.event  4E949E1FA7C95006E6AC1451F56E1879376E74BF2EAB19ED2C25C47AAC94FD13
+  NoiseField.event  AD0958579C571B4A21E28E671E6C1CE783DAD0A0433B02D0EB84C984FF90B724
+  PEV.Core-3.0.0.zip  A5A60630B6DEA73CECB68FD838097C73F2BBEC39CC81E8CD65DDD21FBEA6BBE2
+  PEV.Studio-3.0.0.zip  77137CE42A392B27A689E4551E62D2216C6DA42800F98BF2B62327741E50D6DA
+  Pulse.event  223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE
+  ScreenShake.event  D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A
+  Video.event  85B25AB1AF255E529D2C96FB030F1572FE7D716442902E9AFBAD655977A1C076
+RELEASE DIR READY: D:\Project\pev-release-20270102-v3.0.0-final
+
+--- STDERR ---
+npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm warn install-scripts 1 package had install scripts blocked because they are not covered by allowScripts:
+npm warn install-scripts   esbuild@0.28.2 (postinstall: node install.js)
+npm warn install-scripts
+npm warn install-scripts Run `npm install-scripts ls` to review, or `npm install-scripts approve <pkg>` to allow.
+npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
+npm notice run pev-studio@3.0.0 check:mcp
+npm notice run tsx scripts/mcp-surface.ts
 npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
 npm notice run pev-studio@3.0.0 build
 npm notice run npm run docs && tsc --noEmit && node build.mjs
@@ -94,41 +134,3 @@ npm warn Unknown env config "store-dir". This will error in a future major versi
 npm warn Unknown user config "store-dir". This will stop working in the next major version of npm. See `npm help npmrc` for supported config options.
 npm notice run pev-studio@3.0.0 docs
 npm notice run tsx scripts/export-docs.ts
-Exported: D:\Project\ADOFAI-Custom-Events\docs\AI-EVENT-SPEC.md
-Exported: D:\Project\ADOFAI-Custom-Events\llms.txt
-  正在确定要还原的项目…
-  已还原 D:\Project\ADOFAI-Custom-Events\studio\mod\PEV.Studio.csproj (用时 9 毫秒)。
-  PEV.Studio -> D:\Project\ADOFAI-Custom-Events\studio\mod\bin\Release\net48\PEV.Studio.dll
-
-已成功生成。
-    0 个警告
-    0 个错误
-
-已用时间 00:00:00.19
-copied 106 npm license/notice files to D:\Project\ADOFAI-Custom-Events\studio\dist\build-Q4n9Dj\PEV.Studio\THIRD-PARTY-NOTICES\npm
-deterministic ZIP: D:\Project\ADOFAI-Custom-Events\studio\dist\PEV.Studio.zip (1336703 bytes, 135 files)
-Studio ZIP layout OK (no host-enums data): 135 entries
-Built dist/PEV.Studio.zip from D:\Project\ADOFAI-Custom-Events\studio\dist\build-Q4n9Dj\PEV.Studio
-RELEASE ZIP: D:\Project\.pev-release-20270102-C1.staging-88189jft\PEV.Core-3.0.0.zip (1360133 bytes)
-  PEV.Core.dll      SHA-256: EB60FEACC4E73FD16673B480F388691BF4CA2303C6B103DA803E26060763C633
-  PEV.Contracts.dll SHA-256: D5C264A8BF62696A02931BBA5EC028A4FB225F7F06F70BFB149E641415E7F72A
-  PEV.Host.ADOFAI.dll SHA-256: 32C611843ECB0A6B79197D9466BCBF355488A831CE3EEB17C9C0E76D9C40441A
-OK pev.black-hole (native) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\BlackHole.event (48792 bytes sha256=5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6 contentSha256V1=071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1)
-OK pev.camera-warp (script) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\CameraWarp.event (13950 bytes contentSha256V1=D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA)
-OK pev.color-grading (native) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\ColorGrading.event (202082 bytes sha256=419BF8274FC9550A4E5A9222B1445283C0B48088789783E01A9056C1DFA79D19 contentSha256V1=A06DD3312BF48E6E2132B5E0B36DF0AEC86FD333A6668D02652A74C956D436AB)
-OK pev.noise-field (native) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\NoiseField.event (254196 bytes sha256=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F contentSha256V1=3ED992FD212B1B89B03DB7BF647E45F2A1A54156A71C0EC4B6792029C42BEB33)
-OK pev.pulse (script) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\Pulse.event (14003 bytes contentSha256V1=1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63)
-OK pev.screen-shake (script) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\ScreenShake.event (13754 bytes contentSha256V1=147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373)
-OK pev.video (native) -> D:\Project\.pev-release-20270102-C1.staging-88189jft\Video.event (30760 bytes sha256=DFE77B35943F336B4C07E47AD201EFEC911A05A821EC1153328312A45E075663 contentSha256V1=DE229DB8161DE9E2CFB5FD1F588C859CBD9C452759751A6E82EC2DA878660710)
-Studio ZIP cross-check OK: 135 entries, 7 templates match fresh packages
-RELEASE SHA256SUMS: D:\Project\.pev-release-20270102-C1.staging-88189jft\SHA256SUMS.txt (9 artifacts)
-  BlackHole.event  339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C
-  CameraWarp.event  FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73
-  ColorGrading.event  4E949E1FA7C95006E6AC1451F56E1879376E74BF2EAB19ED2C25C47AAC94FD13
-  NoiseField.event  AD0958579C571B4A21E28E671E6C1CE783DAD0A0433B02D0EB84C984FF90B724
-  PEV.Core-3.0.0.zip  3E7576E7364D42C4431681A329CAA0D02F12B96E9F4F4F3907C8A83B38332F19
-  PEV.Studio-3.0.0.zip  35B33C434E8C9645475D8DC2F0CACAB389E6BDEF90E63086EDF6A19B51B6842B
-  Pulse.event  223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE
-  ScreenShake.event  D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A
-  Video.event  C29D0C88A4A36DBA0669EDB5DF8D1FD57F434787D94E1C63E01870C30503701A
-RELEASE DIR READY: D:\Project\pev-release-20270102-C1

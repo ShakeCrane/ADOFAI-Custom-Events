@@ -1,21 +1,21 @@
-19:42:40.534  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-19:42:40.567  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\
-19:42:40.568  PEV.Host.ADOFAI services installed
-19:42:41.213  PEV.Core 3.0.0 ready
-19:42:48.313  decoration params: 27 added to AddDecoration
-19:42:48.314  decoration params: 4 added to AddParticle
-19:42:48.314  decoration params: 4 added to AddText
-19:42:48.315  decoration params: 4 added to AddObject
-19:42:48.321  published 12 event types to the editor
-19:42:49.425  placed 'pev.camera-warp' uid=3167406493f74e11a6a45f5d0ec9e892 at floor 1
-19:42:49.801  placed 'pev.color-grading' uid=e8f3525875c646b686f287fe840246d1 at floor 1
-19:42:49.976  placed 'pev.noise-field-state' uid=b171fa8c16ff43efbdc986b92e18829e at floor 1
-19:42:50.102  placed 'pev.pulse' uid=f3a2d511379446708bf0b43474e64696 at floor 1
-19:42:50.235  placed 'pev.screen-shake' uid=82217d5e1bc54bd3b90331134499d327 at floor 1
-19:42:50.333  encode: written=5, removedStale=5
-19:42:50.915  decoration params: 27 added to AddDecoration
-19:42:50.915  decoration params: 4 added to AddParticle
-19:42:50.915  decoration params: 4 added to AddText
-19:42:50.916  decoration params: 4 added to AddObject
-19:42:50.918  published 12 event types to the editor
-19:42:51.547  encode: written=5, removedStale=5
+21:57:14.633  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+21:57:14.661  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-c47fe05806ec4c2588f0edc87d607cab\Mods\PEV.Core\
+21:57:14.661  PEV.Host.ADOFAI services installed
+21:57:15.237  PEV.Core 3.0.0 ready
+21:57:22.270  decoration params: 27 added to AddDecoration
+21:57:22.271  decoration params: 4 added to AddParticle
+21:57:22.271  decoration params: 4 added to AddText
+21:57:22.272  decoration params: 4 added to AddObject
+21:57:22.279  published 12 event types to the editor
+21:57:23.387  placed 'pev.camera-warp' uid=2d649e2d3f794aafa9db8f070ecb4aa4 at floor 1
+21:57:23.727  placed 'pev.color-grading' uid=2f5748eed7024a93ac7d49ddc920598a at floor 1
+21:57:23.925  placed 'pev.noise-field-state' uid=9c230a0aaa2546de86868b1329a5c35e at floor 1
+21:57:24.083  placed 'pev.pulse' uid=dc26148a655648c99bcc84df7d635827 at floor 1
+21:57:24.223  placed 'pev.screen-shake' uid=b61ba64b9adf4da3bcf0f266407a1f8b at floor 1
+21:57:24.329  encode: written=5, removedStale=5
+21:57:24.917  decoration params: 27 added to AddDecoration
+21:57:24.917  decoration params: 4 added to AddParticle
+21:57:24.917  decoration params: 4 added to AddText
+21:57:24.917  decoration params: 4 added to AddObject
+21:57:24.919  published 12 event types to the editor
+21:57:25.550  encode: written=5, removedStale=5

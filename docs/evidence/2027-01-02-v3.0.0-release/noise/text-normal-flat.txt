@@ -28,10 +28,10 @@ PASS NoiseField compute shader available
 PASS NoiseField render shader variants available
 pixel_layers=PEV.NF.Layer.1:on
 PASS NoiseField preview GPU layer is active (no missing preview)
-PASS baseline(off)/frame(on) captured in the same rendered frame=4286
-pixel_png_baseline=D:\Project\pev-noise-acceptance-20270102-final\text-normal-flat-baseline.png
-pixel_png_frame=D:\Project\pev-noise-acceptance-20270102-final\text-normal-flat.png
-pixel_png_diff=D:\Project\pev-noise-acceptance-20270102-final\text-normal-flat-diff.png
+PASS baseline(off)/frame(on) captured in the same rendered frame=4122
+pixel_png_baseline=D:\Project\pev-live-final-noise\text-normal-flat-baseline.png
+pixel_png_frame=D:\Project\pev-live-final-noise\text-normal-flat.png
+pixel_png_diff=D:\Project\pev-live-final-noise\text-normal-flat-diff.png
 pixel_changed_total=2093/518400 unstable_baseline_pixels=0 channel_threshold=8
 PASS NoiseField changed pixels > 0 (baseline off vs frame on)
 pixel_counts=mode=text-normal-flat masked=False outside=False text=True total_changed=2093 threshold_gt=8

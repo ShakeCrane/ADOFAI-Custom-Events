@@ -1,32 +1,32 @@
 # PEV v3.0.0 LTS — 2027-01-02 发布证据
 
-本目录是 **PEV v3.0.0 LTS 正式发布**的封存证据。产物由干净提交
-`9938dcf1f20051df2b2a0d231572c74b91c9c315`（C1，冻结所有打包输入）构建；随后只追加本目录、非打包发布文档与 clean-checkout 测试/规范门禁修正，唯一正式 tag `v3.0.0` 指向包含本目录的最终提交（该提交相对 C1 不修改任何打包输入）。C1 构建日志见 [candidate-build.txt](./candidate-build.txt)；从干净 clone 的 `1f9ef0ad104e8c3e788c6e9a30b3c31d821be26d`（打包输入与最终 tag 提交相同）重新恢复依赖并构建后，10/10 文件与 C1 封存件 SHA-256 及长度逐一相同，见 [c2-rebuild.log](./c2-rebuild.log) 与 [c2-rebuild-compare.txt](./c2-rebuild-compare.txt)。
+本目录是 **PEV v3.0.0 LTS 正式发布（2027-01-02 第三方复核后覆盖封存版）**的封存证据。产物由干净提交
+`400d61f2205550111363c873a2c7e25e2a1d8cdd`（C1，冻结所有打包输入）构建；随后只追加 `tools/abi/PEV.LegacyFingerprints-3.0.0.json` 的 `release-3.0.0` 条目与本目录证据，唯一正式 tag `v3.0.0` 指向包含本目录的最终提交（该提交相对 C1 不修改任何打包输入）。C1 构建日志见 [candidate-build.txt](./candidate-build.txt)；干净 clone 重新恢复依赖并构建的 10/10 逐字节比对见 [c2-rebuild.log](./c2-rebuild.log) 与 [c2-rebuild-compare.txt](./c2-rebuild-compare.txt)。
 
 ## 1. 发布构件（9 个 + SHA256SUMS.txt）
 
-全部字节与 `PEV.Core-3.0.0.zip` / `PEV.Studio-3.0.0.zip` / 7 个 `.event` 的 SHA-256 见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)（该文件本身 SHA-256：`4BF4E60C32452A3847B4911C1CBB8D37E17B864FAD5FF7B7B36B640F1742F221`）。
+全部字节与 `PEV.Core-3.0.0.zip` / `PEV.Studio-3.0.0.zip` / 7 个 `.event` 的 SHA-256 见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)（该文件本身 SHA-256：`48A5F39571C95A2E29E662677FE137DC66CB7178FB1E1C467B2327848F022E8A`）。
 
 | 构件 | SHA-256 |
 |---|---|
-| `PEV.Core-3.0.0.zip` | `3E7576E7364D42C4431681A329CAA0D02F12B96E9F4F4F3907C8A83B38332F19` |
-| `PEV.Studio-3.0.0.zip` | `35B33C434E8C9645475D8DC2F0CACAB389E6BDEF90E63086EDF6A19B51B6842B` |
+| `PEV.Core-3.0.0.zip` | `A5A60630B6DEA73CECB68FD838097C73F2BBEC39CC81E8CD65DDD21FBEA6BBE2` |
+| `PEV.Studio-3.0.0.zip` | `77137CE42A392B27A689E4551E62D2216C6DA42800F98BF2B62327741E50D6DA` |
 | `BlackHole.event` | `339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C` |
 | `CameraWarp.event` | `FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73` |
 | `ColorGrading.event` | `4E949E1FA7C95006E6AC1451F56E1879376E74BF2EAB19ED2C25C47AAC94FD13` |
 | `NoiseField.event` | `AD0958579C571B4A21E28E671E6C1CE783DAD0A0433B02D0EB84C984FF90B724` |
 | `Pulse.event` | `223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE` |
 | `ScreenShake.event` | `D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A` |
-| `Video.event` | `C29D0C88A4A36DBA0669EDB5DF8D1FD57F434787D94E1C63E01870C30503701A` |
+| `Video.event` | `85B25AB1AF255E529D2C96FB030F1572FE7D716442902E9AFBAD655977A1C076` |
 
 关键绑定：
 
-- `PEV.Core.dll` `EB60FEACC4E73FD16673B480F388691BF4CA2303C6B103DA803E26060763C633`
+- `PEV.Core.dll` `6011E5EC6268C5BF0D6CD5F5F0D265841F4F78F7A396391755362696F48180C0`
 - `PEV.Contracts.dll` `D5C264A8BF62696A02931BBA5EC028A4FB225F7F06F70BFB149E641415E7F72A`
-- `PEV.Host.ADOFAI.dll` `32C611843ECB0A6B79197D9466BCBF355488A831CE3EEB17C9C0E76D9C40441A`
+- `PEV.Host.ADOFAI.dll` `4937BB94CB38CCD6678C7A6C4A7D7905989217A1FD409C8A3BCE266142ABF5E9`
 - `PEV.Core-3.0.0.zip`：11 项，单一 `PEV.Core/` 根；含 Core、Contracts、Jint、Acornima、Host 与三份第三方 notices/LICENSE。
-- `PEV.Studio-3.0.0.zip`：**135 项**，单一 `PEV.Studio/` 根；无任何 `host-enums.json`、无内嵌枚举目录数据；含 7 模板、AI 规范、9 个 skill 文件、109 个 notices 与 LICENSE。产物构建时的负向断言检查了 `host-enums.json`、`PEV_HOST_ENUMS_TEXT`、枚举标记和 bundle 引用。
-- 所有产物由 `tools/build_release.py --game-dir <real r152 game> --out D:\Project\pev-release-20270102-C1` 构建，日志含 `RELEASE DIR READY`，无 `SOURCE SYNC`/`DIRTY/CANDIDATE`。
+- `PEV.Studio-3.0.0.zip`：**137 项**，单一 `PEV.Studio/` 根；无任何 `host-enums.json`、无内嵌枚举目录数据；含 7 模板、AI 规范、9 个 skill 文件、零游戏数据 `tools/HostEnumCatalog/` 生成器源码（`HostEnumCatalog.csproj` 含 `RollForward=Major` + `Program.cs`）、109 个 notices 与 LICENSE。独立解压至仓库外临时目录后执行 `dotnet run --project PEV.Studio/tools/HostEnumCatalog/HostEnumCatalog.csproj` 成功生成 `enums=3419 members=32953`。产物构建时的负向断言检查了 `host-enums.json`、`PEV_HOST_ENUMS_TEXT`、枚举标记和 bundle 引用。
+- 所有产物由 `tools/build_release.py --game-dir <real r152 game> --out <sealed-release-dir>` 构建，日志含 `RELEASE DIR READY`，无 `SOURCE SYNC`/`DIRTY/CANDIDATE`。
 
 ## 2. 构建与验证环境
 
@@ -34,16 +34,16 @@
 - 游戏：*A Dance of Fire and Ice* Steam r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20）；Unity `6000.3.25f1`；UMM `0.33.0.0`。
 - 真实游戏文件只读指纹：`Assembly-CSharp.dll` SHA-256 `5D0C94F05E757844FA6EF43E0BF8912F393160AC7EB123C5A36CC929D9D8E68D`；`globalgamemanagers` SHA-256 `4CCF077B4335CD85A8446D7410078605D16EF65D895DAB429A70287A55223539`。
 - 所有实机测试只在 GUID 命名的一次性临时游戏副本中执行；真实游戏 `Mods/` 与谱面未被修改。
-- 可复验来源是外部封存目录 `D:\Project\pev-release-20270102-C1` 与 `D:\Project\pev-verify-C2-release` 的 10/10 逐字节比对；GitHub Release 上传只取封存件。`dist/release-3.0.0` 是 gitignored 的本地构建缓存，未作为本证据或发布上传的来源（本地缓存可能滞后于封存件）。
+- 可复验来源是外部封存目录（`<sealed-release-dir>`）与干净 clone C2 输出的 10/10 逐字节比对；GitHub Release 上传只取封存件。`dist/release-3.0.0` 已同步为封存件以支撑 `test_official_events.py` 台账核验。
 
 ## 3. 无头门禁（最终冻结代码复验）
 
-- Core：**128 / 128**（`HEADLESS SUMMARY pass=128 fail=0 total=128`；含 117 项原回归 + 11 项新增 `Budget_*` 聚合预算/资源上限策略回归；事件模块已先 Release 构建）。原始输出见 [headless/core-tests.log](./headless/core-tests.log)。
-- Python：**22 / 22**（`tools/test_v2_suite.py`，[headless/python-suite.log](./headless/python-suite.log)）。
+- Core：**131 / 131**（`HEADLESS SUMMARY pass=131 fail=0 total=131`；含 117 项原回归 + 14 项 `Budget_*` 回归，新增编辑态试放预览释放、单槽位 `compileOnly` 余量与 `ReservedBytes` 精确记账、`VideoMediaConverter` UNC/盘符相对路径拒绝及 `Dispose` 排队取消；事件模块已先 Release 构建）。原始输出见 [headless/core-tests.log](./headless/core-tests.log)。
+- Python：**23 / 23**（`tools/test_v2_suite.py`，[headless/python-suite.log](./headless/python-suite.log)，新增 Host ABI 命名空间纯度与逃生口拆分回归）。
 - NoiseField mask 合约：**8 / 8**（[headless/mask-contract.log](./headless/mask-contract.log)；源码正则 + 手写 CPU 模型，**不执行 HLSL**，仅作静态合约补充）。
 - Studio：`npm run check` 通过；无游戏目录 **75 pass / 2 skip**，带 `ADOFAI_GAME_DIR` **77 pass / 0 skip**（[headless/studio-no-game.log](./headless/studio-no-game.log)、[headless/studio-with-game.log](./headless/studio-with-game.log)）；`npm run docs` 后生成物无漂移。
-- Contracts ABI：v2 **497** / v3 **621**；Host ABI **762**（含摘要）；JS `pev.*` **21 signatures + 9 callbacks**；Core boundary debt 未增加（`33/12/7/5/1/19`，实现规模指标，不是规范冻结对象）。见 [headless/abi-gates.log](./headless/abi-gates.log)。
-- 规范冻结门禁：`check_official_events.py` **7 packages / additive=0 / legacy 台账校验通过**；`check_manifest_contract.py` **187 frozen vectors / 7 official manifests / source parity**（构建器未配置本地枚举目录时跳过 5 个 Enum 成员样例；[headless/spec-gates-enum-local.log](./headless/spec-gates-enum-local.log) 使用仓库外本地临时目录执行全部 187 项）；`check_storage_contract.py` **76 golden vectors**；`test_official_events.py` **26** 项（本地含历史资产时；干净 CI 无历史资产时两项自动跳过，其余 24 项通过）；`test_manifest_storage.py` **13** 项；MCP 公共面 **15 tools / 2 prompts / 6 resources / additive=0**。见 [headless/spec-gates.log](./headless/spec-gates.log)。
+- Contracts ABI：v2 **497** / v3 **621**；Host ABI **683** Contract-1 项（含摘要；按 §2.1 排除 34 项 `[Assembly-CSharp]` 逃生口，`PEV.Editor`/`PEV.Registry` 内部类不再导出）；JS `pev.*` **21 signatures + 9 callbacks**；Core boundary debt 未增加（`33/12/7/5/1/19`，实现规模指标，不是规范冻结对象）。见 [headless/abi-gates.log](./headless/abi-gates.log)。
+- 规范冻结门禁：`check_official_events.py --verify-legacy-sources` **7 packages / additive=0 / 28 资产重算通过**（本机未设 `%TEMP%\pev-rc1-assets`，rc.1 跳过）；`check_manifest_contract.py` **187 frozen vectors / 7 official manifests / source parity**（构建器未配置本地枚举目录时跳过 5 个 Enum 成员样例；[headless/spec-gates-enum-local.log](./headless/spec-gates-enum-local.log) 使用仓库外本地临时目录执行全部 187 项）；`check_storage_contract.py` **76 golden vectors**；`test_official_events.py` **26 / 26**（[headless/official-events-tests.log](./headless/official-events-tests.log)）；`test_manifest_storage.py` **13 / 13**（[headless/manifest-storage-tests.log](./headless/manifest-storage-tests.log)）；MCP 公共面 **15 tools / 2 prompts / 6 resources / additive=0**。见 [headless/spec-gates.log](./headless/spec-gates.log)。
 - 本机真实枚举目录（由 r152 Managed DLL 生成，位于仓库外）仅用于本地校验/打包显式输入，未进入本目录、仓库当前树或任何发布 ZIP。仓库当前树与发布 ZIP 中均无 `host-enums.json` 目录文件或嵌入枚举数据（仅有校验代码的格式标记与历史说明文本）。
 
 ## 4. 隔离实机：旧兼容 9 模式（`compat/`）
@@ -67,12 +67,12 @@
 
 | 模式 | 内部变化 | 外部变化 | 备注 |
 |---|---:|---:|---|
-| `star-mask-inside` | 501 | **0** | 圆形 SpriteMask 内/外的星形目标；`inside_total=1696`，`boundary_ignored=1368`，`threshold_gt=24` |
-| `star-mask-inside-invert` | 571 | **0** | 星形目标 + invert；`threshold_gt=24` |
-| `star-mask-outside` | **0** | 10046 | 星形目标圆外可见；`threshold_gt=24` |
+| `star-mask-inside` | 496 | **0** | 圆形 SpriteMask 内/外的星形目标；`inside_total=1696`，`boundary_ignored=1368`，`threshold_gt=24` |
+| `star-mask-inside-invert` | 654 | **0** | 星形目标 + invert；`threshold_gt=24` |
+| `star-mask-outside` | **0** | 9664 | 星形目标圆外可见；`threshold_gt=24` |
 | `text-mask-inside` | 1696 | **0** | 圆形 SpriteMask 内/外的文本目标；`threshold_gt=8` |
-| `text-mask-inside-invert` | 1695 | **0** | 文本目标 + invert；`threshold_gt=8` |
-| `text-mask-outside` | **0** | 3382 | 文本目标圆外可见；`threshold_gt=8` |
+| `text-mask-inside-invert` | 1696 | **0** | 文本目标 + invert；`threshold_gt=8` |
+| `text-mask-outside` | **0** | 3397 | 文本目标圆外可见；`threshold_gt=8` |
 
   （4 px 边界带因解析半径近似/抗锯齿而排除；该带外任何泄漏会硬失败。`DisableV15Features=True`，实机走 legacy SpriteMask provider 路径；报告中的 `pixel_provider` 记录 `compute=NoiseFieldCoverage`、10 个 `Hidden/PEV/PEVNoise_*` shader 变体，无缺失 shader。`*-alpha.png` 是 CPU 目标形状缓存，仅作 alpha 抓取证据，不代表合成结果；文本目标的变化验证的是圆形遮罩裁剪，不是字形 alpha 轮廓遮罩。）
 - **`native-families`**：三合成事件 probe key 注入真实 `GCS.levelEventsInfo` 家族表（附带旧元数据检查）；产品行为由 `native-e2e` 真实落行覆盖。
@@ -82,16 +82,16 @@
 
 在最终封存产物上用 `-VisibleWindow` 重跑 `native-e2e`（同一合成探针包 `test.native-families`；一次真实可见游戏窗口，非隐藏窗口），三家族均 `selected=True inspectorOpen=True panelActive=True controlsActive=4`，并由游戏 `ScreenCapture` 捕获 960×540 非黑 UI 图：
 
-- `native-e2e-text-ui.png`：非黑像素 **198334**，真实「添加文本」Inspector 面板与选中文本原生对象。
-- `native-e2e-particle-ui.png`：非黑像素 **198706**，真实「粒子发射器」Inspector 面板与原生粒子对象。
-- `native-e2e-object-ui.png`：非黑像素 **199489**，真实对象 Inspector 与原生对象。
+- `native-e2e-text-ui.png`：非黑像素 **198521**，真实「添加文本」Inspector 面板与选中文本原生对象。
+- `native-e2e-particle-ui.png`：非黑像素 **198846**，真实「粒子发射器」Inspector 面板与原生粒子对象。
+- `native-e2e-object-ui.png`：非黑像素 **199448**，真实对象 Inspector 与原生对象。
 - 另有 `native-e2e.png`（相机视图）、`native-e2e.txt`、`native-e2e.log`、`run-summary.txt`。
 
 说明：截图是游戏真实 UGUI Inspector 渲染而非合成/离屏相机图；选中与打开面板由产品使用的真实编辑器 API（`SelectDecoration`/`ShowInspector`）触发，不是人工鼠标点击录像。`noise/native-e2e.txt` 是默认隐藏窗口运行，`ui/native-e2e.txt` 是相同封存产物的可见窗口运行，两者状态断言一致；隐藏窗口的 `nonblack=0` 仅表示无法截图，见 `ui_screenshot_note`。
 
 ## 7. 资源上限与安全边界（实现 + 策略回归）
 
-- 进程级脚本聚合预算：256 MiB 预留/最多 8 并发引擎；2000 ms 线程 CPU / 5000 ms 滚动窗口按公平份额隔离超限调用方；Core 128 项中包含 11 项 `Budget_*` 回归（正常多引擎不误杀、超内存隔离、超 CPU 隔离、LUT/层/FFmpeg/缓存/RT/NoiseField 层预算）。真实 FFmpeg remux 成功路径在 PATH 有 ffmpeg 时执行通过。
+- 进程级脚本聚合预算：256 MiB 预留/最多 8 并发引擎（编辑态进入试放时同步释放预览沙盒以免双倍计数，且允许最多 1 个同步临时 `compileOnly` 余量槽位，按每账户实际 `ReservedBytes` 记账）；2000 ms 线程 CPU / 5000 ms 滚动窗口按公平份额隔离超限调用方；Core 131 项中包含 14 项 `Budget_*` 回归（正常多引擎不误杀、超内存隔离、超 CPU 隔离、预览→试放切换、单槽位编译余量与 `ReservedBytes`、LUT/层/FFmpeg/缓存/RT/NoiseField 层预算、UNC/盘符相对路径拒绝与 `Dispose` 排队取消）。真实 FFmpeg remux 成功路径在 PATH 有 ffmpeg 时执行通过。
 - ColorGrading：16 MiB LUT 读入上限、8 条/12 MiB LRU 缓存、每模块 8 活跃层；Video：全局 FFmpeg 并发 2、队列 16、等待 60 s、缓存 64 条/256 MiB、单 RT ≤ 8,294,400 像素、全局 8 RT/128 MiB、每会话 16 表面、仅可信 PATH 绝对路径 ffmpeg；NoiseField：全局 12 层/256 MiB 估算 RT。
 - **证据边界**：Unity 端 RT/资源实际分配与淘汰在无头策略测试中只验证常量/记账/决策，未做长时间 GPU VRAM 压测；估算字节不是 OS 硬配额。TrustGate 的 TOFU、撤销需重启、资源预算、`Native`/Unity 版本绑定等已在 [KNOWN-ISSUES](../../KNOWN-ISSUES.md) 与 [SECURITY](../../../SECURITY.md) 披露。
 - Studio/MCP 不提供 `simulate_script`，无 Node vm 脚本执行工具/环境变量逃生口；`workspace.ts` 仅使用 `new Script` 做语法解析，从不调用 `runIn*` 执行包 JS。MCP 15 工具/2 prompts/6 resources 基线通过。
