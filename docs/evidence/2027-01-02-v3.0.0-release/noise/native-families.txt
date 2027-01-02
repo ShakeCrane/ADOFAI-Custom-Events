@@ -1,0 +1,19 @@
+START native-families
+PASS editor ready
+PASS NoiseField registered
+PASS registered test.native-families.text
+family_panel=AddText param=probeFloat key=__pev_1514405830_probeFloat present=true
+family_panel=AddText param=probeText key=__pev_1514405830_probeText present=true
+family_panel=AddText param=probeEase key=__pev_1514405830_probeEase present=true
+family_panel=AddText param=probeColor key=__pev_1514405830_probeColor present=true
+PASS registered test.native-families.particle
+family_panel=AddParticle param=probeFloat key=__pev_1626778519_probeFloat present=true
+family_panel=AddParticle param=probeText key=__pev_1626778519_probeText present=true
+family_panel=AddParticle param=probeEase key=__pev_1626778519_probeEase present=true
+family_panel=AddParticle param=probeColor key=__pev_1626778519_probeColor present=true
+PASS registered test.native-families.object
+family_panel=AddObject param=probeFloat key=__pev_1110158738_probeFloat present=true
+family_panel=AddObject param=probeText key=__pev_1110158738_probeText present=true
+family_panel=AddObject param=probeEase key=__pev_1110158738_probeEase present=true
+family_panel=AddObject param=probeColor key=__pev_1110158738_probeColor present=true
+DONE

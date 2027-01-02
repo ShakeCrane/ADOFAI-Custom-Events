@@ -1,0 +1,8 @@
+START world
+PASS editor initialized
+PASS missing required dependency leaves archive intact
+PASS wrong SHA leaves archive intact
+PASS export preserved current main document
+PASS sublevel-only packages and nested asset roundtrip
+PASS sublevel restored all actions
+DONE

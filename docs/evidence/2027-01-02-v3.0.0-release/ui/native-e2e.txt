@@ -1,0 +1,546 @@
+START native-e2e
+PASS editor ready
+PASS fixture registered test.native-families.text
+PASS real family metadata available AddText
+PASS fixture registered test.native-families.particle
+PASS real family metadata available AddParticle
+PASS fixture registered test.native-families.object
+PASS real family metadata available AddObject
+PASS manifest test.native-families.text
+PASS GCS.levelEventsInfo family AddText
+PASS text row created through editor.AddEventAtSelected
+PASS text placed exactly one native decoration row
+PASS text row.eventType==AddText actual=AddText
+PASS text row.IsDecoration
+PASS text row.info is GCS family metadata table
+PASS text row bound to non-placeholder fixture data v1.0.0
+PASS text after add native decoration present
+PASS text after add native runtime type=scrTextDecoration
+PASS text after add native decoration active
+PASS text native field bag readable
+PASS text native tag is String
+PASS text native position is Vector2
+PASS text native scale is Vector2
+PASS text native relativeTo is DecPlacementType
+native_field_inventory=AddText __pev_1514405830_probeColor:String,__pev_1514405830_probeEase:Ease,__pev_1514405830_probeFloat:Single,__pev_1514405830_probeText:String,color:String,decText:String,depth:Int32,floor:Int32,font:FontName,lockRotation:Boolean,lockScale:Boolean,opacity:Single,parallax:Vector2,parallaxOffset:Vector2,pivotOffset:Vector2,position:Vector2,relativeTo:DecPlacementType,rotation:Single,scale:Vector2,tag:String
+PASS AddText native decText exists as String and is non-empty
+PASS AddText metadata decText is String
+PASS AddText native font is FontName enum
+PASS AddText native color is Color string
+PASS AddText native schema has no decorationImage/maskingTarget (field assumptions match real family)
+PASS AddText scrTextDecoration.text and canvas initialized
+native_text=decText=文本 text=文本 canvas=WorldSpace
+PASS text defaults bound to EventInstanceData
+PASS text defaults Effective has probeFloat
+PASS text defaults Effective.probeFloat=1.25 expected=1.25
+PASS text defaults Effective has probeText
+PASS text defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS text defaults Effective has probeEase
+PASS text defaults Effective.probeEase=Linear expected=Linear
+PASS text defaults Effective has probeColor
+PASS text defaults Effective.probeColor=ff8800 expected=ff8800
+PASS text after add live tag has no protocol token
+PASS text PanelKey(probeFloat) non-empty
+PASS text GCS family propertiesInfo has __pev_1514405830_probeFloat
+PASS text row.info propertiesInfo has __pev_1514405830_probeFloat
+PASS text panel property type Float expected=Float for probeFloat
+PASS text host row has default for panel key __pev_1514405830_probeFloat
+native_panel_key=AddText param=probeFloat key=__pev_1514405830_probeFloat hostType=Float defaultPresent=true
+PASS text PanelKey(probeText) non-empty
+PASS text GCS family propertiesInfo has __pev_1514405830_probeText
+PASS text row.info propertiesInfo has __pev_1514405830_probeText
+PASS text panel property type LongString expected=LongString for probeText
+PASS text host row has default for panel key __pev_1514405830_probeText
+native_panel_key=AddText param=probeText key=__pev_1514405830_probeText hostType=LongString defaultPresent=true
+PASS text PanelKey(probeEase) non-empty
+PASS text GCS family propertiesInfo has __pev_1514405830_probeEase
+PASS text row.info propertiesInfo has __pev_1514405830_probeEase
+PASS text panel property type Enum expected=Enum for probeEase
+PASS text Enum:Ease resolves to host Ease enum
+PASS text host row has default for panel key __pev_1514405830_probeEase
+native_panel_key=AddText param=probeEase key=__pev_1514405830_probeEase hostType=Enum defaultPresent=true
+PASS text PanelKey(probeColor) non-empty
+PASS text GCS family propertiesInfo has __pev_1514405830_probeColor
+PASS text row.info propertiesInfo has __pev_1514405830_probeColor
+PASS text panel property type Color expected=Color for probeColor
+PASS text host row has default for panel key __pev_1514405830_probeColor
+native_panel_key=AddText param=probeColor key=__pev_1514405830_probeColor hostType=Color defaultPresent=true
+PASS native-e2e-text mutation available (test.native-families.text)
+native-e2e-text set probeFloat=3.5
+native-e2e-text set probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+native-e2e-text set probeEase=InOutCubic
+native-e2e-text set probeColor=33aaff
+PASS text UID stable after non-default mutation
+PASS text after non-default set bound to EventInstanceData
+PASS text after non-default set Effective has probeFloat
+PASS text after non-default set Effective.probeFloat=3.5 expected=3.5
+PASS text after non-default set Effective has probeText
+PASS text after non-default set Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS text after non-default set Effective has probeEase
+PASS text after non-default set Effective.probeEase=InOutCubic expected=InOutCubic
+PASS text after non-default set Effective has probeColor
+PASS text after non-default set Effective.probeColor=33aaff expected=33aaff
+PASS text live host panel still has __pev_1514405830_probeFloat
+PASS text live host panel still has __pev_1514405830_probeText
+PASS text live host panel still has __pev_1514405830_probeEase
+PASS text live host panel still has __pev_1514405830_probeColor
+PASS text after Undo restores defaults bound to EventInstanceData
+PASS text after Undo restores defaults Effective has probeFloat
+PASS text after Undo restores defaults Effective.probeFloat=1.25 expected=1.25
+PASS text after Undo restores defaults Effective has probeText
+PASS text after Undo restores defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS text after Undo restores defaults Effective has probeEase
+PASS text after Undo restores defaults Effective.probeEase=Linear expected=Linear
+PASS text after Undo restores defaults Effective has probeColor
+PASS text after Undo restores defaults Effective.probeColor=ff8800 expected=ff8800
+PASS text after Undo native decoration present
+PASS text after Undo native runtime type=scrTextDecoration
+PASS text after Undo native decoration active
+PASS text after Redo restores edits bound to EventInstanceData
+PASS text after Redo restores edits Effective has probeFloat
+PASS text after Redo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS text after Redo restores edits Effective has probeText
+PASS text after Redo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS text after Redo restores edits Effective has probeEase
+PASS text after Redo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS text after Redo restores edits Effective has probeColor
+PASS text after Redo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS text after Redo native decoration present
+PASS text after Redo native runtime type=scrTextDecoration
+PASS text after Redo native decoration active
+PASS text RemoveEvent removes live row
+PASS text RemoveEvent+Undo restores UID
+PASS text RemoveEvent+Undo restores edits bound to EventInstanceData
+PASS text RemoveEvent+Undo restores edits Effective has probeFloat
+PASS text RemoveEvent+Undo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS text RemoveEvent+Undo restores edits Effective has probeText
+PASS text RemoveEvent+Undo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS text RemoveEvent+Undo restores edits Effective has probeEase
+PASS text RemoveEvent+Undo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS text RemoveEvent+Undo restores edits Effective has probeColor
+PASS text RemoveEvent+Undo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS text after RemoveEvent+Undo native decoration present
+PASS text after RemoveEvent+Undo native runtime type=scrTextDecoration
+PASS text after RemoveEvent+Undo native decoration active
+PASS text inspector state: row selected in selectedDecorations
+PASS text inspector state: showInspector and activeInHierarchy
+PASS text inspector state: native PropertiesPanel active
+PASS text inspector control active for probeFloat (__pev_1514405830_probeFloat)
+PASS text inspector control active for probeText (__pev_1514405830_probeText)
+PASS text inspector control active for probeEase (__pev_1514405830_probeEase)
+PASS text inspector control active for probeColor (__pev_1514405830_probeColor)
+ui_state=AddText selected=True inspectorOpen=True panelActive=True controlsActive=4
+ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-text-ui.png size=960x540 nonblack=198334
+PASS manifest test.native-families.particle
+PASS GCS.levelEventsInfo family AddParticle
+PASS particle row created through editor.AddEventAtSelected
+PASS particle placed exactly one native decoration row
+PASS particle row.eventType==AddParticle actual=AddParticle
+PASS particle row.IsDecoration
+PASS particle row.info is GCS family metadata table
+PASS particle row bound to non-placeholder fixture data v1.0.0
+PASS particle after add native decoration present
+PASS particle after add native runtime type=scrParticleDecoration
+PASS particle after add native decoration active
+PASS particle native field bag readable
+PASS particle native tag is String
+PASS particle native position is Vector2
+PASS particle native scale is Vector2
+PASS particle native relativeTo is DecPlacementType
+native_field_inventory=AddParticle __pev_1626778519_probeColor:String,__pev_1626778519_probeEase:Ease,__pev_1626778519_probeFloat:Single,__pev_1626778519_probeText:String,arc:Single,arcMode:ParticleSystemShapeMultiModeValue,autoPlay:Boolean,color:SerializedMinMaxGradient,colorOverLifetime:SerializedMinMaxGradient,decorationImage:String,depth:Int32,emissionRate:Tuple`2,floor:Int32,lockRotation:Boolean,lockScale:Boolean,loop:Boolean,maskingType:MaskingType,maxParticles:Int32,parallax:Vector2,parallaxOffset:Vector2,particleLifetime:Tuple`2,particleSize:Tuple`2,pivotOffset:Vector2,playDuration:Single,playbackControl:null,position:Vector2,randomSeed:Int32,randomTextureTiling:Vector2,relativeTo:DecPlacementType,rotation:Single,rotationOverTime:Tuple`2,scale:Vector2,shapeRadius:Single,shapeType:ParticleShape,simulationSpace:ParticleSimulationSpace,simulationSpeed:Single,sizeOverLifetime:Tuple`2,startRotation:Tuple`2,tag:String,velocity:Tuple`2,velocityLimitOverLifetime:Tuple`2
+PASS AddParticle metadata color is MinMaxGradient
+PASS AddParticle native color backing value is SerializedMinMaxGradient
+PASS AddParticle row.GetMinMaxGradient(color) returns ParticleSystem.MinMaxGradient
+PASS AddParticle native decorationImage exists as String and is free for player use
+PASS AddParticle native maskingType is MaskingType enum
+PASS AddParticle native schema has no maskingTarget (field assumptions match real family)
+PASS AddParticle scrParticleDecoration.particleSystem/renderer initialized
+native_particle=colorRaw=ADOFAI.Editor.Models.SerializedMinMaxGradient colorGetter=UnityEngine.ParticleSystem+MinMaxGradient particleSystem=particleSystem colorGradient=UnityEngine.ParticleSystem+MinMaxGradient
+PASS particle defaults bound to EventInstanceData
+PASS particle defaults Effective has probeFloat
+PASS particle defaults Effective.probeFloat=1.25 expected=1.25
+PASS particle defaults Effective has probeText
+PASS particle defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS particle defaults Effective has probeEase
+PASS particle defaults Effective.probeEase=Linear expected=Linear
+PASS particle defaults Effective has probeColor
+PASS particle defaults Effective.probeColor=ff8800 expected=ff8800
+PASS particle after add live tag has no protocol token
+PASS particle PanelKey(probeFloat) non-empty
+PASS particle GCS family propertiesInfo has __pev_1626778519_probeFloat
+PASS particle row.info propertiesInfo has __pev_1626778519_probeFloat
+PASS particle panel property type Float expected=Float for probeFloat
+PASS particle host row has default for panel key __pev_1626778519_probeFloat
+native_panel_key=AddParticle param=probeFloat key=__pev_1626778519_probeFloat hostType=Float defaultPresent=true
+PASS particle PanelKey(probeText) non-empty
+PASS particle GCS family propertiesInfo has __pev_1626778519_probeText
+PASS particle row.info propertiesInfo has __pev_1626778519_probeText
+PASS particle panel property type LongString expected=LongString for probeText
+PASS particle host row has default for panel key __pev_1626778519_probeText
+native_panel_key=AddParticle param=probeText key=__pev_1626778519_probeText hostType=LongString defaultPresent=true
+PASS particle PanelKey(probeEase) non-empty
+PASS particle GCS family propertiesInfo has __pev_1626778519_probeEase
+PASS particle row.info propertiesInfo has __pev_1626778519_probeEase
+PASS particle panel property type Enum expected=Enum for probeEase
+PASS particle Enum:Ease resolves to host Ease enum
+PASS particle host row has default for panel key __pev_1626778519_probeEase
+native_panel_key=AddParticle param=probeEase key=__pev_1626778519_probeEase hostType=Enum defaultPresent=true
+PASS particle PanelKey(probeColor) non-empty
+PASS particle GCS family propertiesInfo has __pev_1626778519_probeColor
+PASS particle row.info propertiesInfo has __pev_1626778519_probeColor
+PASS particle panel property type Color expected=Color for probeColor
+PASS particle host row has default for panel key __pev_1626778519_probeColor
+native_panel_key=AddParticle param=probeColor key=__pev_1626778519_probeColor hostType=Color defaultPresent=true
+PASS native-e2e-particle mutation available (test.native-families.particle)
+native-e2e-particle set probeFloat=3.5
+native-e2e-particle set probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+native-e2e-particle set probeEase=InOutCubic
+native-e2e-particle set probeColor=33aaff
+PASS particle UID stable after non-default mutation
+PASS particle after non-default set bound to EventInstanceData
+PASS particle after non-default set Effective has probeFloat
+PASS particle after non-default set Effective.probeFloat=3.5 expected=3.5
+PASS particle after non-default set Effective has probeText
+PASS particle after non-default set Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS particle after non-default set Effective has probeEase
+PASS particle after non-default set Effective.probeEase=InOutCubic expected=InOutCubic
+PASS particle after non-default set Effective has probeColor
+PASS particle after non-default set Effective.probeColor=33aaff expected=33aaff
+PASS particle live host panel still has __pev_1626778519_probeFloat
+PASS particle live host panel still has __pev_1626778519_probeText
+PASS particle live host panel still has __pev_1626778519_probeEase
+PASS particle live host panel still has __pev_1626778519_probeColor
+PASS particle after Undo restores defaults bound to EventInstanceData
+PASS particle after Undo restores defaults Effective has probeFloat
+PASS particle after Undo restores defaults Effective.probeFloat=1.25 expected=1.25
+PASS particle after Undo restores defaults Effective has probeText
+PASS particle after Undo restores defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS particle after Undo restores defaults Effective has probeEase
+PASS particle after Undo restores defaults Effective.probeEase=Linear expected=Linear
+PASS particle after Undo restores defaults Effective has probeColor
+PASS particle after Undo restores defaults Effective.probeColor=ff8800 expected=ff8800
+PASS particle after Undo native decoration present
+PASS particle after Undo native runtime type=scrParticleDecoration
+PASS particle after Undo native decoration active
+PASS particle after Redo restores edits bound to EventInstanceData
+PASS particle after Redo restores edits Effective has probeFloat
+PASS particle after Redo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS particle after Redo restores edits Effective has probeText
+PASS particle after Redo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS particle after Redo restores edits Effective has probeEase
+PASS particle after Redo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS particle after Redo restores edits Effective has probeColor
+PASS particle after Redo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS particle after Redo native decoration present
+PASS particle after Redo native runtime type=scrParticleDecoration
+PASS particle after Redo native decoration active
+PASS particle RemoveEvent removes live row
+PASS particle RemoveEvent+Undo restores UID
+PASS particle RemoveEvent+Undo restores edits bound to EventInstanceData
+PASS particle RemoveEvent+Undo restores edits Effective has probeFloat
+PASS particle RemoveEvent+Undo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS particle RemoveEvent+Undo restores edits Effective has probeText
+PASS particle RemoveEvent+Undo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS particle RemoveEvent+Undo restores edits Effective has probeEase
+PASS particle RemoveEvent+Undo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS particle RemoveEvent+Undo restores edits Effective has probeColor
+PASS particle RemoveEvent+Undo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS particle after RemoveEvent+Undo native decoration present
+PASS particle after RemoveEvent+Undo native runtime type=scrParticleDecoration
+PASS particle after RemoveEvent+Undo native decoration active
+PASS particle inspector state: row selected in selectedDecorations
+PASS particle inspector state: showInspector and activeInHierarchy
+PASS particle inspector state: native PropertiesPanel active
+PASS particle inspector control active for probeFloat (__pev_1626778519_probeFloat)
+PASS particle inspector control active for probeText (__pev_1626778519_probeText)
+PASS particle inspector control active for probeEase (__pev_1626778519_probeEase)
+PASS particle inspector control active for probeColor (__pev_1626778519_probeColor)
+ui_state=AddParticle selected=True inspectorOpen=True panelActive=True controlsActive=4
+ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-particle-ui.png size=960x540 nonblack=198706
+PASS manifest test.native-families.object
+PASS GCS.levelEventsInfo family AddObject
+PASS object row created through editor.AddEventAtSelected
+PASS object placed exactly one native decoration row
+PASS object row.eventType==AddObject actual=AddObject
+PASS object row.IsDecoration
+PASS object row.info is GCS family metadata table
+PASS object row bound to non-placeholder fixture data v1.0.0
+PASS object after add native decoration present
+PASS object after add native runtime type=scrObjectDecoration
+PASS object after add native decoration active
+PASS object native field bag readable
+PASS object native tag is String
+PASS object native position is Vector2
+PASS object native scale is Vector2
+PASS object native relativeTo is DecPlacementType
+native_field_inventory=AddObject __pev_1110158738_probeColor:String,__pev_1110158738_probeEase:Ease,__pev_1110158738_probeFloat:Single,__pev_1110158738_probeText:String,bubbleAppearEndOffset:Int32,bubbleAppearStartOffset:Int32,bubbleDisappearOffset:Int32,bubbleSpawnOffset:Int32,depth:Int32,floor:Int32,lockRotation:Boolean,lockScale:Boolean,objectType:ObjectDecorationType,parallax:Vector2,parallaxOffset:Vector2,pivotOffset:Vector2,planetColor:String,planetColorType:PlanetDecorationColorType,planetTailColor:String,position:Vector2,relativeTo:DecPlacementType,rotation:Single,scale:Vector2,secondaryTrackColor:String,syncFloorDepth:Boolean,tag:String,trackAngle:Single,trackColor:String,trackColorAnimDuration:Single,trackColorType:FloorDecorationColorType,trackGlowColor:String,trackGlowEnabled:Boolean,trackGraySetSpeedIcon:Boolean,trackIcon:CustomFloorIcon,trackIconAngle:Single,trackIconFlipped:Boolean,trackIconOutlines:Boolean,trackOpacity:Single,trackRedSwirl:Boolean,trackSetSpeedIconBpm:Single,trackStyle:TrackStyle,trackType:FloorDecorationType
+PASS AddObject native objectType is ObjectDecorationType enum
+PASS AddObject native trackColor is Color string
+PASS AddObject native planetColor is Color string
+PASS AddObject native schema has no decorationImage/maskingType/maskingTarget (field assumptions match real family)
+PASS AddObject scrObjectDecoration.objectType initialized to native default Floor
+native_object=objectType=Floor trackColor=RGBA(0.871, 0.733, 0.482, 1.000) planetObject=True floorObject=True bubbleObject=True
+PASS object defaults bound to EventInstanceData
+PASS object defaults Effective has probeFloat
+PASS object defaults Effective.probeFloat=1.25 expected=1.25
+PASS object defaults Effective has probeText
+PASS object defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS object defaults Effective has probeEase
+PASS object defaults Effective.probeEase=Linear expected=Linear
+PASS object defaults Effective has probeColor
+PASS object defaults Effective.probeColor=ff8800 expected=ff8800
+PASS object after add live tag has no protocol token
+PASS object PanelKey(probeFloat) non-empty
+PASS object GCS family propertiesInfo has __pev_1110158738_probeFloat
+PASS object row.info propertiesInfo has __pev_1110158738_probeFloat
+PASS object panel property type Float expected=Float for probeFloat
+PASS object host row has default for panel key __pev_1110158738_probeFloat
+native_panel_key=AddObject param=probeFloat key=__pev_1110158738_probeFloat hostType=Float defaultPresent=true
+PASS object PanelKey(probeText) non-empty
+PASS object GCS family propertiesInfo has __pev_1110158738_probeText
+PASS object row.info propertiesInfo has __pev_1110158738_probeText
+PASS object panel property type LongString expected=LongString for probeText
+PASS object host row has default for panel key __pev_1110158738_probeText
+native_panel_key=AddObject param=probeText key=__pev_1110158738_probeText hostType=LongString defaultPresent=true
+PASS object PanelKey(probeEase) non-empty
+PASS object GCS family propertiesInfo has __pev_1110158738_probeEase
+PASS object row.info propertiesInfo has __pev_1110158738_probeEase
+PASS object panel property type Enum expected=Enum for probeEase
+PASS object Enum:Ease resolves to host Ease enum
+PASS object host row has default for panel key __pev_1110158738_probeEase
+native_panel_key=AddObject param=probeEase key=__pev_1110158738_probeEase hostType=Enum defaultPresent=true
+PASS object PanelKey(probeColor) non-empty
+PASS object GCS family propertiesInfo has __pev_1110158738_probeColor
+PASS object row.info propertiesInfo has __pev_1110158738_probeColor
+PASS object panel property type Color expected=Color for probeColor
+PASS object host row has default for panel key __pev_1110158738_probeColor
+native_panel_key=AddObject param=probeColor key=__pev_1110158738_probeColor hostType=Color defaultPresent=true
+PASS native-e2e-object mutation available (test.native-families.object)
+native-e2e-object set probeFloat=3.5
+native-e2e-object set probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+native-e2e-object set probeEase=InOutCubic
+native-e2e-object set probeColor=33aaff
+PASS object UID stable after non-default mutation
+PASS object after non-default set bound to EventInstanceData
+PASS object after non-default set Effective has probeFloat
+PASS object after non-default set Effective.probeFloat=3.5 expected=3.5
+PASS object after non-default set Effective has probeText
+PASS object after non-default set Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS object after non-default set Effective has probeEase
+PASS object after non-default set Effective.probeEase=InOutCubic expected=InOutCubic
+PASS object after non-default set Effective has probeColor
+PASS object after non-default set Effective.probeColor=33aaff expected=33aaff
+PASS object live host panel still has __pev_1110158738_probeFloat
+PASS object live host panel still has __pev_1110158738_probeText
+PASS object live host panel still has __pev_1110158738_probeEase
+PASS object live host panel still has __pev_1110158738_probeColor
+PASS object after Undo restores defaults bound to EventInstanceData
+PASS object after Undo restores defaults Effective has probeFloat
+PASS object after Undo restores defaults Effective.probeFloat=1.25 expected=1.25
+PASS object after Undo restores defaults Effective has probeText
+PASS object after Undo restores defaults Effective.probeText=PEV native default text expected=PEV native default text
+PASS object after Undo restores defaults Effective has probeEase
+PASS object after Undo restores defaults Effective.probeEase=Linear expected=Linear
+PASS object after Undo restores defaults Effective has probeColor
+PASS object after Undo restores defaults Effective.probeColor=ff8800 expected=ff8800
+PASS object after Undo native decoration present
+PASS object after Undo native runtime type=scrObjectDecoration
+PASS object after Undo native decoration active
+PASS object after Redo restores edits bound to EventInstanceData
+PASS object after Redo restores edits Effective has probeFloat
+PASS object after Redo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS object after Redo restores edits Effective has probeText
+PASS object after Redo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS object after Redo restores edits Effective has probeEase
+PASS object after Redo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS object after Redo restores edits Effective has probeColor
+PASS object after Redo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS object after Redo native decoration present
+PASS object after Redo native runtime type=scrObjectDecoration
+PASS object after Redo native decoration active
+PASS object RemoveEvent removes live row
+PASS object RemoveEvent+Undo restores UID
+PASS object RemoveEvent+Undo restores edits bound to EventInstanceData
+PASS object RemoveEvent+Undo restores edits Effective has probeFloat
+PASS object RemoveEvent+Undo restores edits Effective.probeFloat=3.5 expected=3.5
+PASS object RemoveEvent+Undo restores edits Effective has probeText
+PASS object RemoveEvent+Undo restores edits Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS object RemoveEvent+Undo restores edits Effective has probeEase
+PASS object RemoveEvent+Undo restores edits Effective.probeEase=InOutCubic expected=InOutCubic
+PASS object RemoveEvent+Undo restores edits Effective has probeColor
+PASS object RemoveEvent+Undo restores edits Effective.probeColor=33aaff expected=33aaff
+PASS object after RemoveEvent+Undo native decoration present
+PASS object after RemoveEvent+Undo native runtime type=scrObjectDecoration
+PASS object after RemoveEvent+Undo native decoration active
+PASS object inspector state: row selected in selectedDecorations
+PASS object inspector state: showInspector and activeInHierarchy
+PASS object inspector state: native PropertiesPanel active
+PASS object inspector control active for probeFloat (__pev_1110158738_probeFloat)
+PASS object inspector control active for probeText (__pev_1110158738_probeText)
+PASS object inspector control active for probeEase (__pev_1110158738_probeEase)
+PASS object inspector control active for probeColor (__pev_1110158738_probeColor)
+ui_state=AddObject selected=True inspectorOpen=True panelActive=True controlsActive=4
+ui_screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e-object-ui.png size=960x540 nonblack=199489
+PASS camera available for native-e2e report PNG
+screenshot=D:\Project\pev-noise-ui-20270102-final\native-e2e.png
+saved_len=5732
+PASS native-e2e chart saved with pev3 tokens
+PASS native-e2e saved decorations count==3 got=3
+PASS native-e2e saved row AddText
+PASS native-e2e saved AddText tag carries pev3 token
+PASS native-e2e saved AddText decorationImage empty
+PASS native-e2e saved row AddParticle
+PASS native-e2e saved AddParticle tag carries pev3 token
+PASS native-e2e saved AddParticle decorationImage empty
+PASS native-e2e saved row AddObject
+PASS native-e2e saved AddObject tag carries pev3 token
+PASS native-e2e saved AddObject decorationImage empty
+PASS native-e2e-saved saved managed instance count=3 expected=3
+PASS native-e2e-saved saved row unique test.native-families.text
+PASS native-e2e-saved manifest available for test.native-families.text
+PASS native-e2e-saved saved carrier kind test.native-families.text=decoration
+PASS native-e2e-saved saved version 1.0.0 for test.native-families.text got=1.0.0
+PASS native-e2e-saved saved UID preserved for test.native-families.text=f34f9829204f409fbc33e46b1f5f655d
+PASS native-e2e-saved saved user tag preserved for test.native-families.text=
+PASS native-e2e-saved saved payload contains test.native-families.text.probeFloat
+PASS native-e2e-saved saved payload test.native-families.text.probeFloat=3.5 expected=3.5
+PASS native-e2e-saved saved payload contains test.native-families.text.probeText
+PASS native-e2e-saved saved payload test.native-families.text.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-saved saved payload contains test.native-families.text.probeEase
+PASS native-e2e-saved saved payload test.native-families.text.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-saved saved payload contains test.native-families.text.probeColor
+PASS native-e2e-saved saved payload test.native-families.text.probeColor=33aaff expected=33aaff
+PASS native-e2e-saved saved row unique test.native-families.particle
+PASS native-e2e-saved manifest available for test.native-families.particle
+PASS native-e2e-saved saved carrier kind test.native-families.particle=decoration
+PASS native-e2e-saved saved version 1.0.0 for test.native-families.particle got=1.0.0
+PASS native-e2e-saved saved UID preserved for test.native-families.particle=2fd7712409ba4b5db4a1c6cff4e6047b
+PASS native-e2e-saved saved user tag preserved for test.native-families.particle=
+PASS native-e2e-saved saved payload contains test.native-families.particle.probeFloat
+PASS native-e2e-saved saved payload test.native-families.particle.probeFloat=3.5 expected=3.5
+PASS native-e2e-saved saved payload contains test.native-families.particle.probeText
+PASS native-e2e-saved saved payload test.native-families.particle.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-saved saved payload contains test.native-families.particle.probeEase
+PASS native-e2e-saved saved payload test.native-families.particle.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-saved saved payload contains test.native-families.particle.probeColor
+PASS native-e2e-saved saved payload test.native-families.particle.probeColor=33aaff expected=33aaff
+PASS native-e2e-saved saved row unique test.native-families.object
+PASS native-e2e-saved manifest available for test.native-families.object
+PASS native-e2e-saved saved carrier kind test.native-families.object=decoration
+PASS native-e2e-saved saved version 1.0.0 for test.native-families.object got=1.0.0
+PASS native-e2e-saved saved UID preserved for test.native-families.object=92f262df18f14a088237dbdc885d24f3
+PASS native-e2e-saved saved user tag preserved for test.native-families.object=
+PASS native-e2e-saved saved payload contains test.native-families.object.probeFloat
+PASS native-e2e-saved saved payload test.native-families.object.probeFloat=3.5 expected=3.5
+PASS native-e2e-saved saved payload contains test.native-families.object.probeText
+PASS native-e2e-saved saved payload test.native-families.object.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-saved saved payload contains test.native-families.object.probeEase
+PASS native-e2e-saved saved payload test.native-families.object.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-saved saved payload contains test.native-families.object.probeColor
+PASS native-e2e-saved saved payload test.native-families.object.probeColor=33aaff expected=33aaff
+PASS native-e2e reopened real family AddText actual=AddText
+PASS native-e2e reopened non-placeholder fixture v1.0.0 test.native-families.text
+PASS native-e2e reopened UID preserved test.native-families.text
+PASS native-e2e reopened text bound to EventInstanceData
+PASS native-e2e reopened text Effective has probeFloat
+PASS native-e2e reopened text Effective.probeFloat=3.5 expected=3.5
+PASS native-e2e reopened text Effective has probeText
+PASS native-e2e reopened text Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e reopened text Effective has probeEase
+PASS native-e2e reopened text Effective.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e reopened text Effective has probeColor
+PASS native-e2e reopened text Effective.probeColor=33aaff expected=33aaff
+PASS text after reopen native decoration present
+PASS text after reopen native runtime type=scrTextDecoration
+PASS text after reopen native decoration active
+PASS native-e2e reopened text live tag has no protocol token
+PASS native-e2e reopened row.info is real family table AddText
+PASS native-e2e reopened real family AddParticle actual=AddParticle
+PASS native-e2e reopened non-placeholder fixture v1.0.0 test.native-families.particle
+PASS native-e2e reopened UID preserved test.native-families.particle
+PASS native-e2e reopened particle bound to EventInstanceData
+PASS native-e2e reopened particle Effective has probeFloat
+PASS native-e2e reopened particle Effective.probeFloat=3.5 expected=3.5
+PASS native-e2e reopened particle Effective has probeText
+PASS native-e2e reopened particle Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e reopened particle Effective has probeEase
+PASS native-e2e reopened particle Effective.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e reopened particle Effective has probeColor
+PASS native-e2e reopened particle Effective.probeColor=33aaff expected=33aaff
+PASS particle after reopen native decoration present
+PASS particle after reopen native runtime type=scrParticleDecoration
+PASS particle after reopen native decoration active
+PASS native-e2e reopened particle live tag has no protocol token
+PASS native-e2e reopened row.info is real family table AddParticle
+PASS native-e2e reopened real family AddObject actual=AddObject
+PASS native-e2e reopened non-placeholder fixture v1.0.0 test.native-families.object
+PASS native-e2e reopened UID preserved test.native-families.object
+PASS native-e2e reopened object bound to EventInstanceData
+PASS native-e2e reopened object Effective has probeFloat
+PASS native-e2e reopened object Effective.probeFloat=3.5 expected=3.5
+PASS native-e2e reopened object Effective has probeText
+PASS native-e2e reopened object Effective.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e reopened object Effective has probeEase
+PASS native-e2e reopened object Effective.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e reopened object Effective has probeColor
+PASS native-e2e reopened object Effective.probeColor=33aaff expected=33aaff
+PASS object after reopen native decoration present
+PASS object after reopen native runtime type=scrObjectDecoration
+PASS object after reopen native decoration active
+PASS native-e2e reopened object live tag has no protocol token
+PASS native-e2e reopened row.info is real family table AddObject
+PASS native-e2e export produced files
+PASS native-e2e export archive contains main.adofai
+native-e2e_export_archive=D:\Project\pev-noise-ui-20270102-final\native-e2e-export.adozip
+native-e2e_export_unpacked_files=NativeFamilyFixture.event,main.adofai
+PASS native-e2e export includes NativeFamilyFixture.event
+PASS native-e2e exported unpacked main.adofai decorations count==3
+PASS native-e2e exported unpacked main.adofai row AddText
+PASS native-e2e exported unpacked main.adofai row AddParticle
+PASS native-e2e exported unpacked main.adofai row AddObject
+PASS native-e2e-export saved managed instance count=3 expected=3
+PASS native-e2e-export saved row unique test.native-families.text
+PASS native-e2e-export manifest available for test.native-families.text
+PASS native-e2e-export saved carrier kind test.native-families.text=decoration
+PASS native-e2e-export saved version 1.0.0 for test.native-families.text got=1.0.0
+PASS native-e2e-export saved UID preserved for test.native-families.text=f34f9829204f409fbc33e46b1f5f655d
+PASS native-e2e-export saved user tag preserved for test.native-families.text=
+PASS native-e2e-export saved payload contains test.native-families.text.probeFloat
+PASS native-e2e-export saved payload test.native-families.text.probeFloat=3.5 expected=3.5
+PASS native-e2e-export saved payload contains test.native-families.text.probeText
+PASS native-e2e-export saved payload test.native-families.text.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-export saved payload contains test.native-families.text.probeEase
+PASS native-e2e-export saved payload test.native-families.text.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-export saved payload contains test.native-families.text.probeColor
+PASS native-e2e-export saved payload test.native-families.text.probeColor=33aaff expected=33aaff
+PASS native-e2e-export saved row unique test.native-families.particle
+PASS native-e2e-export manifest available for test.native-families.particle
+PASS native-e2e-export saved carrier kind test.native-families.particle=decoration
+PASS native-e2e-export saved version 1.0.0 for test.native-families.particle got=1.0.0
+PASS native-e2e-export saved UID preserved for test.native-families.particle=2fd7712409ba4b5db4a1c6cff4e6047b
+PASS native-e2e-export saved user tag preserved for test.native-families.particle=
+PASS native-e2e-export saved payload contains test.native-families.particle.probeFloat
+PASS native-e2e-export saved payload test.native-families.particle.probeFloat=3.5 expected=3.5
+PASS native-e2e-export saved payload contains test.native-families.particle.probeText
+PASS native-e2e-export saved payload test.native-families.particle.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-export saved payload contains test.native-families.particle.probeEase
+PASS native-e2e-export saved payload test.native-families.particle.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-export saved payload contains test.native-families.particle.probeColor
+PASS native-e2e-export saved payload test.native-families.particle.probeColor=33aaff expected=33aaff
+PASS native-e2e-export saved row unique test.native-families.object
+PASS native-e2e-export manifest available for test.native-families.object
+PASS native-e2e-export saved carrier kind test.native-families.object=decoration
+PASS native-e2e-export saved version 1.0.0 for test.native-families.object got=1.0.0
+PASS native-e2e-export saved UID preserved for test.native-families.object=92f262df18f14a088237dbdc885d24f3
+PASS native-e2e-export saved user tag preserved for test.native-families.object=
+PASS native-e2e-export saved payload contains test.native-families.object.probeFloat
+PASS native-e2e-export saved payload test.native-families.object.probeFloat=3.5 expected=3.5
+PASS native-e2e-export saved payload contains test.native-families.object.probeText
+PASS native-e2e-export saved payload test.native-families.object.probeText=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789 expected=PEV native-e2e long text: alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu 0123456789
+PASS native-e2e-export saved payload contains test.native-families.object.probeEase
+PASS native-e2e-export saved payload test.native-families.object.probeEase=InOutCubic expected=InOutCubic
+PASS native-e2e-export saved payload contains test.native-families.object.probeColor
+PASS native-e2e-export saved payload test.native-families.object.probeColor=33aaff expected=33aaff
+ui_note=ScreenCapture is best-effort in hidden runner windows; validate the three ui PNGs visually or with CUA if blank
+NATIVE_E2E_DONE
+DONE

@@ -1,0 +1,175 @@
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a/A Dance of Fire and Ice_Data/UnitySubsystems
+GfxDevice: creating device client; kGfxThreadingModeThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Intel(R) Arc(TM) B370 GPU (ID=0xb081)
+    Vendor:   Intel
+    VRAM:     18413 MB
+    Driver:   32.0.101.8509
+Begin MonoManager ReloadAssembly
+
+
+[Manager] Injection...
+[Manager] Initialize.
+[Manager] Version: 0.33.0.0.
+[Manager] OS: Microsoft Windows NT 10.0.26200.0 AMD64.
+[Manager] Net Framework: 4.0.30319.42000.
+[Manager] Unity Engine: 6000.3.251.
+[Manager] Game: A Dance of Fire and Ice.
+[Manager] IsSupportOnSessionStart: False.
+[Manager] IsSupportOnSessionStop: False.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods.
+[Manager] Injection successful.
+- Loaded All Assemblies, in  0.528 seconds
+- Finished resetting the current domain, in  0.001 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+<RI> Initializing input.
+<RI> Input initialized.
+UnloadTime: 0.442800 ms
+[Manager] Starting.
+[Manager] Parsing mods.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.NoiseProbe\Info.json'.
+[Manager] Sorting mods.
+[Manager] Loading mods.
+[PEV.Core] Version '3.0.0'. Loading.
+[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\
+[PEV2] PEV.Host.ADOFAI services installed
+[PEV2] PEV.Core 3.0.0 ready
+[PEV.Core] Active.
+[PEV.Core] Loading time 0.62 s.
+[PEV.NoiseProbe] Version '1.0.0'. Loading.
+[PEV.NoiseProbe] Active.
+[PEV.NoiseProbe] Loading time 0.00 s.
+[Manager] FINISH. SUCCESSFUL LOADED 2/2 MODS.
+
+
+Startup: GetPlatform
+Startup: Setting platform to Windows.
+Startup: DetermineAppLocation
+Startup: isInSteamLibrary: False
+Startup: SetBuildDateAndCommit
+Startup: Version r152, (3e8c565, 2026/12/20 12:36 PM)
+Startup: SetLocale
+Startup: LoadSaveData
+Startup: SetupSystems
+setting language to: English
+Startup: Initialize Steam SDK
+Has license for 1977570: True
+Has license for 2016430: False
+Has license for 0: False
+Startup: FixResolution
+Startup: SetupLevelEventsInfo
+Startup: SetSettings
+Startup: ForceResolutionOnLofi
+Startup: LoadCalibration
+Startup: SetupSfxHandler
+Startup: GetSteamBranch
+Startup: SetupDLCs
+Startup: DLCManagers count: 3
+Startup: DLC: CheckUpToDate
+Startup: Releases.buildCommit: 3e8c565, Neo Cosmos buildCommit: 3e8c565, upToDate: True
+Startup: Neo Cosmos: owns True, installed True
+Startup: CacheShaderPropertyIDs
+Startup: DeleteTempUnzippingFolder
+Startup: Setup Discord
+Initializing Discord: InternalError
+Discord was not initialized: Discord.ResultException: InternalError
+  at Discord.Discord..ctor (System.Int64 clientId, System.UInt64 flags) [0x00343] in <5c568f80277b4d1ab011fab77e1b720e>:0 
+  at DiscordController.OnEnable () [0x0001f] in <162256db7a5c4444800322fe606d4c38>:0 
+Startup: Give Steam Achievements
+Startup: Rewired Init
+Startup: RDInput Setup
+Mods detected! Disabling exception capturing
+Startup: Setup Loading Screen
+Startup: ADOStartup done!
+[Manager] Spawning.
+Go to Menu
+Startup: Setup Audio Settings
+Startup: Setup Audio Settings End 
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 3.305100 ms
+Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
+Total: 21.985500 ms (FindLiveObjects: 2.889600 ms CreateObjectMapping: 1.475800 ms MarkObjects: 15.198400 ms  DeleteObjects: 2.421100 ms)
+
+Shader.WarmupAllShaders ();
+Shader warmup: 125 shaders 1373 combinations 0.136s
+Skipping audio break checking. Detected delta time: 0.9822517
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 31.132600 ms
+Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
+Total: 61.214100 ms (FindLiveObjects: 0.821100 ms CreateObjectMapping: 0.522600 ms MarkObjects: 57.597800 ms  DeleteObjects: 2.272000 ms)
+
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
+Total: 28.339600 ms (FindLiveObjects: 2.247100 ms CreateObjectMapping: 1.421500 ms MarkObjects: 20.194700 ms  DeleteObjects: 4.476100 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+[PEV2] decoration params: 27 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 184477.
+Total: 54.490600 ms (FindLiveObjects: 12.820600 ms CreateObjectMapping: 3.432700 ms MarkObjects: 37.949800 ms  DeleteObjects: 0.287000 ms)
+
+[PEV2] encode: written=5, removedStale=5
+[PEV2] Saved pre-migration chart backup: D:\Project\pev-noise-acceptance-20270102-final\legacy-v21\level.adofai.pev3-migration.bak
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+[PEV2] decoration params: 27 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184482.
+Total: 52.561600 ms (FindLiveObjects: 12.448500 ms CreateObjectMapping: 2.500700 ms MarkObjects: 37.358500 ms  DeleteObjects: 0.253400 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+[PEV2] decoration params: 27 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184491.
+Total: 51.366100 ms (FindLiveObjects: 9.976400 ms CreateObjectMapping: 1.645200 ms MarkObjects: 39.568300 ms  DeleteObjects: 0.175700 ms)
+
+[PEV2] encode: written=5, removedStale=5
+System.IO.IOException: PEV migration backup failed; chart was not written: 当文件已存在时，无法创建该文件。 ---> System.IO.IOException: 当文件已存在时，无法创建该文件。
+  at System.IO.FileSystem.MoveFile (System.String sourceFullPath, System.String destFullPath) [0x00013] in <d49d4cb128564ee1b54a84338c98d353>:0 
+  at System.IO.File.Move (System.String sourceFileName, System.String destFileName) [0x0007e] in <d49d4cb128564ee1b54a84338c98d353>:0 
+  at PEV.Loading.ChartSave.Write (System.String path, System.String text, System.Text.Encoding encoding) [0x000a8] in <f618959aa32a46eea37dd9517d6b4f20>:0 
+   --- End of inner exception stack trace ---
+  at PEV.Loading.ChartSave.Write (System.String path, System.String text, System.Text.Encoding encoding) [0x000db] in <f618959aa32a46eea37dd9517d6b4f20>:0 
+  at (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.scnEditor.SaveLevel_Patch2(scnEditor)
+Failed saving at path D:\Project\pev-noise-acceptance-20270102-final\legacy-v21\legacy-backup-fail.adofai: PEV migration backup failed; chart was not written: 当文件已存在时，无法创建该文件。
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+[PEV2] decoration params: 27 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184527.
+Total: 66.533600 ms (FindLiveObjects: 14.211500 ms CreateObjectMapping: 2.290800 ms MarkObjects: 49.813700 ms  DeleteObjects: 0.217300 ms)
+
+[PEV2] encode: written=5, removedStale=5
+Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
+[PEV2] decoration params: 27 added to AddDecoration
+[PEV2] decoration params: 4 added to AddParticle
+[PEV2] decoration params: 4 added to AddText
+[PEV2] decoration params: 4 added to AddObject
+[PEV2] published 12 event types to the editor
+Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184530.
+Total: 62.384000 ms (FindLiveObjects: 11.547900 ms CreateObjectMapping: 1.546800 ms MarkObjects: 49.113100 ms  DeleteObjects: 0.175700 ms)
+

@@ -1,0 +1,133 @@
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/MonoBleedingEdge/etc'
+Input System module state changed to: Initialized.
+[Physics::Module] Initialized fallback backend.
+[Physics::Module] Id: 0xdecafbad
+Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58/A Dance of Fire and Ice_Data/UnitySubsystems
+GfxDevice: creating device client; kGfxThreadingModeThreaded
+Direct3D:
+    Version:  Direct3D 11.0 [level 11.1]
+    Renderer: Intel(R) Arc(TM) B370 GPU (ID=0xb081)
+    Vendor:   Intel
+    VRAM:     18413 MB
+    Driver:   32.0.101.8509
+Begin MonoManager ReloadAssembly
+
+
+[Manager] Injection...
+[Manager] Initialize.
+[Manager] Version: 0.33.0.0.
+[Manager] OS: Microsoft Windows NT 10.0.26200.0 AMD64.
+[Manager] Net Framework: 4.0.30319.42000.
+[Manager] Unity Engine: 6000.3.251.
+[Manager] Game: A Dance of Fire and Ice.
+[Manager] IsSupportOnSessionStart: False.
+[Manager] IsSupportOnSessionStop: False.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58\Mods.
+[Manager] Injection successful.
+- Loaded All Assemblies, in  0.545 seconds
+- Finished resetting the current domain, in  0.002 seconds
+[Physics::Module] Selected backend.
+[Physics::Module] Name: PhysX
+[Physics::Module] Id: 0xf2b8ea05
+[Physics::Module] SDK Version: 4.1.2
+[Physics::Module] Integration Version: 1.0.0
+[Physics::Module] Threading Mode: Multi-Threaded
+<RI> Initializing input.
+<RI> Input initialized.
+UnloadTime: 0.480800 ms
+[Manager] Starting.
+[Manager] Parsing mods.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-Probe-2fa5adbc95264b5186a1e38f3b8c9d58\Mods\PEV.GameProbe\Info.json'.
+[Manager] Sorting mods.
+[Manager] Loading mods.
+[PEV.GameProbe] Version '1.0.0'. Loading.
+[PEV.GameProbe] Active.
+[PEV.GameProbe] Loading time 0.02 s.
+[Manager] FINISH. SUCCESSFUL LOADED 1/1 MODS.
+
+
+Startup: GetPlatform
+Startup: Setting platform to Windows.
+Startup: DetermineAppLocation
+Startup: isInSteamLibrary: False
+Startup: SetBuildDateAndCommit
+Startup: Version r152, (3e8c565, 2026/12/20 12:36 PM)
+Startup: SetLocale
+Startup: LoadSaveData
+Startup: SetupSystems
+setting language to: English
+Startup: Initialize Steam SDK
+Has license for 1977570: True
+Has license for 2016430: False
+Has license for 0: False
+Startup: FixResolution
+Startup: SetupLevelEventsInfo
+Startup: SetSettings
+Startup: ForceResolutionOnLofi
+Startup: LoadCalibration
+Startup: SetupSfxHandler
+Startup: GetSteamBranch
+Startup: SetupDLCs
+Startup: DLCManagers count: 3
+Startup: DLC: CheckUpToDate
+Startup: Releases.buildCommit: 3e8c565, Neo Cosmos buildCommit: 3e8c565, upToDate: True
+Startup: Neo Cosmos: owns True, installed True
+Startup: CacheShaderPropertyIDs
+Startup: DeleteTempUnzippingFolder
+Startup: Setup Discord
+Initializing Discord: InternalError
+Discord was not initialized: Discord.ResultException: InternalError
+  at Discord.Discord..ctor (System.Int64 clientId, System.UInt64 flags) [0x00343] in <5c568f80277b4d1ab011fab77e1b720e>:0 
+  at DiscordController.OnEnable () [0x0001f] in <162256db7a5c4444800322fe606d4c38>:0 
+Startup: Give Steam Achievements
+Startup: Rewired Init
+Startup: RDInput Setup
+Mods detected! Disabling exception capturing
+Startup: Setup Loading Screen
+Startup: ADOStartup done!
+[Manager] Spawning.
+Go to Menu
+Startup: Setup Audio Settings
+Startup: Setup Audio Settings End 
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 2.821100 ms
+Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
+Total: 24.983900 ms (FindLiveObjects: 4.699200 ms CreateObjectMapping: 1.522100 ms MarkObjects: 15.709900 ms  DeleteObjects: 3.052200 ms)
+
+Shader.WarmupAllShaders ();
+Shader warmup: 125 shaders 1373 combinations 0.152s
+Skipping audio break checking. Detected delta time: 1.122759
+Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
+UnloadTime: 33.701000 ms
+Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
+Total: 55.827300 ms (FindLiveObjects: 0.855900 ms CreateObjectMapping: 0.802700 ms MarkObjects: 51.912200 ms  DeleteObjects: 2.256100 ms)
+
+Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
+Total: 29.262300 ms (FindLiveObjects: 2.110400 ms CreateObjectMapping: 0.896100 ms MarkObjects: 22.082600 ms  DeleteObjects: 4.172800 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 165013.
+Total: 54.687100 ms (FindLiveObjects: 7.962800 ms CreateObjectMapping: 3.569500 ms MarkObjects: 42.973000 ms  DeleteObjects: 0.181400 ms)
+
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1 unused Assets to reduce memory usage. Loaded Objects now: 165108.
+Total: 59.613300 ms (FindLiveObjects: 8.878300 ms CreateObjectMapping: 3.498000 ms MarkObjects: 46.986700 ms  DeleteObjects: 0.249900 ms)
+
+Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 3 unused Assets to reduce memory usage. Loaded Objects now: 165014.
+Total: 56.803900 ms (FindLiveObjects: 11.731200 ms CreateObjectMapping: 1.606400 ms MarkObjects: 43.229000 ms  DeleteObjects: 0.236900 ms)
+
+Unzip: Extracting to existing empty directory at 'D:\Project\pev-ingame-evidence-20270102-final\vanilla-return-unpack-plain'.
+Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
+Unloading 1 unused Assets to reduce memory usage. Loaded Objects now: 165092.
+Total: 53.577300 ms (FindLiveObjects: 8.204400 ms CreateObjectMapping: 1.419800 ms MarkObjects: 43.725100 ms  DeleteObjects: 0.227500 ms)
+
+[Manager] Destroying when exit.
+[Physics::Module] Cleanup current backend.
+[Physics::Module] Id: 0xf2b8ea05
+Input System module state changed to: ShutdownInProgress.
+Input System polling thread exited.
+Input System module state changed to: Shutdown.

@@ -1,0 +1,39 @@
+START star-invert-flat
+PASS editor ready
+PASS NoiseField registered
+PASS native target created
+target_type=scrVisualDecoration tag=shape_star
+sprite= bounds=(2.56, 2.56, 0.20)
+PASS NoiseField row added
+PASS noise-pixel-star-invert-flat mutation available (pev.noise-field)
+noise-pixel-star-invert-flat set shape=Mask
+noise-pixel-star-invert-flat set maskTag=shape_star
+noise-pixel-star-invert-flat set invert=true
+noise-pixel-star-invert-flat set emitterTag=
+noise-pixel-star-invert-flat set maskThreshold=0.5
+noise-pixel-star-invert-flat set coastWidth=0.05
+noise-pixel-star-invert-flat set outlineWidth=0.01
+noise-pixel-star-invert-flat set animationSpeed=0
+nf_tag_after_set=
+nf_decorationImage=
+PASS NoiseField decorationImage is empty
+PASS NoiseField live tag has no token
+PASS NoiseField params updated
+decoration_rows=1
+alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
+PASS orthographic game camera available for pixel comparison
+PASS NoiseField native provider module loaded
+pixel_provider=PEV.Events.NoiseField.NoiseFieldModule package=pev.noise-field compute=NoiseFieldCoverage shaders=10 shader_names=Hidden/PEV/PEVNoise_000_capture|Hidden/PEV/PEVNoise_000_nocapture|Hidden/PEV/PEVNoise_001_capture|Hidden/PEV/PEVNoise_001_nocapture|Hidden/PEV/PEVNoise_010_capture|Hidden/PEV/PEVNoise_010_nocapture|Hidden/PEV/PEVNoise_011_capture|Hidden/PEV/PEVNoise_011_nocapture|Hidden/PEV/PEVNoise_100_disabled|Hidden/PEV/PEVNoise_101_disabled loaded_packages=pev.noise-field DisableV15Features=True camera=Camera size=960x540 mode=star-invert-flat
+PASS NoiseField compute shader available
+PASS NoiseField render shader variants available
+pixel_layers=PEV.NF.Layer.1:on
+PASS NoiseField preview GPU layer is active (no missing preview)
+PASS baseline(off)/frame(on) captured in the same rendered frame=4224
+pixel_png_baseline=D:\Project\pev-noise-acceptance-20270102-final\star-invert-flat-baseline.png
+pixel_png_frame=D:\Project\pev-noise-acceptance-20270102-final\star-invert-flat.png
+pixel_png_diff=D:\Project\pev-noise-acceptance-20270102-final\star-invert-flat-diff.png
+pixel_changed_total=4831/518400 unstable_baseline_pixels=0 channel_threshold=8
+PASS NoiseField changed pixels > 0 (baseline off vs frame on)
+pixel_counts=mode=star-invert-flat masked=False outside=False text=False total_changed=4831 threshold_gt=24
+PASS unmasked changed pixels 4831 > 24
+DONE

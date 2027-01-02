@@ -1,0 +1,15 @@
+START vanilla
+PASS editor initialized
+PASS native comment retained
+PASS native undo
+PASS no extra root inserted
+files=main.adofai
+edit events=1;decos=0;catalog=57;audio=0.5;time=1;orthographic=5
+edit hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+PASS play mode entered
+play events=1;decos=0;catalog=57;audio=0.5;time=1;orthographic=5
+play hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+PASS play mode exited
+back events=1;decos=0;catalog=57;audio=0.5;time=0;orthographic=5
+back hitMargins=XPerfect,XPerfect,PerfectMinus,VeryLate
+DONE

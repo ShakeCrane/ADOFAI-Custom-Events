@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "release": "2.0.0",
+  "source": "dist/release-2.0.0 actual .event archives",
+  "origin": "SYNTHETIC old-format fixture derived from actual dist/release-2.0.0 package fingerprints; NOT saved by the old runtime. Carriers are generated in the documented v2 pev2:/@PEV2 formats.",
+  "lockFormat": "v2.0.0 locks: packageId/version/file; native packages carry assembly sha256, script packages are unhashed",
+  "packages": [
+    {
+      "packageId": "pev.black-hole",
+      "file": "BlackHole.event",
+      "version": "2.0.0",
+      "sha256": "25BD1A73415D42FC8FCF6D2B73673F1141D566390763E8F4013FE211B254A1BD",
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.camera-warp",
+      "file": "CameraWarp.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.color-grading",
+      "file": "ColorGrading.event",
+      "version": "2.0.0",
+      "sha256": "B9AB96CD5A08192BC6FF8F339C08BC1757FF7080894217E951ECE63E779A0B1D",
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.noise-field",
+      "file": "NoiseField.event",
+      "version": "2.0.0",
+      "sha256": "51AB81EA14567F267782F0A5290FF4687F29C681C7532772300136D2E127EC35",
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.pulse",
+      "file": "Pulse.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.screen-shake",
+      "file": "ScreenShake.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": null
+    },
+    {
+      "packageId": "pev.video",
+      "file": "Video.event",
+      "version": "2.0.0",
+      "sha256": "AA11A25841DC21936767807E7502C5A4B1877E8F25E23B94A1806765970D0434",
+      "contentSha256V1": null
+    }
+  ]
+}

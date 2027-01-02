@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "release": "2.1.0",
+  "source": "dist/release-2.1.0 actual .event archives",
+  "origin": "SYNTHETIC old-format fixture derived from actual dist/release-2.1.0 package fingerprints; NOT saved by the old runtime. Carriers are generated in the documented v2 pev2:/@PEV2 formats.",
+  "lockFormat": "v2.1.0 locks: packageId/version/file + contentSha256V1 for every package; native packages also carry old assembly sha256",
+  "packages": [
+    {
+      "packageId": "pev.black-hole",
+      "file": "BlackHole.event",
+      "version": "2.0.0",
+      "sha256": "B3CEB52E5282B41E688AB7123E62705A2DE371F2CF7DEB12EFC978C1F569D7B8",
+      "contentSha256V1": "4D3F620BD8C766437D14680F65E3C6C6226024B63DE37AA1A14C46E71B544526"
+    },
+    {
+      "packageId": "pev.camera-warp",
+      "file": "CameraWarp.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": "1D918A55FB54DD0B029B7E88FC7E08AB28F026AB93EDDE6F78E1E72B472D1C66"
+    },
+    {
+      "packageId": "pev.color-grading",
+      "file": "ColorGrading.event",
+      "version": "2.0.0",
+      "sha256": "E6DB2127930ABD254560EF6423562C82ABA191B38509EE7B06D1C4B66A76E454",
+      "contentSha256V1": "A6A945962B7B2572518F99D67DD04A5ECBA5C521542766D77E440AEAB19965E6"
+    },
+    {
+      "packageId": "pev.noise-field",
+      "file": "NoiseField.event",
+      "version": "2.0.0",
+      "sha256": "FFCB1CD992E77862C63B9D569B45682000B11C9D6240570DD09AE6AA3D5B461E",
+      "contentSha256V1": "88BA4000443DAB750288AD0E4AFA29BDB959EC97D8D4A2A33051008F5C788AB8"
+    },
+    {
+      "packageId": "pev.pulse",
+      "file": "Pulse.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": "781F5515D2E0E131C66704495FD438684DAC6C59A369D116FB85C6B2BA564520"
+    },
+    {
+      "packageId": "pev.screen-shake",
+      "file": "ScreenShake.event",
+      "version": "2.0.0",
+      "sha256": null,
+      "contentSha256V1": "ADA11BF3C46271E2B9DE2BA83669F911B53DE252325BF129186776AC564AC8A7"
+    },
+    {
+      "packageId": "pev.video",
+      "file": "Video.event",
+      "version": "2.0.0",
+      "sha256": "58AAE6FCB5B4ABF5EA53F04D06C0074270202561151F7907B9FD9D977389CA12",
+      "contentSha256V1": "A4AE91ECC655F02854885D067AA05D148F05E49B9FEC21226ABC6E73AA1F0D63"
+    }
+  ]
+}

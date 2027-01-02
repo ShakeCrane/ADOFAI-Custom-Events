@@ -1,0 +1,102 @@
+START trust-revoke
+PASS editor ready
+PASS trust initial registered pev.black-hole
+PASS trust initial registered pev.camera-warp
+PASS trust initial registered pev.color-grading
+PASS trust initial registered pev.noise-field
+PASS trust initial registered pev.noise-field-state
+PASS trust initial registered pev.pulse
+PASS trust initial registered pev.screen-shake
+PASS trust initial registered pev.video
+PASS trust manifest pev.black-hole
+PASS trust initial row non-placeholder pev.black-hole
+PASS trust manifest pev.camera-warp
+PASS trust initial row non-placeholder pev.camera-warp
+PASS trust manifest pev.color-grading
+PASS trust initial row non-placeholder pev.color-grading
+PASS trust manifest pev.noise-field
+PASS trust initial row non-placeholder pev.noise-field
+PASS trust manifest pev.noise-field-state
+PASS trust initial row non-placeholder pev.noise-field-state
+PASS trust manifest pev.pulse
+PASS trust initial row non-placeholder pev.pulse
+PASS trust manifest pev.screen-shake
+PASS trust initial row non-placeholder pev.screen-shake
+PASS trust manifest pev.video
+PASS trust initial row non-placeholder pev.video
+PASS trust probe chart saved with native rows
+PASS trust probe chart has no withdrawn legacy carriers
+PASS trust store preloaded four native packages, got 4
+PASS trust record for pev.noise-field exists
+PASS target SHA-256 is 64-hex
+PASS target trusted before revoke
+PASS four native modules active before revoke, got 4
+PASS trusted-modules.json contains target before revoke
+trust_target_sha=0ED0E0F0F67B5ABE22FA0CEEE9E365865D0D9D74BEA5CC182FD49008FE63AD3F
+PASS TrustGate.Revoke(target) returns true
+PASS target untrusted in memory after revoke
+PASS three trust records remain after revoke
+PASS trusted-modules.json removes target after revoke
+trust_revoke_warning=True
+PASS revoked provider package is not active after reload
+PASS remaining three native modules stay active, got 3
+PASS revoked target queued exactly one pending request, got 1
+PASS pending request SHA equals revoked target
+PASS pending request knows current chart uses target
+PASS target still untrusted after reload
+PASS revoked NoiseField event types are not registered after reload
+PASS trusted event still registered after revoke reload: pev.black-hole
+PASS trusted event still registered after revoke reload: pev.camera-warp
+PASS trusted event still registered after revoke reload: pev.color-grading
+PASS trusted event still registered after revoke reload: pev.pulse
+PASS trusted event still registered after revoke reload: pev.screen-shake
+PASS trusted event still registered after revoke reload: pev.video
+PASS revoked row demoted to read-only placeholder pev.noise-field
+PASS revoked placeholder preserves UID pev.noise-field
+PASS revoked placeholder preserves payload version pev.noise-field
+PASS revoked row demoted to read-only placeholder pev.noise-field-state
+PASS revoked placeholder preserves UID pev.noise-field-state
+PASS revoked placeholder preserves payload version pev.noise-field-state
+PASS other native row remains live after partial revoke
+PASS trusted-modules.json stays without target after revoked reload
+trust_after_revoke=activeNative=3 pending=1 targetRegistered=false targetRows=2 placeholders
+PASS TrustGate.ApprovePermanently(PendingRequest) exists
+PASS one pending request available for reapproval
+PASS reapproval through TrustGate.ApprovePermanently succeeds
+PASS target trusted in memory after reapproval
+PASS pending queue empty after reapproval
+PASS four permanent trust records after reapproval
+PASS trusted-modules.json persists reapproved target
+trust_reapprove_path=PEV.Core.TrustGate.ApprovePermanently(PendingRequest) via reflection (same internal method as production prompt; no separate public reapprove API)
+PASS reapproved NoiseField package active in editor
+PASS all four native modules active after reapproval reload, got 4
+PASS event registered after reapproval: pev.black-hole
+PASS row recovered non-placeholder after reapproval pev.black-hole
+PASS UID preserved through revoke/reapprove cycle pev.black-hole
+PASS event registered after reapproval: pev.camera-warp
+PASS row recovered non-placeholder after reapproval pev.camera-warp
+PASS UID preserved through revoke/reapprove cycle pev.camera-warp
+PASS event registered after reapproval: pev.color-grading
+PASS row recovered non-placeholder after reapproval pev.color-grading
+PASS UID preserved through revoke/reapprove cycle pev.color-grading
+PASS event registered after reapproval: pev.noise-field
+PASS row recovered non-placeholder after reapproval pev.noise-field
+PASS UID preserved through revoke/reapprove cycle pev.noise-field
+PASS event registered after reapproval: pev.noise-field-state
+PASS row recovered non-placeholder after reapproval pev.noise-field-state
+PASS UID preserved through revoke/reapprove cycle pev.noise-field-state
+PASS event registered after reapproval: pev.pulse
+PASS row recovered non-placeholder after reapproval pev.pulse
+PASS UID preserved through revoke/reapprove cycle pev.pulse
+PASS event registered after reapproval: pev.screen-shake
+PASS row recovered non-placeholder after reapproval pev.screen-shake
+PASS UID preserved through revoke/reapprove cycle pev.screen-shake
+PASS event registered after reapproval: pev.video
+PASS row recovered non-placeholder after reapproval pev.video
+PASS UID preserved through revoke/reapprove cycle pev.video
+PASS target trusted after final reload
+PASS four trust records after final reload
+PASS trusted-modules.json contains target after final reload
+trust_after_reapprove=activeNative=4 pending=0 allEventsRegistered=true uidPreserved=true
+TRUST_REVOKE_DONE
+DONE

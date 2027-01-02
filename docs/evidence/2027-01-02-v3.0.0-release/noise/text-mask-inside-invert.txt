@@ -1,0 +1,52 @@
+START text-mask-inside-invert
+PASS editor ready
+PASS NoiseField registered
+PASS native target created
+target_type=scrTextDecoration tag=shape_text
+text_rect=960x540 font=100 canvas=WorldSpace
+PASS NoiseField row added
+PASS noise-pixel-text-mask-inside-invert mutation available (pev.noise-field)
+noise-pixel-text-mask-inside-invert set shape=Mask
+noise-pixel-text-mask-inside-invert set maskTag=shape_text
+noise-pixel-text-mask-inside-invert set invert=true
+noise-pixel-text-mask-inside-invert set emitterTag=
+noise-pixel-text-mask-inside-invert set maskThreshold=0.5
+nf_tag_after_set=
+nf_decorationImage=
+PASS NoiseField decorationImage is empty
+PASS NoiseField live tag has no token
+PASS NoiseField params updated
+PASS NoiseField native decoration found for mask
+PASS circle mask native decoration found
+mask_spriteMask enabled=True sprite= front=Default:2 back=Default:1
+nf_native_layer=Default:1
+PASS NoiseField native maskingTarget starts player-owned
+nf_maskingType=VisibleInsideMask nf_maskingTarget=mask_circle mask_scale=(100.00, 100.00) invert=True
+native_maskingTarget_shown=False
+native_maskingTarget_shown_when_Mask=True
+native_decorationImage_shown=True
+nf_decorationTag=<i>(无标签)</i> nf_gameObject=
+PASS decorationTag has no token
+decoration_rows=2
+alpha_shape=96x47 uv=(0.44, 0.46, 0.12, 0.10)
+PASS orthographic game camera available for pixel comparison
+PASS NoiseField native provider module loaded
+pixel_provider=PEV.Events.NoiseField.NoiseFieldModule package=pev.noise-field compute=NoiseFieldCoverage shaders=10 shader_names=Hidden/PEV/PEVNoise_000_capture|Hidden/PEV/PEVNoise_000_nocapture|Hidden/PEV/PEVNoise_001_capture|Hidden/PEV/PEVNoise_001_nocapture|Hidden/PEV/PEVNoise_010_capture|Hidden/PEV/PEVNoise_010_nocapture|Hidden/PEV/PEVNoise_011_capture|Hidden/PEV/PEVNoise_011_nocapture|Hidden/PEV/PEVNoise_100_disabled|Hidden/PEV/PEVNoise_101_disabled loaded_packages=pev.noise-field DisableV15Features=True camera=Camera size=960x540 mode=text-mask-inside-invert
+PASS NoiseField compute shader available
+PASS NoiseField render shader variants available
+pixel_layers=PEV.NF.Layer.1:on
+PASS NoiseField preview GPU layer is active (no missing preview)
+PASS baseline(off)/frame(on) captured in the same rendered frame=3996
+pixel_png_baseline=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside-invert-baseline.png
+pixel_png_frame=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside-invert.png
+pixel_png_diff=D:\Project\pev-noise-acceptance-20270102-final\text-mask-inside-invert-diff.png
+pixel_changed_total=2441/518400 unstable_baseline_pixels=0 channel_threshold=8
+PASS NoiseField changed pixels > 0 (baseline off vs frame on)
+PASS circular mask native sprite renderer available for pixel classification
+pixel_mask_geometry=center=561,270 radiusPx=27.213 radiusWorld=0.5039 marginPx=4 sprite= spriteBounds=(1.28, 1.28, 0.20) lossyScale=(1.00, 1.00, 1.00) rawMaskScale=(100.00, 100.00)
+PASS circular mask projects visibly into the 960x540 camera frame
+pixel_counts=mode=text-mask-inside-invert masked=True outside=False text=True invert=True inside_changed=1695 outside_changed=0 inside_unstable=0 outside_unstable=0 inside_total=1696 outside_total=515336 boundary_ignored=1368 threshold_gt=8
+PASS circular mask classification has both inside and outside pixels
+PASS inside-mask changed pixels 1695 > 8
+PASS outside-mask changed pixels are exactly zero, got 0
+DONE

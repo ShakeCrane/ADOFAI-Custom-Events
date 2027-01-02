@@ -1,0 +1,33 @@
+19:43:39.530  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+19:43:39.554  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-3bf5319fa9014acf9ad0a92932bdbf3a\Mods\PEV.Core\
+19:43:39.555  PEV.Host.ADOFAI services installed
+19:43:40.147  PEV.Core 3.0.0 ready
+19:43:47.273  decoration params: 27 added to AddDecoration
+19:43:47.275  decoration params: 4 added to AddParticle
+19:43:47.275  decoration params: 4 added to AddText
+19:43:47.276  decoration params: 4 added to AddObject
+19:43:47.282  published 12 event types to the editor
+19:43:48.481  encode: written=5, removedStale=5
+19:43:48.495  Saved pre-migration chart backup: D:\Project\pev-noise-acceptance-20270102-final\legacy-v20\level.adofai.pev3-migration.bak
+19:43:49.054  decoration params: 27 added to AddDecoration
+19:43:49.055  decoration params: 4 added to AddParticle
+19:43:49.055  decoration params: 4 added to AddText
+19:43:49.055  decoration params: 4 added to AddObject
+19:43:49.057  published 12 event types to the editor
+19:43:49.735  decoration params: 27 added to AddDecoration
+19:43:49.736  decoration params: 4 added to AddParticle
+19:43:49.736  decoration params: 4 added to AddText
+19:43:49.736  decoration params: 4 added to AddObject
+19:43:49.739  published 12 event types to the editor
+19:43:50.410  encode: written=5, removedStale=5
+19:43:51.072  decoration params: 27 added to AddDecoration
+19:43:51.073  decoration params: 4 added to AddParticle
+19:43:51.073  decoration params: 4 added to AddText
+19:43:51.073  decoration params: 4 added to AddObject
+19:43:51.076  published 12 event types to the editor
+19:43:51.696  encode: written=5, removedStale=5
+19:43:52.446  decoration params: 27 added to AddDecoration
+19:43:52.446  decoration params: 4 added to AddParticle
+19:43:52.446  decoration params: 4 added to AddText
+19:43:52.447  decoration params: 4 added to AddObject
+19:43:52.449  published 12 event types to the editor
