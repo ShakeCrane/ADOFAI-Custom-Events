@@ -23,5 +23,5 @@ PASS decorationTag has no token
 decoration_rows=2
 alpha_shape=96x91 uv=(0.06, 0.13, 0.88, 0.84)
 PASS camera available
-screenshot=D:\Project\pev-noise-evidence-20270106af\star-mask-outside.png
+screenshot=D:\Project\pev-noise-evidence-20270106ag\star-mask-outside.png
 DONE

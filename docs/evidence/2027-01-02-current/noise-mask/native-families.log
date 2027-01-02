@@ -26,7 +26,7 @@ Begin MonoManager ReloadAssembly
 [Manager] IsSupportOnSessionStop: False.
 [Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.566 seconds
+- Loaded All Assemblies, in  0.485 seconds
 - Finished resetting the current domain, in  0.002 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
@@ -36,7 +36,7 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.488400 ms
+UnloadTime: 0.512000 ms
 [Manager] Starting.
 [Manager] Parsing mods.
 [Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods\PEV.Core\Info.json'.
@@ -49,7 +49,7 @@ UnloadTime: 0.488400 ms
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.75 s.
+[PEV.Core] Loading time 0.62 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
 [PEV.NoiseProbe] Loading time 0.01 s.
@@ -101,21 +101,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 3.482800 ms
+UnloadTime: 2.508500 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70571.
-Total: 26.371300 ms (FindLiveObjects: 4.714800 ms CreateObjectMapping: 1.807200 ms MarkObjects: 17.227500 ms  DeleteObjects: 2.621300 ms)
+Total: 20.240800 ms (FindLiveObjects: 2.986500 ms CreateObjectMapping: 1.549900 ms MarkObjects: 12.692400 ms  DeleteObjects: 3.011600 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.162s
-Skipping audio break checking. Detected delta time: 1.246197
+Shader warmup: 125 shaders 1373 combinations 0.149s
+Skipping audio break checking. Detected delta time: 1.001699
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 36.775500 ms
+UnloadTime: 32.968200 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19024.
-Total: 66.750500 ms (FindLiveObjects: 0.779200 ms CreateObjectMapping: 0.540800 ms MarkObjects: 62.863000 ms  DeleteObjects: 2.567000 ms)
+Total: 64.582200 ms (FindLiveObjects: 0.608100 ms CreateObjectMapping: 0.247800 ms MarkObjects: 61.195800 ms  DeleteObjects: 2.530000 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49189.
-Total: 36.250000 ms (FindLiveObjects: 3.552100 ms CreateObjectMapping: 1.691800 ms MarkObjects: 24.617100 ms  DeleteObjects: 6.388300 ms)
+Total: 29.592900 ms (FindLiveObjects: 2.399600 ms CreateObjectMapping: 0.830700 ms MarkObjects: 22.016500 ms  DeleteObjects: 4.345600 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -124,5 +124,5 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 1 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 180853.
-Total: 73.218700 ms (FindLiveObjects: 13.289200 ms CreateObjectMapping: 3.235000 ms MarkObjects: 56.344800 ms  DeleteObjects: 0.349300 ms)
+Total: 67.540500 ms (FindLiveObjects: 12.868500 ms CreateObjectMapping: 2.651400 ms MarkObjects: 51.808800 ms  DeleteObjects: 0.211300 ms)
 
