@@ -471,14 +471,28 @@ namespace PEV.Model
                 return null;
             }
             if (string.Equals(type, "Text", StringComparison.Ordinal)) type = "LongString";
+            double? min = null, max = null;
+            foreach (string boundName in new[] { "min", "max" })
+            {
+                JToken token = obj[boundName];
+                if (token == null || token.Type == JTokenType.Null) continue;
+                if (token.Type != JTokenType.Integer && token.Type != JTokenType.Float)
+                { error = $"{owner.Id}: '{name}' {boundName} must be a scalar number"; return null; }
+                try
+                {
+                    double value = token.Value<double>();
+                    if (boundName == "min") min = value; else max = value;
+                }
+                catch { error = $"{owner.Id}: '{name}' {boundName} is outside the supported numeric range"; return null; }
+            }
 
             var p = new ParamSpec
             {
                 Name = name,
                 Type = type,
                 Default = UnwrapDefault(obj["default"]),
-                Min = obj.Value<double?>("min"),
-                Max = obj.Value<double?>("max"),
+                Min = min,
+                Max = max,
                 Unit = TrimOrNull(obj.Value<string>("unit")),
                 FileKind = TrimOrNull(obj.Value<string>("fileKind") ?? obj.Value<string>("fileType")),
                 Group = TrimOrNull(obj.Value<string>("group")),
