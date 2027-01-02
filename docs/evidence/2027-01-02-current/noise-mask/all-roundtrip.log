@@ -26,7 +26,7 @@ Begin MonoManager ReloadAssembly
 [Manager] IsSupportOnSessionStop: False.
 [Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.625 seconds
+- Loaded All Assemblies, in  0.422 seconds
 - Finished resetting the current domain, in  0.002 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
@@ -36,7 +36,7 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.492800 ms
+UnloadTime: 0.488200 ms
 [Manager] Starting.
 [Manager] Parsing mods.
 [Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-7f28c1ddd19c4f6ea857baf6770c8eb1\Mods\PEV.Core\Info.json'.
@@ -49,7 +49,7 @@ UnloadTime: 0.492800 ms
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.69 s.
+[PEV.Core] Loading time 0.58 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
 [PEV.NoiseProbe] Loading time 0.01 s.
@@ -67,7 +67,10 @@ Startup: LoadSaveData
 Startup: SetupSystems
 setting language to: English
 Startup: Initialize Steam SDK
-Has license for 1977570: True
+Failed to initialize steamworks: System.Exception: SteamApi_Init failed with NoSteamClient - error: Cannot create IPC pipe to Steam client process.  Steam is probably not running.
+  at Steamworks.SteamClient.Init (System.UInt32 appid, System.Boolean asyncCallbacks) [0x00110] in <89c79af9c9654818bc4a92ffff82cee5>:0 
+  at ADOFAI.SteamIntegration.SteamController.Init () [0x00000] in <162256db7a5c4444800322fe606d4c38>:0 
+Has license for 1977570: False
 Has license for 2016430: False
 Has license for 0: False
 Startup: FixResolution
@@ -101,21 +104,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.880000 ms
+UnloadTime: 3.646900 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70571.
-Total: 29.878300 ms (FindLiveObjects: 3.314200 ms CreateObjectMapping: 1.873500 ms MarkObjects: 22.157700 ms  DeleteObjects: 2.532500 ms)
+Total: 20.717000 ms (FindLiveObjects: 2.807100 ms CreateObjectMapping: 1.517400 ms MarkObjects: 14.308300 ms  DeleteObjects: 2.083700 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.192s
-Skipping audio break checking. Detected delta time: 1.25183
+Shader warmup: 125 shaders 1373 combinations 0.144s
+Skipping audio break checking. Detected delta time: 1.020048
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 38.941700 ms
+UnloadTime: 28.420200 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19024.
-Total: 71.856100 ms (FindLiveObjects: 1.101500 ms CreateObjectMapping: 1.036900 ms MarkObjects: 66.831500 ms  DeleteObjects: 2.885600 ms)
+Total: 46.762200 ms (FindLiveObjects: 0.622200 ms CreateObjectMapping: 0.265700 ms MarkObjects: 44.041200 ms  DeleteObjects: 1.832600 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49189.
-Total: 33.705900 ms (FindLiveObjects: 3.223800 ms CreateObjectMapping: 1.981900 ms MarkObjects: 24.193900 ms  DeleteObjects: 4.305700 ms)
+Total: 24.271900 ms (FindLiveObjects: 2.024000 ms CreateObjectMapping: 0.792000 ms MarkObjects: 17.071800 ms  DeleteObjects: 4.383700 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -124,24 +127,24 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 1 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 180853.
-Total: 71.630900 ms (FindLiveObjects: 12.645300 ms CreateObjectMapping: 2.813300 ms MarkObjects: 55.973200 ms  DeleteObjects: 0.198700 ms)
+Total: 47.610100 ms (FindLiveObjects: 9.550300 ms CreateObjectMapping: 3.306900 ms MarkObjects: 34.580700 ms  DeleteObjects: 0.171700 ms)
 
 Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] published 9 event types to the editor
 Unloading 0 unused Assets to reduce memory usage. Loaded Objects now: 180187.
-Total: 68.794700 ms (FindLiveObjects: 13.396400 ms CreateObjectMapping: 2.781600 ms MarkObjects: 52.434200 ms  DeleteObjects: 0.182000 ms)
+Total: 49.033800 ms (FindLiveObjects: 8.658500 ms CreateObjectMapping: 3.154300 ms MarkObjects: 37.044300 ms  DeleteObjects: 0.176000 ms)
 
-[PEV2] placed 'pev.camera-warp' uid=93041a5105ba4557b1450b217e5172b5 at floor 1
-[PEV2] placed 'pev.color-grading' uid=e8d0c9503583419f8e7f9ca0382a42f0 at floor 1
-[PEV2] placed 'pev.noise-field-state' uid=49d3bebb9d5440a28d45b9504189073d at floor 1
-[PEV2] placed 'pev.pulse' uid=c1060c8ddbc740f38c1bb3ea08e18970 at floor 1
-[PEV2] placed 'pev.screen-shake' uid=b99e2f155e3d40d3b579d194f3d640d3 at floor 1
+[PEV2] placed 'pev.camera-warp' uid=269f9815a82140459353a6ec0ba3c715 at floor 1
+[PEV2] placed 'pev.color-grading' uid=b0e1ac9046d64aacb6e08268c3613f4b at floor 1
+[PEV2] placed 'pev.noise-field-state' uid=1e5433e9bc0b433dae98686417fbfcab at floor 1
+[PEV2] placed 'pev.pulse' uid=ce998ddda5d546a7af9a01eff364945b at floor 1
+[PEV2] placed 'pev.screen-shake' uid=e9c7241d36dd43f29c44ff7c9601804e at floor 1
 [PEV2] encode: written=5, removedStale=5
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] published 9 event types to the editor
 Unloading 56 unused Assets to reduce memory usage. Loaded Objects now: 180377.
-Total: 73.634800 ms (FindLiveObjects: 11.351400 ms CreateObjectMapping: 2.003900 ms MarkObjects: 59.994500 ms  DeleteObjects: 0.284200 ms)
+Total: 62.295400 ms (FindLiveObjects: 9.754400 ms CreateObjectMapping: 1.391000 ms MarkObjects: 50.900700 ms  DeleteObjects: 0.248800 ms)
 
 [PEV2] encode: written=5, removedStale=5

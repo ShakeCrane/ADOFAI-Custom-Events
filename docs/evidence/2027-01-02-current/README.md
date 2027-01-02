@@ -1,13 +1,13 @@
-# 2027-01-02 当前候选 ac 的隔离实机证据
+# 2027-01-02 当前候选 ad 的隔离实机证据
 
-对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`701033e`**（包含 `252637c` notices 白名单与 ZIP 精确校验、`a99cf13` Choice 发布前预算预检/逐包隔离、`5374da7` FloatPair/showIf/hideIf/order/hidden 安全校验、`1187317` Studio/pack_event/Core 严格参数与条件一致性、r152 主机枚举目录、pack_event 收集白名单、Studio buildNative Host 引用，以及 `701033e` 直接 Choice/fallback Enum 归一）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106ac` 是运行目录标签，不是采集日期。  
-候选：`PEV.Core-3.0.0.zip` SHA-256 **`A5987220B39A1EFC1FA576DCE96258EE9CFAB14E5C677491A677E9A12EBB9BB2`**，`PEV.Studio-3.0.0.zip` SHA-256 **`127B62257572C22EEBE7B4FEFD46C193BA2A4B63B90533C00F937A9A63D7F942`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
+对象：`D:\Project\ADOFAI-Custom-Events`。源码/模板/规范提交 **`d08f52e`**（包含 `d08f52e` 用游戏原始元数据重生 r152 枚举目录、限制歧义简单名、严格解析 unit/group/fileKind/hideNative 等元数据、校验装饰原生数值条件、恢复 pack_event 任意资源布局兼容并强化密钥/隐藏属性排除、补契约正文/四语 README/AI 规范；此前 `252637c`–`701033e` 的 notices/Choice 预算/参数安全/工具链一致性修复保留）。目录名为实际采集日期 2027-01-02（Asia/Shanghai）；原始日志里的 `…20270106ad` 是运行目录标签，不是采集日期。  
+候选：`PEV.Core-3.0.0.zip` SHA-256 **`3D2249918944AAC010F0A1868F715EB3A6CE9C6ECA69B893CB91679DD4A432B2`**，`PEV.Studio-3.0.0.zip` SHA-256 **`A820638E806CAA8F280464BB42513890B8A840887DD4D0F6D6E9BCF5EF16632C`**。全部 9 个构件哈希见 [release-SHA256SUMS.txt](./release-SHA256SUMS.txt)。构建日志见 [candidate-build.txt](./candidate-build.txt)。
 
-从干净的 `701033e` 以 `tools/build_release.py` 构建（构建器自动清理被忽略的 `bin/obj`、事件 `runtime` 与 `studio/dist`、从 lockfile `npm ci` 还原 `node_modules`、复核打包出的 Jint/Acornima SHA-256、Core/Studio notices 精确白名单、Studio 内嵌 host-enums.json 与 AI 规范逐字节校验）到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/v/w/x/y/z/aa/ab 的外部候选目录不在 Git 中；其历史证据提交保留在 Git 历史。
+从干净的 `d08f52e` 以 `tools/build_release.py` 构建（构建器自动清理被忽略的 `bin/obj`、事件 `runtime` 与 `studio/dist`、从 lockfile `npm ci` 还原 `node_modules`、复核打包出的 Jint/Acornima SHA-256、Core/Studio notices 精确白名单、Studio 内嵌 host-enums.json 与 AI 规范逐字节校验）到候选目录；随后用加固后的 `--replace` 重建 `dist/release-3.0.0`，Core ZIP、Studio ZIP、事件包与 `SHA256SUMS.txt` 与候选目录一致。构建前后工作树干净。旧候选 u/w/x/y/z/aa/ab/ac 的历史证据提交保留在 Git 历史；候选 v 只有外部构建、无历史证据提交；所有外部候选目录不在 Git 中。
 
 ## 结果（本目录可复验）
 
-- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`；本次调用观察到的退出码 0 来自运行命令，归档报告文件本身不含退出码。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 ac 本次首跑即通过 9 模式；**历史注意**：更早的候选 y 第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因后续候选通过就视为关闭。
+- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`；本次调用观察到的退出码 0 来自运行命令，归档报告文件本身不含退出码。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 ad 本次首跑即通过 9 模式；**历史注意**：更早的候选 y 第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因后续候选通过就视为关闭。
 - `noise-mask/all-loaded.txt` 与 `.log`：7 包 / 8 个官方事件全部注册；官方含 `Enum:Ease`、`Choice`、`File` 的原生参数均成功发布（日志无 `publish failed` / 类型拒绝）；`DONE`。
 - `noise-mask/all-roundtrip.txt` 与 `.log`：8 个事件插入 → 保存 → 重开 → 逐个存活 → 导出 `main.adofai` + 7 个事件包，`DONE`。保存谱与导出谱为 `all-roundtrip-level.adofai`、`all-roundtrip-export-main.adofai`。
 - `noise-mask/native-families.txt` 与 `.log`：AddText / AddParticle / AddObject 的自定义 `probeParam` key 注入真实 `GCS.levelEventsInfo`，`DONE`。
