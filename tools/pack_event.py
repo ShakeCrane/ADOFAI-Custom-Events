@@ -460,8 +460,8 @@ def collect_files(src_dir: str) -> dict[str, str]:
                 lower in sensitive_names or lower.startswith("unity_lic") or
                 (not lower.endswith(image_suffixes) and lower.startswith((
                     "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519",
-                    "private_key", "private-key", "client_secret", "service_account", "service-account",
-                    "credentials", "token_", "token."))))
+                    "private_key", "private-key", "client_secret", "client-secret", "service_account", "service-account",
+                    "credentials", "token_", "token.", "api_token", "api-token"))))
 
     def visible(info: os.stat_result) -> bool:
         return not (getattr(info, "st_file_attributes", 0) & hidden_mask)

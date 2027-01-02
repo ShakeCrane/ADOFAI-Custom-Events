@@ -55,7 +55,7 @@ All project names are short stable strings. `revision` is the opaque string retu
 
 When PEV Studio/MCP is unavailable but the repository or Studio package is present:
 
-- Read `docs/AI-EVENT-SPEC.md` in the repository (in a Studio package it is `PEV.Studio/AI-EVENT-SPEC.md`) and `studio/README.md` (bundled at `PEV.Studio/studio/README.md`) as the authoritative text.
+- Read `docs/AI-EVENT-SPEC.md` in the repository (in a Studio package it is `PEV.Studio/AI-EVENT-SPEC.md`) and `studio/README.md` (bundled at `PEV.Studio/README.md`) as the authoritative text.
 - Author `.event` source files as a folder: `manifest.json`, `script/main.js` (or `src/*.cs` for native), `assets/`, optional docs/icon.
 - Validate and pack with the bundled Python packer:
   ```powershell

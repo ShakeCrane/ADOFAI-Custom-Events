@@ -23,6 +23,9 @@ def main() -> int:
             return 1
         shutil.rmtree(target)
     shutil.copytree(source, target, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    root_license = source.parent.parent / "LICENSE"
+    if root_license.is_file():
+        shutil.copyfile(root_license, target / "LICENSE")
     print(f"installed: {target}")
     return 0
 

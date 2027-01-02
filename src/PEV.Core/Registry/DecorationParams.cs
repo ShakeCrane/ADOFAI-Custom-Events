@@ -427,8 +427,8 @@ namespace PEV.Registry
                         double actualNumber = Convert.ToDouble(raw, CultureInfo.InvariantCulture);
                         if (double.IsNaN(actualNumber) || double.IsInfinity(actualNumber)) return false;
                         float actualFloat = (float)actualNumber;
-                        float tolerance = 1e-6f * Math.Max(1f, Math.Max(Math.Abs(actualFloat), Math.Abs(expectedFloat)));
-                        return Math.Abs(actualFloat - expectedFloat) <= tolerance;
+                        float tolerance = Math.Max(1e-6f * Math.Max(Math.Abs(actualFloat), Math.Abs(expectedFloat)), float.Epsilon);
+                        return Math.Abs(actualFloat - expectedFloat) < tolerance;
                     }
                     catch { return false; }
                 }

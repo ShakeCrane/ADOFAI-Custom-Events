@@ -42,7 +42,7 @@ python tools/build_release.py --game-dir "<your ADOFAI install folder>"
 python tools/test_v2_suite.py
 ```
 
-The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages, and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. See [Build & test notes](#build--test-notes) for details.
+The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages, and `SHA256SUMS.txt` into `dist/release-3.0.0/` from a clean tree. See [Toolbox & docs](#toolbox--docs) for details.
 
 ## How PEV fits together
 
@@ -51,7 +51,7 @@ The release entry builds Core ZIP, Studio ZIP, seven official `.event` packages,
 </p>
 
 - **Lean, feature-free core** — storage, UIDs, loading, trust isolation, lifecycle, and minimal arbitration. Every concrete effect lives in its own `.event`; nothing is hard-coded into `PEV.Core`.
-- **Native first** — actions live on native tile events; decorations attach to native `AddDecoration` / `AddParticle` / `AddText` / `AddObject` rows so drag, transform, depth, duplication, undo/redo, and export come from the game itself.
+- **Native first** — actions live on native tile events; decorations attach to native `AddDecoration` / `AddParticle` / `AddText` / `AddObject` rows so drag, transform, depth, duplication, undo/redo, and export come from the game itself. (Current in-game evidence covers `AddDecoration` rows; the other three families' metadata injection is tested separately — see KNOWN-ISSUES.)
 - **Clean for players** — a single `pev3:` carrier token lives in native `tag` and is stripped from inputs, lists, names, and tags. Missing packages stay as lossless read-only records.
 - **Stable developer language** — the [Translator Contract](./docs/TRANSLATOR-CONTRACT.md) is additive-only; game-specific adaptation sits in `PEV.Host.ADOFAI`.
 - **Two tiers** — `script` (Jint JS, zero prompt) for most effects; `native` / `hybrid` C# when real GPU, audio, editor, or object capabilities are required.

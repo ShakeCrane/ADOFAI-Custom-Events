@@ -9,7 +9,7 @@ Authoritative full spec: `docs/AI-EVENT-SPEC.md`; highest contract: `docs/TRANSL
 ## Two carrier kinds
 
 - `kind:"action"` — lives on a tile floor; persisted as an `EditorComment` row whose comment begins `@PEV2 ` followed by JSON. Good for triggered camera/audio/rule effects. `angleOffset` (if declared) must be `Float`.
-- `kind:"decoration"` — lives as a native decoration row; default `decoration.nativeType` is `AddDecoration`, optional `AddParticle`/`AddText`/`AddObject` (exact case). Payload is a trailing `pev3:<base64url>` token in native `tag`; `decoration.defaultTag` MUST be `""` or omitted. `decorationImage`/`maskingTarget`/`eventType`/`floor`/`active`/`visible`/`locked`/`selectTarget` and names starting `__pev` are reserved; `maskingTarget`/`decorationImage` additionally reserved on decorations. Do NOT add custom `groups` to decoration manifests (native family uses its own groups).
+- `kind:"decoration"` — lives as a native decoration row; default `decoration.nativeType` is `AddDecoration`, optional `AddParticle`/`AddText`/`AddObject` (exact case). Payload is a trailing `pev3:<base64url>` token in native `tag`; `decoration.defaultTag` MUST be `""` or omitted. `eventType`/`floor`/`active`/`visible`/`locked`/`selectTarget`/`__pevUid` and names starting `__pev` are reserved on all events; `decorationImage` and `maskingTarget` are additionally reserved on decorations. Do NOT add custom `groups` to decoration manifests (native family uses its own groups).
 
 ## Tiers
 
@@ -35,16 +35,16 @@ Multi-event packages use `"events":[{...}]`; top-level event fields may be share
 
 Manifest parameter types (only these plus `Enum:<Name>`): `Float`, `Int`, `Rating`, `Bool`, `String`, `LongString` (`Text` legacy alias), `Color`, `Choice`, `Enum:<Name>`, `Tile`, `Vector2`, `FloatPair`, `File`, `Note`.
 
-- `Float`: finite Single-range number; `min/max` allowed only here/FloatPair (finite Single range); `Unit` string.
+- `Float`: finite Single-range number; `min/max` finite Single range; `unit` string.
 - `Int`: exact JSON integer in Int32; `min/max` exact Int32.
 - `Rating`: finite number that host `Convert.ToInt32` can round into Int32; `min/max` exact Int32.
 - `Bool`: boolean.
 - String/LongString/Color/File: strings. `File` always gets host `fileType` (fileKind, default Audio). Studio additionally checks hex color and safe chart-relative paths.
-- `Vector2`: `[x,y]` finite numbers; min/max rejected.
-- `FloatPair`: `[a,b]` finite numbers; **default is required**; min/max finite Single range.
+- `Vector2`: `[x,y]` two Single-range finite numbers; min/max rejected.
+- `FloatPair`: `[a,b]` two Single-range finite numbers; **default is required**; min/max finite Single range.
 - `Tile`: `[intOffset, "Start"|"ThisTile"|"End"]` exact case; bounds Int32.
 - `Choice`: 1..64 unique option keys matching `^[A-Za-z_][A-Za-z0-9_]{0,63}$`, not `value__`; default exactly matches a key. Options are strings or `{value,label}`; present non-null object `value` must be string (Core/pack ignore null/missing/empty entries; Studio flags them). No min/max. Process-wide dynamic enum budget is 4096 distinct (options order + labels); chart loader preflights per package and isolates over-budget packages without consuming slots. Order changes create a new type.
-- `Enum:<Name>`: exact member name or defined integer; numeric strings/floats/combinations rejected; default optional only if 0 is defined. Aliases `Ease`, `ParticleArcMode`; full names or assembly-qualified names supported; unqualified simple names are limited to stable allowlist (`DecPlacementType`, `LevelEventType`, `TileRelativeTo`, `DayOfWeek`) and duplicate full names (`System.ExceptionResource`/`Argument`) need assembly qualifier. Unknown/unresolved/non-enum rejected. Legacy unparseable AQN accepted only with valid options/default fallback Choice.
+- `Enum:<Name>`: exact member name or defined integer; numeric strings/floats/combinations rejected; default optional only if 0 is defined. Aliases `Ease`, `ParticleArcMode`; full names or assembly-qualified names supported; unqualified simple names are limited to stable allowlist (`DecPlacementType`, `LevelEventType`, `TileRelativeTo`, `DayOfWeek`) and duplicate full names (`System.ExceptionResource`/`System.ExceptionArgument`) need assembly qualifier. Unknown/unresolved/non-enum rejected. Legacy unparseable AQN accepted only with valid options/default fallback Choice.
 - `Note`: read-only localized banner; uses `text`/`note` locale map; no runtime value.
 
 Ordering/metadata: `order` Int32 or null; `hidden` boolean or null; `unit`/`group`/`fileKind`/`fileType` string or null. Malformed types are manifest errors.

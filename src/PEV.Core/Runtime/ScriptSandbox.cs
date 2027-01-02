@@ -64,7 +64,6 @@ namespace PEV.Runtime
             private int _budgetMs;
             private bool _useThreadCpu = Environment.OSVersion.Platform == PlatformID.Win32NT;
             private long _cpuStart;
-            private int _checks;
 
             internal BudgetedTimeoutConstraint(int initialBudgetMs) => SetBudgetMs(initialBudgetMs);
 
@@ -80,7 +79,6 @@ namespace PEV.Runtime
             public override void Reset()
             {
                 _sw.Restart();
-                _checks = 0;
                 if (_useThreadCpu)
                 {
                     long now = ReadThreadCpuTicks();
@@ -98,9 +96,6 @@ namespace PEV.Runtime
                 long elapsed;
                 if (_useThreadCpu)
                 {
-                    // Query every 8th constraint callback; statement granularity stays tight
-                    // while avoiding a kernel transition on every single Jint statement.
-                    if ((++_checks & 7) != 0) return;
                     long now = ReadThreadCpuTicks();
                     if (now < 0) { _useThreadCpu = false; elapsed = _sw.ElapsedTicks; }
                     else elapsed = Math.Max(0, now - _cpuStart);
@@ -110,6 +105,26 @@ namespace PEV.Runtime
                 }
                 else elapsed = _sw.ElapsedTicks;
                 if (elapsed > _budgetTicks)
+                    throw new TimeoutException($"script execution exceeded {_budgetMs}ms budget");
+            }
+
+            internal void CheckFinal()
+            {
+                // A single long-running statement (e.g. JSON.stringify) may not invoke a
+                // Jint loop constraint at all. Re-check the full budget when the call
+                // returns so an over-budget invocation is still isolated.
+                if (_useThreadCpu)
+                {
+                    long now = ReadThreadCpuTicks();
+                    if (now >= 0)
+                    {
+                        if (now - _cpuStart > _budgetCpuTicks)
+                            throw new TimeoutException($"script execution exceeded {_budgetMs}ms CPU budget");
+                        return;
+                    }
+                    _useThreadCpu = false;
+                }
+                if (_sw.ElapsedTicks > _budgetTicks)
                     throw new TimeoutException($"script execution exceeded {_budgetMs}ms budget");
             }
 
@@ -187,6 +202,11 @@ namespace PEV.Runtime
                 opts.Strict(false);
                 opts.Constraints.Constraints.Add(_timeoutConstraint);
             });
+            // Jint exposes Atomics/SharedArrayBuffer; Atomics.wait blocks the host thread
+            // without consuming CPU or reaching a loop constraint. PEV scripts have no
+            // worker threads, so remove both blocking primitives from the sandbox.
+            _engine.SetValue("Atomics", JsValue.Undefined);
+            _engine.SetValue("SharedArrayBuffer", JsValue.Undefined);
 
             var host = new JsHostBridge(this);
             _engine.SetValue("__pevHost", host);
@@ -366,6 +386,7 @@ namespace PEV.Runtime
             args[0] = fnName;
             for (int i = 0; i < jsonArgs.Length; i++) args[i + 1] = jsonArgs[i] ?? "null";
             _engine.Invoke(fn, args);
+            _timeoutConstraint.CheckFinal();
             _warmedUp = true;
         }
 

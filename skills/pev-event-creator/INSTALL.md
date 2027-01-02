@@ -16,7 +16,7 @@ python scripts/install.py --target "$HOME/.claude/skills"
 # optional: python scripts/install.py --target <dir> --force
 ```
 
-The script copies the whole skill folder (including references) to `<target>/pev-event-creator` and refuses to overwrite unless `--force` is given.
+The script copies the whole skill folder (including references) to `<target>/pev-event-creator`, includes the project `LICENSE` (AGPLv3) from the repository/Studio root when present, and refuses to overwrite unless `--force` is given.
 
 ## Verify
 

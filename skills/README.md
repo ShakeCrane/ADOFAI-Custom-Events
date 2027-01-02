@@ -17,3 +17,5 @@ python PEV.Studio/skills/pev-event-creator/scripts/install.py --target "<your-sk
 ```
 
 See [`pev-event-creator/INSTALL.md`](./pev-event-creator/INSTALL.md). The four READMEs contain a short copy-paste prompt that asks an agent to install and use this skill; all technical detail lives inside the skill and its references.
+
+The skill is part of this AGPLv3 project; `install.py` copies the project `LICENSE` alongside the installed skill.

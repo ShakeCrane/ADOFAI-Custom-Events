@@ -634,6 +634,22 @@ namespace PEV.Core.Tests
             }
             Assert(!GameControlArbitratorHost.Instance.TryGetEffective("s11.counter", out _),
                 "disposing ScriptSandbox must clean its controls");
+            using (var blocked = new ScriptSandbox("com.test.sb.atomics",
+                "function onUpdate(ctx) { Atomics.wait({}, 0, 1, 200); }",
+                new FakePackageContext("com.test.sb.atomics"), CoreServices.Instance))
+            {
+                var fctx2 = new FrameContext(0.1, 1.0, 0.2, 0.016f, 0.016f, 0, 120f, 1f, false);
+                blocked.OnFrameUpdate(fctx2);
+                Assert(blocked.IsFaulted, "Atomics/SharedArrayBuffer blocking primitives must be disabled in the sandbox");
+            }
+            using (var blockedSab = new ScriptSandbox("com.test.sb.sab",
+                "function onUpdate(ctx) { var b = new SharedArrayBuffer(8); }",
+                new FakePackageContext("com.test.sb.sab"), CoreServices.Instance))
+            {
+                var fctx3 = new FrameContext(0.1, 1.0, 0.2, 0.016f, 0.016f, 0, 120f, 1f, false);
+                blockedSab.OnFrameUpdate(fctx3);
+                Assert(blockedSab.IsFaulted, "SharedArrayBuffer must be unavailable in the sandbox");
+            }
         }
 
         // ------------------------------------------------------------------
