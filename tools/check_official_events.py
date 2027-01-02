@@ -67,6 +67,14 @@ SOURCE_SPECS = [
         "note": "Withdrawn 2026-12-31 release kept under dist/withdrawn for forensics only. Current legacyContentSha256V1 lists reference these content fingerprints.",
     },
     {
+        "id": "release-3.0.0-20270102",
+        "status": "superseded-release",
+        "legacyEligible": True,
+        "rootKind": "repo",
+        "root": "dist/withdrawn/release-3.0.0-20270102",
+        "note": "Superseded public v3.0.0 NoiseField packages: AD095857 (released from 8c1e3b1 and retained through 1b627fe) and 68F18BB1 (b68a6bd mask-edge rebuild). Kept for legacy lock migration to the contact-visibility rebuild; only the package whose bytes changed is archived here.",
+    },
+    {
         "id": "release-3.0.0",
         "status": "current-candidate",
         "legacyEligible": False,

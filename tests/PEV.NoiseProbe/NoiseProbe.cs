@@ -26,6 +26,9 @@ namespace PEV.Tests
     ///   star-mask-inside, star-mask-outside, text-mask-inside, text-mask-outside, and their
     ///   "-invert" variants. Non-target modes assert camera RGB pixels by toggling the
     ///   NoiseField editor preview roots off/on without advancing the frame.
+    ///   rect-contact-inside/outside/normal read the final exported GPU field at the real
+    ///   UpdateContacts call boundary and assert hidden raw geometry creates no contacts,
+    ///   hover state or GPU touch ripples.
     /// </summary>
     public sealed partial class NoiseProbe : MonoBehaviour
     {
@@ -136,6 +139,11 @@ namespace PEV.Tests
                 string.Equals(_mode, "legacy-v21", StringComparison.Ordinal))
             {
                 yield return LegacyMigration();
+                yield break;
+            }
+            if (_mode.StartsWith("rect-contact-", StringComparison.Ordinal))
+            {
+                yield return RectContactMask();
                 yield break;
             }
 

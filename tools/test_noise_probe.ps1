@@ -23,7 +23,8 @@ param(
         'legacy-v20', 'legacy-v21',
         'star-mask-inside', 'star-mask-outside', 'star-mask-inside-invert',
         'text-mask-inside', 'text-mask-outside', 'text-mask-inside-invert',
-        'star-normal-flat', 'star-invert-flat', 'text-normal-flat'
+        'star-normal-flat', 'star-invert-flat', 'text-normal-flat',
+        'rect-contact-inside', 'rect-contact-outside', 'rect-contact-normal'
     ),
     [int] $TimeoutSeconds = 90,
     [string] $Legacy20Dir = '',
@@ -40,7 +41,8 @@ $supportedModes = @(
     'star-target', 'text-target', 'star-normal', 'star-normal-flat', 'star-invert', 'star-invert-flat',
     'text-normal', 'text-normal-flat', 'text-invert', 'text-invert-flat',
     'star-mask-inside', 'star-mask-outside', 'star-mask-inside-invert', 'star-mask-outside-invert',
-    'text-mask-inside', 'text-mask-outside', 'text-mask-inside-invert', 'text-mask-outside-invert'
+    'text-mask-inside', 'text-mask-outside', 'text-mask-inside-invert', 'text-mask-outside-invert',
+    'rect-contact-inside', 'rect-contact-outside', 'rect-contact-normal'
 )
 foreach ($mode in $Modes) {
     if ($supportedModes -notcontains $mode) {
@@ -160,13 +162,16 @@ function Run-ProbeMode([string] $mode) {
     # the probe itself asserts the old chart stayed byte-identical.
     $allowedBackupFailure = 'PEV migration backup failed; chart was not written'
     $knownHostNoise = 'Discord was not initialized: Discord.ResultException: InternalError'
+    # Isolated copies do not guarantee a running Steam client; ADOFAI logs this at startup
+    # and continues offline. The probe's DONE/PASS report remains the acceptance signal.
+    $knownSteamNoise = 'Failed to initialize steamworks: System.Exception: SteamApi_Init failed with NoSteamClient'
     $fatalPattern = '(^|\]\s*)FAIL\b|NullReferenceException|MissingReferenceException|MissingMethodException|TypeLoadException|HarmonyException|Unhandled exception|DOTWEEN .*NULL target|Exception:'
     $fatal = @()
     $expected = @()
     $hostNoise = @()
     foreach ($line in $logLines) {
         if ($line -match $fatalPattern) {
-            if ($line.Contains($knownHostNoise)) {
+            if ($line.Contains($knownHostNoise) -or $line.Contains($knownSteamNoise)) {
                 $hostNoise += $line
             } elseif (($mode -eq 'legacy-v20' -or $mode -eq 'legacy-v21') -and $line.Contains($allowedBackupFailure)) {
                 $expected += $line

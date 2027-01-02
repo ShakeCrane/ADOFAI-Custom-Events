@@ -142,3 +142,10 @@
 - 脚本聚合内存预算双计修复：新增内部 `IHostRuntime.PreviewSuspendScripts()`，在 `RuntimeHost.StartPlayback` / 编辑态 `CompileChart` 与 `EditorPreviewHost.Update(playing)` 进入试放时同步释放编辑器脚本预览沙盒并按需重建；`ScriptProcessBudget.Account` 改为按实际 `ReservedBytes` 记账，并为同步 `compileOnly: true` 沙盒提供最多 1 个临时编译余量槽位。
 - `VideoMediaConverter` 加固：Windows 下 `FindFfmpeg` 严格要求本地绝对盘符路径（拒绝相对、盘符相对及 UNC/设备路径）；`Dispose` 通过 `CancellationTokenSource` 立即取消排队等待。
 - `PEV.LegacyFingerprints-3.0.0.json` 的 `release-3.0.0` 条目同步至最终封存件，`test_official_events.py` 全部 26/26 通过。更新后门禁：Core **131**、Python **23**、Host **683**（+34 逃生口）、Studio ZIP **137** 项。
+
+## 2027-01-02 — NoiseField 触点以实际可见噪域为准（实现修正与旧锁兼容补齐，覆盖发布）
+
+- 语义澄清（不新增/删除公开接口）：`pev.noise-field` 的星球触点/悬停状态只跟随实际可见的噪域主体。原始区域与反转奇偶仍作为 CPU 候选，但必须在 `ApplyNativeMask → WarpActive → DilateRing → ExportMasks` 之后，从本帧最终导出的 `MainOutRt`（active `.r` / disabled `.a`）与 `AuxOutRt`（ready `.r/.g`）在星球视口像素确认可见主体；仅 outline/glow 外扩不算主体，读回失败 fail-closed。被遮罩裁掉或被位移移走的原始几何不再创建/刷新 `ContactSlot`、增加 `contactCount`、切换 hover shader 或产生 GPU touch ripple；已有触点在离开可见主体时仍按既有的 0.1s 淡出动画消退。
+- 渲染顺序：`BuildTouch` 移到第一次最终导出与 `UpdateContacts` 之后；它仍只写 `_AuxCompose.a`，有触点时再导出一次 `AuxOut` 供 hover shader 使用，无触点帧保留第一次导出。`ApplyNativeMask` 仍在 `WarpActive`/`DilateRing` 之前，后置 `ApplyNativeMaskFinal` 仍不调度，既有遮罩边缘重算像素语义不变。
+- 旧锁兼容补齐（只增不减）：`pev.noise-field` 新包的 `legacyContentSha256V1` 追加已公开 v3.0.0 包内容指纹 `3ED992FD…`（`AD095857…`，自 `8c1e3b1`/`1b627fe` 起公开）与 `9EC51B…`（`68F18BB1…`，`b68a6bd` 遮罩边缘重建包），`legacyAssemblySha256V1` 追加对应 `0ED0E0F0…` 与 `9FF219DE…`。历史资产留档在 `dist/withdrawn/release-3.0.0-20270102/`，作为 `release-3.0.0-20270102` legacyEligible 来源纳入指纹台账；官方事件基线随 legacy 列表新增而更新，不删改任何既有公开面。
+- 门禁更新：NoiseField 契约/模型测试 **10/10**；NoiseProbe 默认矩阵扩为 **19** 模式（新增 `rect-contact-inside` / `rect-contact-outside` / `rect-contact-normal`，真实渲染后向实际 `UpdateContacts` 注入合成星球并断言 `contactCount` / `hover` / `ContactSlot` / `GpuTouches`）；旧版 16 模式与 3 个新触点模式均通过后，最终封存件重新跑完整 19 模式。legacy 指纹台账 **37 条真实资产 / 6 个来源**，官方事件测试 **26/26**。

@@ -5,7 +5,7 @@ The GPU kernels cannot run without Unity, so these tests pin the source contract
 pre-warp masking recompute coastline, outline and glow cleanly around masked edges, and run a
 tiny CPU model of the keep/threshold and expansion equations:
 
-  * ApplyNativeMask runs BEFORE BuildTouch, WarpActive, and DilateRing using keepNativeMask,
+  * ApplyNativeMask runs BEFORE WarpActive and DilateRing using keepNativeMask,
     zeroing _Compose.x/.w and _AuxCompose.x/.y/.z outside the mask so the coastline, outline
     (effect.y), and 5-pass outer glow (effect.z) recompute organically around the mask edge.
   * RenderLayer must NOT dispatch ApplyNativeMaskFinal after DilateRing (hard-clipping _Effect
@@ -14,6 +14,11 @@ tiny CPU model of the keep/threshold and expansion equations:
     of all instance tags in a layer) and only when the mask GameObject is activeSelf.
   * Legacy SpriteMask providers are thresholded one by one with their own alphaCutoff before
     being ORed into the layer mask (no global minimum cutoff).
+  * Planet contacts (UpdateContacts) are resolved only AFTER the final visible field has
+    been exported (post native mask, warp and glow recomputation). A raw-area CPU hit is
+    only a candidate: the exported field-body channels at the planet's viewport pixel must
+    show the active, disabled or ready body. Hidden raw geometry cannot create a contact,
+    hover state or GPU touch ripple.
   * The generated shader variants are still exactly what tools/generate_noise_unity_shaders.py
     emits (modulo checkout line endings); the bundle itself requires a Unity rebuild.
 """
@@ -88,10 +93,11 @@ class ComputeKernelContractTests(unittest.TestCase):
         render = function_body(self.module, "private void RenderLayer(")
         order = [
             'FindKernel("ApplyNativeMask")',
-            'FindKernel("BuildTouch")',
             'FindKernel("WarpActive")',
             'FindKernel("DilateRing")',
             'FindKernel("ExportMasks")',
+            "UpdateContacts(layer,",
+            'FindKernel("BuildTouch")',
         ]
         positions = [render.index(token) for token in order]
         self.assertEqual(positions, sorted(positions), "mask/dispatch order regressed")
@@ -100,6 +106,34 @@ class ComputeKernelContractTests(unittest.TestCase):
         self.assertNotIn('FindKernel("ApplyNativeMaskFinal")', render)
         # Fragment stencil must stay off for masked layers for the same reason.
         self.assertIn("ApplyLayerStencil(mat, maskApplied ? 0 : layer.Key.MaskMode);", self.module)
+
+    def test_contacts_are_gated_by_final_visible_field_body(self):
+        render = function_body(self.module, "private void RenderLayer(")
+        # Contacts run after the first final-output export, so they can sample the actual
+        # post-mask/post-warp field rather than the raw CPU areas.
+        export = render.index('FindKernel("ExportMasks")')
+        contacts = render.index("UpdateContacts(layer,")
+        touch = render.index('FindKernel("BuildTouch")')
+        self.assertLess(export, contacts, "contacts must resolve after final output export")
+        self.assertLess(contacts, touch, "contacts must resolve before BuildTouch consumes GpuTouches")
+        # BuildTouch only writes AuxCompose.a; when touches exist the auxiliary normalized
+        # mask is exported again so the hover shader sees the new touch alpha.
+        tail = render[touch:]
+        self.assertIn("cs.Dispatch(kExport, gx, gy, 1);", tail)
+
+        visibility = function_body(self.module, "private bool IsContactVisible(")
+        self.assertIn("RenderTexture main = layer.MainOutRt;", visibility)
+        self.assertIn("RenderTexture aux = layer.AuxOutRt;", visibility)
+        self.assertIn("mainPixel.r > 0f || mainPixel.a > 0f || auxPixel.r > 0f || auxPixel.g > 0f", visibility)
+        self.assertIn("RenderTexture.active = main;", visibility)
+        self.assertIn("RenderTexture.active = aux;", visibility)
+
+        update = function_body(self.module, "private bool UpdateContacts(")
+        gate = update.index("if (!IsContactVisible(layer, pl.ViewportPosition)) continue;")
+        self.assertLess(gate, update.index("layer.TouchPosArray[contactCount++]"),
+                        "hidden points must be rejected before touch positions are written")
+        self.assertLess(gate, update.index("slot.Seen = true;"),
+                        "hidden points must not freshen a held contact slot")
 
     def test_classic_masks_threshold_before_union(self):
         accumulate = function_body(self.compute, "void AccumulateClassicMask(")
@@ -191,6 +225,27 @@ class CpuMaskModelTests(unittest.TestCase):
         self.assertEqual(coverage([([0.25], 0.2), ([0.4], 0.5)]), [True])
         # A pixel that only the strict mask covers (0.5 >= 0.5) counts as well.
         self.assertEqual(coverage([([0.0], 0.2), ([0.5], 0.5)]), [True])
+
+    def test_contact_visibility_requires_a_visible_field_body_channel(self):
+        # Mirrors IsContactVisible's exported-pixel predicate. MainOut.r/.a are the
+        # active/disabled bodies; AuxOut.r/.g are the ready normal/subtract bodies.
+        def visible(main, aux):
+            return main["r"] > 0 or main["a"] > 0 or aux["r"] > 0 or aux["g"] > 0
+
+        empty = {"r": 0, "g": 0, "b": 0, "a": 0}
+        for main_key in ("r", "a"):
+            main = dict(empty)
+            main[main_key] = 1
+            self.assertTrue(visible(main, empty), "visible body channel " + main_key)
+        for aux_key in ("r", "g"):
+            aux = dict(empty)
+            aux[aux_key] = 1
+            self.assertTrue(visible(empty, aux), "visible ready body channel " + aux_key)
+        # A raw CPU area hit whose final body was removed by the native mask (or warp)
+        # has only zero body channels and therefore cannot produce a contact.
+        self.assertFalse(visible(empty, empty))
+        # Outline (MainOut.g) and outer glow (MainOut.b) alone are not the field body.
+        self.assertFalse(visible({"r": 0, "g": 255, "b": 255, "a": 0}, empty))
 
 
 class GeneratedShaderSyncTests(unittest.TestCase):

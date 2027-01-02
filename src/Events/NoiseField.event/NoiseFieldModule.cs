@@ -703,6 +703,8 @@ namespace PEV.Events.NoiseField
             private CommandBuffer _maskCmd;
             private Material _maskMaterial;
             private MaterialPropertyBlock _maskMpb;
+            private Texture2D _contactReadback;
+            private bool _contactReadbackWarned;
             private double _time;
             private bool _layerBudgetLogged;
             private bool _byteBudgetLogged;
@@ -1996,7 +1998,6 @@ namespace PEV.Events.NoiseField
 
                 float scaledTime = (float)(_time * layer.AnimSpeed);
                 float touchScale = 10f / worldHeight;
-                bool hoverVisible = UpdateContacts(layer, scaledTime, screenAspect, touchScale, planets, out int contactCount);
 
                 if (layer.AreaBuffer == null || layer.AreaBuffer.count < layer.GpuAreas.Count)
                 {
@@ -2057,7 +2058,45 @@ namespace PEV.Events.NoiseField
                     maskApplied = true;
                 }
 
-                // 3. BuildTouch (planet contact ripples)
+                // 3. WarpActive
+                int kWarp = cs.FindKernel("WarpActive");
+                cs.SetTexture(kWarp, "_NoiseTexture", displace);
+                cs.SetTexture(kWarp, "_Compose", layer.ComposeRt);
+                cs.SetTexture(kWarp, "_Effect", layer.EffectRt);
+                cs.SetTexture(kWarp, "_RingOutput", layer.PingRt);
+                cs.Dispatch(kWarp, gx, gy, 1);
+
+                // 4. 5-Pass DilateRing (exact 1.0 Gaussian glow weights)
+                int kDilate = cs.FindKernel("DilateRing");
+                for (int pass = 0; pass < RingGlowWeights.Length; pass++)
+                {
+                    cs.SetFloat("_GlowWeight", RingGlowWeights[pass]);
+                    cs.SetInt("_RingPass", pass);
+                    cs.SetTexture(kDilate, "_Effect", layer.EffectRt);
+                    cs.SetTexture(kDilate, "_RingInput", (pass & 1) == 0 ? layer.PingRt : layer.PongRt);
+                    cs.SetTexture(kDilate, "_RingOutput", (pass & 1) == 0 ? layer.PongRt : layer.PingRt);
+                    cs.Dispatch(kDilate, gx, gy, 1);
+                }
+
+                // 5. ExportMasks (no post-dilate ApplyNativeMaskFinal clip: keeping _Effect intact
+                // preserves the coastline, crisp outline and 5-pass outer glow recomputed around
+                // the masked boundary; pixels that remain empty execute discard before reading
+                // uAuxMasks.w, so BuildTouch does not leak outside active/outline/glow areas.)
+                int kExport = cs.FindKernel("ExportMasks");
+                cs.SetTexture(kExport, "_Effect", layer.EffectRt);
+                cs.SetTexture(kExport, "_AuxCompose", layer.AuxComposeRt);
+                cs.SetTexture(kExport, "_EffectNormalized", layer.MainOutRt);
+                cs.SetTexture(kExport, "_AuxNormalized", layer.AuxOutRt);
+                cs.Dispatch(kExport, gx, gy, 1);
+
+                // 6. Resolve planet contacts against the final visible field exported above.
+                // This runs after native masking, warping and glow recomputation so hidden or
+                // displaced-away parts of the raw geometry cannot create contacts/hover state.
+                bool hoverVisible = UpdateContacts(layer, scaledTime, screenAspect, touchScale, planets, out int contactCount);
+
+                // 7. BuildTouch (planet contact ripples). It only writes _AuxCompose.a; re-export
+                // the normalized auxiliary mask once so the hover shader sees the touch alpha.
+                // Empty/no-touch frames keep the first export (AuxCompose.a is reset by ComposeSources).
                 if (layer.GpuTouches.Count > 0)
                 {
                     if (layer.TouchBuffer == null || layer.TouchBuffer.count < layer.GpuTouches.Count)
@@ -2072,40 +2111,10 @@ namespace PEV.Events.NoiseField
                     cs.SetTexture(kTouch, "_TouchTexture", touchTex);
                     cs.SetTexture(kTouch, "_AuxCompose", layer.AuxComposeRt);
                     cs.Dispatch(kTouch, gx, gy, 1);
+                    cs.Dispatch(kExport, gx, gy, 1);
                 }
 
-                // 4. WarpActive
-                int kWarp = cs.FindKernel("WarpActive");
-                cs.SetTexture(kWarp, "_NoiseTexture", displace);
-                cs.SetTexture(kWarp, "_Compose", layer.ComposeRt);
-                cs.SetTexture(kWarp, "_Effect", layer.EffectRt);
-                cs.SetTexture(kWarp, "_RingOutput", layer.PingRt);
-                cs.Dispatch(kWarp, gx, gy, 1);
-
-                // 5. 5-Pass DilateRing (exact 1.0 Gaussian glow weights)
-                int kDilate = cs.FindKernel("DilateRing");
-                for (int pass = 0; pass < RingGlowWeights.Length; pass++)
-                {
-                    cs.SetFloat("_GlowWeight", RingGlowWeights[pass]);
-                    cs.SetInt("_RingPass", pass);
-                    cs.SetTexture(kDilate, "_Effect", layer.EffectRt);
-                    cs.SetTexture(kDilate, "_RingInput", (pass & 1) == 0 ? layer.PingRt : layer.PongRt);
-                    cs.SetTexture(kDilate, "_RingOutput", (pass & 1) == 0 ? layer.PongRt : layer.PingRt);
-                    cs.Dispatch(kDilate, gx, gy, 1);
-                }
-
-                // 6. ExportMasks (no post-dilate ApplyNativeMaskFinal clip: keeping _Effect intact
-                // preserves the coastline, crisp outline and 5-pass outer glow recomputed around
-                // the masked boundary; pixels that remain empty execute discard before reading
-                // uAuxMasks.w, so BuildTouch does not leak outside active/outline/glow areas.)
-                int kExport = cs.FindKernel("ExportMasks");
-                cs.SetTexture(kExport, "_Effect", layer.EffectRt);
-                cs.SetTexture(kExport, "_AuxCompose", layer.AuxComposeRt);
-                cs.SetTexture(kExport, "_EffectNormalized", layer.MainOutRt);
-                cs.SetTexture(kExport, "_AuxNormalized", layer.AuxOutRt);
-                cs.Dispatch(kExport, gx, gy, 1);
-
-                // 7. WarpColors (when any decoration uses a custom tint)
+                // 8. WarpColors (when any decoration uses a custom tint)
                 if (layer.Colored)
                 {
                     RasterizeColors(layer, w, h, screenAspect);
@@ -2388,6 +2397,61 @@ namespace PEV.Events.NoiseField
                 mat.SetFloat("_ColorMask", 15f);
             }
 
+            private Texture2D EnsureContactReadback()
+            {
+                if (_contactReadback == null)
+                {
+                    _contactReadback = new Texture2D(1, 1, TextureFormat.RGBA32, false, true)
+                    {
+                        name = "PEV.NF.ContactReadback",
+                        hideFlags = HideFlags.HideAndDontSave
+                    };
+                }
+                return _contactReadback;
+            }
+
+            /// <summary>
+            /// Actual visible noise-field body at a viewport point, sampled from this frame's
+            /// final exported GPU masks (after ApplyNativeMask, WarpActive and DilateRing).
+            /// MainOut.r/.a are the active/disabled bodies. AuxOut.r/.g are the ready normal /
+            /// subtract bodies. Outline and outer glow alone are not the field body and do not
+            /// count as a contact surface. If the visibility pixel cannot be read back, fail
+            /// closed (no contact) so hidden raw geometry can never produce a ghost contact.
+            /// </summary>
+            private bool IsContactVisible(DepthLayerState layer, Vector2 viewport)
+            {
+                RenderTexture main = layer.MainOutRt;
+                RenderTexture aux = layer.AuxOutRt;
+                if (main == null || aux == null || main.width <= 0 || main.height <= 0)
+                    return false;
+                int x = Mathf.Clamp(Mathf.FloorToInt(viewport.x * main.width), 0, main.width - 1);
+                int y = Mathf.Clamp(Mathf.FloorToInt(viewport.y * main.height), 0, main.height - 1);
+                RenderTexture previous = RenderTexture.active;
+                try
+                {
+                    Texture2D readback = EnsureContactReadback();
+                    RenderTexture.active = main;
+                    readback.ReadPixels(new Rect(x, y, 1, 1), 0, 0, false);
+                    readback.Apply(false, false);
+                    Color mainPixel = readback.GetPixel(0, 0);
+                    RenderTexture.active = aux;
+                    readback.ReadPixels(new Rect(x, y, 1, 1), 0, 0, false);
+                    readback.Apply(false, false);
+                    Color auxPixel = readback.GetPixel(0, 0);
+                    return mainPixel.r > 0f || mainPixel.a > 0f || auxPixel.r > 0f || auxPixel.g > 0f;
+                }
+                catch (Exception e)
+                {
+                    WarnBudgetOnce(ref _contactReadbackWarned,
+                        "NoiseField: contact visibility readback failed; contacts fail closed: " + e.Message);
+                    return false;
+                }
+                finally
+                {
+                    RenderTexture.active = previous;
+                }
+            }
+
             private bool UpdateContacts(
                 DepthLayerState layer,
                 float time,
@@ -2461,6 +2525,11 @@ namespace PEV.Events.NoiseField
                         }
                         continue;
                     }
+
+                    // Raw area parity is only a candidate test. A planet touching a part of the
+                    // source geometry that is clipped away (or displaced away) by the final
+                    // visible field has no contact and cannot start/freshen hover or ripple state.
+                    if (!IsContactVisible(layer, pl.ViewportPosition)) continue;
 
                     layer.TouchPosArray[contactCount++] = new Vector4(
                         pl.ViewportPosition.x * screenAspect,
@@ -2600,6 +2669,7 @@ namespace PEV.Events.NoiseField
                 _layers.Clear();
                 if (_maskCmd != null) { _maskCmd.Release(); _maskCmd = null; }
                 if (_maskMaterial != null) { UnityEngine.Object.Destroy(_maskMaterial); _maskMaterial = null; }
+                if (_contactReadback != null) { UnityEngine.Object.Destroy(_contactReadback); _contactReadback = null; }
                 foreach (var mesh in _spriteMaskMeshes.Values)
                     if (mesh != null) UnityEngine.Object.Destroy(mesh);
                 _spriteMaskMeshes.Clear();

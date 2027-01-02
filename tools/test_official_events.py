@@ -264,12 +264,20 @@ class LegacyLedgerTests(unittest.TestCase):
     def test_ledger_contains_every_historical_source(self):
         ids = [source["id"] for source in self.ledger["sources"]]
         self.assertEqual(ids, ["release-2.0.0", "release-2.1.0", "v3.0.0-rc.1",
-                               "release-3.0.0-20261231", "release-3.0.0"])
+                               "release-3.0.0-20261231", "release-3.0.0-20270102",
+                               "release-3.0.0"])
         by_id = {source["id"]: source for source in self.ledger["sources"]}
         self.assertEqual(len(by_id["release-2.0.0"]["packages"]), 7)
         self.assertEqual(len(by_id["release-2.1.0"]["packages"]), 7)
         self.assertEqual(len(by_id["v3.0.0-rc.1"]["packages"]), 7)
         self.assertEqual(len(by_id["release-3.0.0-20261231"]["packages"]), 7)
+        self.assertEqual(len(by_id["release-3.0.0-20270102"]["packages"]), 2)
+        self.assertTrue(by_id["release-3.0.0-20270102"]["legacyEligible"])
+        for entry in by_id["release-3.0.0-20270102"]["packages"]:
+            self.assertEqual(entry["packageId"], "pev.noise-field")
+            self.assertIn(entry["contentSha256V1"], (
+                "3ED992FD212B1B89B03DB7BF647E45F2A1A54156A71C0EC4B6792029C42BEB33",
+                "9EC51B0A1BCB0C361868D9C70BF585133AAF8092D13830A1367B56563D710EBB"))
         self.assertEqual(len(by_id["release-3.0.0"]["packages"]), 7)
         for source in self.ledger["sources"]:
             for entry in source["packages"]:

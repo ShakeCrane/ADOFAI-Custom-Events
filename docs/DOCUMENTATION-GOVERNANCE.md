@@ -40,7 +40,7 @@ Rules:
 - Tool descriptions must be concise, honest, and actionable: describe the actual 15-tool surface; no script-execution tool exists; `buildNative` marked trusted-only; destructive tools annotated where applicable.
 - Adding/changing a tool requires updating `SKILL.md`/`references/mcp-workflow.md` and tests (`studio/tests/mcp.test.ts`); the MCP public surface baseline (`tools/abi/PEV.Mcp-3.0.0.json`, 15 tools / 2 prompts / 6 resources) is additive-only.
 - Prompts (`design_event`, `audit_event`) must reflect current LTS rules, language options, static validation, unverified runtime behavior and no script-simulation capability (and must never mention the removed tool or its old environment variable).
-- Mapping for code/ABI/status numbers: Contracts v2 **497** / v3 **621**, Host **683** (+34 `[Assembly-CSharp]` escape-hatch entries excluded per §2.1), JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, official events **7 packages / 8 events**, manifest **187 frozen vectors**, storage **76 golden vectors**, legacy fingerprint ledger **35 real assets**.
+- Mapping for code/ABI/status numbers: Contracts v2 **497** / v3 **621**, Host **683** (+34 `[Assembly-CSharp]` escape-hatch entries excluded per §2.1), JS **21 signatures + 9 callbacks**, MCP **15 tools / 2 prompts / 6 resources**, official events **7 packages / 8 events**, manifest **187 frozen vectors**, storage **76 golden vectors**, legacy fingerprint ledger **37 real assets**.
 
 ## 4. Agent skill governance
 
@@ -57,7 +57,7 @@ Rules:
 
 1. `npm --prefix studio run docs` produces no diff; generated AI spec/llms match in-memory render; no malformed markdown tables.
 2. `mcp.ts` instructions/descriptions and bundled `mcp.mjs` match; skill references name only existing tools/params; `design_event` supports all four languages; no `simulate_script`, Node `vm` tool, opt-in switch or old env var is promised anywhere; no `host-enums.json` is referenced as shipped.
-3. Four READMEs: same v3.0.0 LTS status, release assets, versions, prompt, skill path, doc links, security/resource boundaries; polished structure; no unqualified "completely player-owned", no stale candidate/rc.1/host-enums/simulator wording, no stale counts (Core 131, Python 23, mask 8, Studio 75+2/77, ABI 497/621, Host 683+34, JS 21+9, MCP 15/2/6, official 7/8, manifest 187, storage 76, legacy 35).
+3. Four READMEs: same v3.0.0 LTS status, release assets, versions, prompt, skill path, doc links, security/resource boundaries; polished structure; no unqualified "completely player-owned", no stale candidate/rc.1/host-enums/simulator wording, no stale counts (Core 131, Python 23, mask 10, Studio 75+2/77, ABI 497/621, Host 683+34, JS 21+9, MCP 15/2/6, official 7/8, manifest 187, storage 76, legacy 37).
 4. KNOWN-ISSUES differences ledger: no false claims (e.g. tools reject `showIf:null` when they accept it); trust/resource/hideNative boundaries listed; local-only host-enums and historical public-copy risk listed; privacy/evidence debts listed.
 5. CHANGELOG/CONTRACT-CHANGELOG historical vs current entries clearly separated; superseded claims annotated; withdrawn entries remain; CONTRACT-CHANGELOG only appended.
 6. Skill bundled in Studio ZIP and byte-identical; installer works; prompt copies cleanly; relative links valid.
