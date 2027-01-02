@@ -1,10 +1,10 @@
-Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-0e513586939d45b5a000875e51399a53/A Dance of Fire and Ice_Data/Managed'
-Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-0e513586939d45b5a000875e51399a53/MonoBleedingEdge/etc'
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-6e340317c0904421983c61fb2392d515/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-6e340317c0904421983c61fb2392d515/MonoBleedingEdge/etc'
 Input System module state changed to: Initialized.
 [Physics::Module] Initialized fallback backend.
 [Physics::Module] Id: 0xdecafbad
 Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
-[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-0e513586939d45b5a000875e51399a53/A Dance of Fire and Ice_Data/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-6e340317c0904421983c61fb2392d515/A Dance of Fire and Ice_Data/UnitySubsystems
 GfxDevice: creating device client; kGfxThreadingModeThreaded
 Direct3D:
     Version:  Direct3D 11.0 [level 11.1]
@@ -24,10 +24,10 @@ Begin MonoManager ReloadAssembly
 [Manager] Game: A Dance of Fire and Ice.
 [Manager] IsSupportOnSessionStart: False.
 [Manager] IsSupportOnSessionStop: False.
-[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.542 seconds
-- Finished resetting the current domain, in  0.002 seconds
+- Loaded All Assemblies, in  0.614 seconds
+- Finished resetting the current domain, in  0.001 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
 [Physics::Module] Id: 0xf2b8ea05
@@ -36,20 +36,20 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.565900 ms
+UnloadTime: 0.651200 ms
 [Manager] Starting.
 [Manager] Parsing mods.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.Core\Info.json'.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.NoiseProbe\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.Core\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.NoiseProbe\Info.json'.
 [Manager] Sorting mods.
 [Manager] Loading mods.
 [PEV.Core] Version '3.0.0'. Loading.
-[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.Core\
+[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.Core\
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.75 s.
+[PEV.Core] Loading time 0.66 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
 [PEV.NoiseProbe] Loading time 0.01 s.
@@ -67,7 +67,10 @@ Startup: LoadSaveData
 Startup: SetupSystems
 setting language to: English
 Startup: Initialize Steam SDK
-Has license for 1977570: True
+Failed to initialize steamworks: System.Exception: SteamApi_Init failed with NoSteamClient - error: Cannot create IPC pipe to Steam client process.  Steam is probably not running.
+  at Steamworks.SteamClient.Init (System.UInt32 appid, System.Boolean asyncCallbacks) [0x00110] in <89c79af9c9654818bc4a92ffff82cee5>:0 
+  at ADOFAI.SteamIntegration.SteamController.Init () [0x00000] in <162256db7a5c4444800322fe606d4c38>:0 
+Has license for 1977570: False
 Has license for 2016430: False
 Has license for 0: False
 Startup: FixResolution
@@ -100,21 +103,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 2.778300 ms
+UnloadTime: 3.045000 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70567.
-Total: 22.863400 ms (FindLiveObjects: 3.304700 ms CreateObjectMapping: 1.680300 ms MarkObjects: 15.525600 ms  DeleteObjects: 2.352500 ms)
+Total: 22.540700 ms (FindLiveObjects: 2.721900 ms CreateObjectMapping: 1.630600 ms MarkObjects: 15.541800 ms  DeleteObjects: 2.646000 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.217s
-Skipping audio break checking. Detected delta time: 1.230371
+Shader warmup: 125 shaders 1373 combinations 0.140s
+Skipping audio break checking. Detected delta time: 1.125695
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 28.028100 ms
+UnloadTime: 35.290600 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19020.
-Total: 47.251700 ms (FindLiveObjects: 0.979900 ms CreateObjectMapping: 0.673600 ms MarkObjects: 43.360900 ms  DeleteObjects: 2.237000 ms)
+Total: 60.808800 ms (FindLiveObjects: 0.845200 ms CreateObjectMapping: 0.567900 ms MarkObjects: 57.452300 ms  DeleteObjects: 1.943000 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49185.
-Total: 35.929800 ms (FindLiveObjects: 2.618900 ms CreateObjectMapping: 2.378700 ms MarkObjects: 25.688400 ms  DeleteObjects: 5.243300 ms)
+Total: 28.458500 ms (FindLiveObjects: 2.247800 ms CreateObjectMapping: 0.841800 ms MarkObjects: 20.988900 ms  DeleteObjects: 4.379500 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -123,12 +126,12 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 184329.
-Total: 53.591800 ms (FindLiveObjects: 12.007000 ms CreateObjectMapping: 3.013800 ms MarkObjects: 38.352000 ms  DeleteObjects: 0.218600 ms)
+Total: 51.706400 ms (FindLiveObjects: 11.342800 ms CreateObjectMapping: 2.364100 ms MarkObjects: 37.721400 ms  DeleteObjects: 0.277700 ms)
 
-[PEV2] removed 'test.native-families.text' uid=8951cc82aa6741ccb3e8043112e70a52
-[PEV2] removed 'test.native-families.particle' uid=70150db790284dfa985f515881b53a5f
+[PEV2] removed 'test.native-families.text' uid=737f96f04acb4bdc88481e1a32d4a3aa
+[PEV2] removed 'test.native-families.particle' uid=a24cf9ca5085403395cce953b6625900
  (scrParticleDecoration)
-[PEV2] removed 'test.native-families.object' uid=3c42e2b2c66140cca8fc6a3488b2de1e
+[PEV2] removed 'test.native-families.object' uid=d653e3f5e441430786fc0f651c9a48ce
 playbackControl not parsed! it is type: ParticlePlayback
 Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -137,7 +140,7 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 11 unused Assets to reduce memory usage. Loaded Objects now: 186660.
-Total: 65.317300 ms (FindLiveObjects: 13.098800 ms CreateObjectMapping: 2.747400 ms MarkObjects: 49.224000 ms  DeleteObjects: 0.246600 ms)
+Total: 49.963800 ms (FindLiveObjects: 10.737000 ms CreateObjectMapping: 1.685600 ms MarkObjects: 37.320900 ms  DeleteObjects: 0.220100 ms)
 
 playbackControl not parsed! it is type: ParticlePlayback
-Unzip: Extracting to existing empty directory at 'D:\Project\pev-live-final-ui\native-e2e-unpack'.
+Unzip: Extracting to existing empty directory at 'D:\Project\pev-contact-final-ui-20270102\native-e2e-unpack'.

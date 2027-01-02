@@ -1,1 +1,1 @@
-PASS mode=native-e2e terminal=DONE exit=-1 killedAfterDone=True expectedBackupExceptions=0 benignHostNoise=1 shaderBundleWarnings=0 otherWarnings=0
+PASS mode=native-e2e terminal=DONE exit=-1 killedAfterDone=True expectedBackupExceptions=0 benignHostNoise=2 shaderBundleWarnings=0 otherWarnings=0

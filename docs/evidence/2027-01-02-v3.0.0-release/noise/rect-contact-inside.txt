@@ -1,0 +1,38 @@
+START rect-contact-inside
+PASS editor ready
+PASS NoiseField registered
+PASS NoiseField row added for contact test
+PASS noise-contact-rect-contact-inside mutation available (pev.noise-field)
+noise-contact-rect-contact-inside set shape=Rect
+noise-contact-rect-contact-inside set emitterTag=
+noise-contact-rect-contact-inside set coastWidth=0.05
+noise-contact-rect-contact-inside set outlineWidth=0.01
+noise-contact-rect-contact-inside set animationSpeed=0
+PASS circular native mask created
+PASS NoiseField native decoration found
+PASS orthographic camera available for contact visibility
+PASS NoiseField preview driver available
+PASS NoiseField preview layer rendered for contact test
+PASS layer native mask mode=2 expected=2
+PASS single Rect noise area available for contact test
+PASS contact probe points project inside the camera viewport
+contact_probe=centerVp=(0.5844, 0.5) cornerVp=(0.616, 0.5563) rectHalf=0.084x0.084 aspect=1.7778
+contact_mask_geometry=maskCenterPx=561,270 radiusPx=27.213 centerDistance=0 cornerDistance=42.957
+PASS center probe lies inside the native circle mask
+PASS corner probe lies outside the native circle mask with margin
+PASS NoiseField.UpdateContacts available for contact regression
+contact_expect=mode=rect-contact-inside center=True corner=False visibleCount=1
+contact_first=hover=True contactCount=1 slots=1 gpuTouches=0
+PASS visible contacts counted=1 expected=1
+PASS hover state follows visible contacts only
+PASS contact slots allocated only for visible planets
+PASS visible contact slot held for planet 0
+contact_second=hover=True contactCount=1 gpuTouches=1
+PASS fade-in contact count remains gated=1
+PASS fade-in hover remains gated
+PASS GPU touch ripples generated only for visible planets=1
+contact_hidden_only=firstHover=False firstCount=0 secondHover=False secondCount=0 slots=0 gpuTouches=0
+PASS masked-out planet never produces a contact
+PASS masked-out planet never switches to hover shader
+PASS masked-out planet produces no contact slot or GPU touch ripple
+DONE

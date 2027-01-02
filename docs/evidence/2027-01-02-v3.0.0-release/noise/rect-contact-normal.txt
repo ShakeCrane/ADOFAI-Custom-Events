@@ -1,0 +1,30 @@
+START rect-contact-normal
+PASS editor ready
+PASS NoiseField registered
+PASS NoiseField row added for contact test
+PASS noise-contact-rect-contact-normal mutation available (pev.noise-field)
+noise-contact-rect-contact-normal set shape=Rect
+noise-contact-rect-contact-normal set emitterTag=
+noise-contact-rect-contact-normal set coastWidth=0.05
+noise-contact-rect-contact-normal set outlineWidth=0.01
+noise-contact-rect-contact-normal set animationSpeed=0
+PASS orthographic camera available for contact visibility
+PASS NoiseField preview driver available
+PASS NoiseField preview layer rendered for contact test
+PASS layer native mask mode=0 expected=0
+PASS single Rect noise area available for contact test
+PASS contact probe points project inside the camera viewport
+contact_probe=centerVp=(0.5844, 0.5) cornerVp=(0.616, 0.5563) rectHalf=0.084x0.084 aspect=1.7778
+PASS NoiseField.UpdateContacts available for contact regression
+contact_expect=mode=rect-contact-normal center=True corner=True visibleCount=2
+contact_first=hover=True contactCount=2 slots=2 gpuTouches=0
+PASS visible contacts counted=2 expected=2
+PASS hover state follows visible contacts only
+PASS contact slots allocated only for visible planets
+PASS visible contact slot held for planet 0
+PASS visible contact slot held for planet 1
+contact_second=hover=True contactCount=2 gpuTouches=2
+PASS fade-in contact count remains gated=2
+PASS fade-in hover remains gated
+PASS GPU touch ripples generated only for visible planets=2
+DONE

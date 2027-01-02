@@ -1,9 +1,9 @@
-22:38:43.561  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-22:38:43.584  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\
-22:38:43.585  PEV.Host.ADOFAI services installed
-22:38:44.147  PEV.Core 3.0.0 ready
-22:38:51.168  decoration params: 27 added to AddDecoration
-22:38:51.168  decoration params: 4 added to AddParticle
-22:38:51.168  decoration params: 4 added to AddText
-22:38:51.168  decoration params: 4 added to AddObject
-22:38:51.178  published 12 event types to the editor
+23:26:26.566  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+23:26:26.592  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.Core\
+23:26:26.593  PEV.Host.ADOFAI services installed
+23:26:27.182  PEV.Core 3.0.0 ready
+23:26:34.356  decoration params: 27 added to AddDecoration
+23:26:34.356  decoration params: 4 added to AddParticle
+23:26:34.356  decoration params: 4 added to AddText
+23:26:34.358  decoration params: 4 added to AddObject
+23:26:34.364  published 12 event types to the editor

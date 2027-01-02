@@ -1,39 +1,37 @@
-OK probe.hash (native) -> C:\Users\ADMINI~1\AppData\Local\Temp\tmpubf8y9de\package.event (586 bytes sha256=516AEDE85A4D81B2489C7534825018EC7B9AD0BD928F14A5F6EFD095501A9B36 contentSha256V1=6000ED84399DC3148A9F6F6392A7D61CB0BABDD4C1312BFBE60911600A44F6C3)
-OK probe.hash (native) -> C:\Users\ADMINI~1\AppData\Local\Temp\tmpubf8y9de\package.event (588 bytes sha256=516AEDE85A4D81B2489C7534825018EC7B9AD0BD928F14A5F6EFD095501A9B36 contentSha256V1=E42D8346232E6AE0E3860DF5F2F8BC706A9768D8A331EFEF8AF5C5FCA8AB2B22)
-
---- STDERR ---
-test_abi_requires_v2_identity_members_and_callback_compatibility (test_v2_suite.V2PurityAndPackagingTests.test_abi_requires_v2_identity_members_and_callback_compatibility) ... ok
-test_all_7_sample_events_validate_cleanly (test_v2_suite.V2PurityAndPackagingTests.test_all_7_sample_events_validate_cleanly) ... ok
-test_blackhole_manifest_no_groups (test_v2_suite.V2PurityAndPackagingTests.test_blackhole_manifest_no_groups)
+test_abi_requires_v2_identity_members_and_callback_compatibility (__main__.V2PurityAndPackagingTests.test_abi_requires_v2_identity_members_and_callback_compatibility) ... ok
+test_all_7_sample_events_validate_cleanly (__main__.V2PurityAndPackagingTests.test_all_7_sample_events_validate_cleanly) ... ok
+test_blackhole_manifest_no_groups (__main__.V2PurityAndPackagingTests.test_blackhole_manifest_no_groups)
 BH-8: group fields removed from decoration-backed BlackHole manifest. ... ok
-test_blackhole_readme_labels_match_manifest (test_v2_suite.V2PurityAndPackagingTests.test_blackhole_readme_labels_match_manifest)
+test_blackhole_readme_labels_match_manifest (__main__.V2PurityAndPackagingTests.test_blackhole_readme_labels_match_manifest)
 BH-7: README table must use the manifest labels. ... ok
-test_capability_contract_and_duplicate_json_keys (test_v2_suite.V2PurityAndPackagingTests.test_capability_contract_and_duplicate_json_keys) ... ok
-test_collect_files_rejects_hardlinks (test_v2_suite.V2PurityAndPackagingTests.test_collect_files_rejects_hardlinks) ... ok
-test_collect_files_uses_package_allowlist (test_v2_suite.V2PurityAndPackagingTests.test_collect_files_uses_package_allowlist) ... ok
-test_colorgrading_gamma_clamp_matches_manifest (test_v2_suite.V2PurityAndPackagingTests.test_colorgrading_gamma_clamp_matches_manifest)
+test_capability_contract_and_duplicate_json_keys (__main__.V2PurityAndPackagingTests.test_capability_contract_and_duplicate_json_keys) ... ok
+test_collect_files_rejects_hardlinks (__main__.V2PurityAndPackagingTests.test_collect_files_rejects_hardlinks) ... ok
+test_collect_files_uses_package_allowlist (__main__.V2PurityAndPackagingTests.test_collect_files_uses_package_allowlist) ... ok
+test_colorgrading_gamma_clamp_matches_manifest (__main__.V2PurityAndPackagingTests.test_colorgrading_gamma_clamp_matches_manifest)
 CG-4: runtime clamp floor must equal manifest min (both 0.2). ... ok
-test_contracts_and_core_contain_zero_business_terms (test_v2_suite.V2PurityAndPackagingTests.test_contracts_and_core_contain_zero_business_terms) ... ok
-test_enum_validation_requires_explicit_local_catalog (test_v2_suite.V2PurityAndPackagingTests.test_enum_validation_requires_explicit_local_catalog) ... ok
-test_host_abi_rejects_leaked_namespaces_and_splits_escape_hatches (test_v2_suite.V2PurityAndPackagingTests.test_host_abi_rejects_leaked_namespaces_and_splits_escape_hatches) ... ok
-test_noise_field_uses_host_layer_without_handwritten_reflection (test_v2_suite.V2PurityAndPackagingTests.test_noise_field_uses_host_layer_without_handwritten_reflection)
+test_contracts_and_core_contain_zero_business_terms (__main__.V2PurityAndPackagingTests.test_contracts_and_core_contain_zero_business_terms) ... ok
+test_enum_validation_requires_explicit_local_catalog (__main__.V2PurityAndPackagingTests.test_enum_validation_requires_explicit_local_catalog) ... ok
+test_host_abi_rejects_leaked_namespaces_and_splits_escape_hatches (__main__.V2PurityAndPackagingTests.test_host_abi_rejects_leaked_namespaces_and_splits_escape_hatches) ... ok
+test_noise_field_uses_host_layer_without_handwritten_reflection (__main__.V2PurityAndPackagingTests.test_noise_field_uses_host_layer_without_handwritten_reflection)
 NF-2: the event uses the standard host and keeps its new shape params additive. ... ok
-test_noise_shader_sources_expose_stencil_controls_with_preserving_defaults (test_v2_suite.V2PurityAndPackagingTests.test_noise_shader_sources_expose_stencil_controls_with_preserving_defaults)
+test_noise_shader_sources_expose_stencil_controls_with_preserving_defaults (__main__.V2PurityAndPackagingTests.test_noise_shader_sources_expose_stencil_controls_with_preserving_defaults)
 NF-1: the source template exposes stencil knobs without changing default appearance. ... ok
-test_pack_rejects_bad_paths_and_keeps_previous_build (test_v2_suite.V2PurityAndPackagingTests.test_pack_rejects_bad_paths_and_keeps_previous_build) ... ok
-test_parade_srcbin_no_band_edge_wrap (test_v2_suite.V2PurityAndPackagingTests.test_parade_srcbin_no_band_edge_wrap)
+test_pack_rejects_bad_paths_and_keeps_previous_build (__main__.V2PurityAndPackagingTests.test_pack_rejects_bad_paths_and_keeps_previous_build) ... ok
+test_parade_srcbin_no_band_edge_wrap (__main__.V2PurityAndPackagingTests.test_parade_srcbin_no_band_edge_wrap)
 CG-6: RGB parade srcBin mapping must not produce srcBin >= Bins at band edges. ... ok
-test_rejects_duplicate_params_and_reserved_decoration_fields (test_v2_suite.V2PurityAndPackagingTests.test_rejects_duplicate_params_and_reserved_decoration_fields) ... ok
-test_rejects_legacy_schema_1 (test_v2_suite.V2PurityAndPackagingTests.test_rejects_legacy_schema_1) ... ok
-test_rejects_missing_native_assembly (test_v2_suite.V2PurityAndPackagingTests.test_rejects_missing_native_assembly) ... ok
-test_rejects_non_empty_default_tag (test_v2_suite.V2PurityAndPackagingTests.test_rejects_non_empty_default_tag) ... ok
-test_rejects_strict_parameter_rule_violations (test_v2_suite.V2PurityAndPackagingTests.test_rejects_strict_parameter_rule_violations) ... ok
-test_release_negative_assertions_reject_host_enum_catalog_or_markers (test_v2_suite.V2PurityAndPackagingTests.test_release_negative_assertions_reject_host_enum_catalog_or_markers) ... ok
-test_shared_v2_and_content_fingerprints (test_v2_suite.V2PurityAndPackagingTests.test_shared_v2_and_content_fingerprints) ... ok
-test_widgets_use_hideanddontssave_flags (test_v2_suite.V2PurityAndPackagingTests.test_widgets_use_hideanddontssave_flags)
+test_rejects_duplicate_params_and_reserved_decoration_fields (__main__.V2PurityAndPackagingTests.test_rejects_duplicate_params_and_reserved_decoration_fields) ... ok
+test_rejects_legacy_schema_1 (__main__.V2PurityAndPackagingTests.test_rejects_legacy_schema_1) ... ok
+test_rejects_missing_native_assembly (__main__.V2PurityAndPackagingTests.test_rejects_missing_native_assembly) ... ok
+test_rejects_non_empty_default_tag (__main__.V2PurityAndPackagingTests.test_rejects_non_empty_default_tag) ... ok
+test_rejects_strict_parameter_rule_violations (__main__.V2PurityAndPackagingTests.test_rejects_strict_parameter_rule_violations) ... ok
+test_release_negative_assertions_reject_host_enum_catalog_or_markers (__main__.V2PurityAndPackagingTests.test_release_negative_assertions_reject_host_enum_catalog_or_markers) ... ok
+test_shared_v2_and_content_fingerprints (__main__.V2PurityAndPackagingTests.test_shared_v2_and_content_fingerprints) ... ok
+test_widgets_use_hideanddontssave_flags (__main__.V2PurityAndPackagingTests.test_widgets_use_hideanddontssave_flags)
 CG-3: static _white texture and UnitQuad mesh must set HideAndDontSave. ... ok
 
 ----------------------------------------------------------------------
-Ran 23 tests in 0.283s
+Ran 23 tests in 0.319s
 
 OK
+OK probe.hash (native) -> C:\Users\ADMINI~1\AppData\Local\Temp\tmpy7ip70py\package.event (586 bytes sha256=516AEDE85A4D81B2489C7534825018EC7B9AD0BD928F14A5F6EFD095501A9B36 contentSha256V1=6000ED84399DC3148A9F6F6392A7D61CB0BABDD4C1312BFBE60911600A44F6C3)
+OK probe.hash (native) -> C:\Users\ADMINI~1\AppData\Local\Temp\tmpy7ip70py\package.event (588 bytes sha256=516AEDE85A4D81B2489C7534825018EC7B9AD0BD928F14A5F6EFD095501A9B36 contentSha256V1=E42D8346232E6AE0E3860DF5F2F8BC706A9768D8A331EFEF8AF5C5FCA8AB2B22)

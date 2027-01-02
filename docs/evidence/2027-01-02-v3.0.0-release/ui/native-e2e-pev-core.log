@@ -1,17 +1,17 @@
-22:01:03.866  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-22:01:03.895  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-0e513586939d45b5a000875e51399a53\Mods\PEV.Core\
-22:01:03.896  PEV.Host.ADOFAI services installed
-22:01:04.594  PEV.Core 3.0.0 ready
-22:01:12.000  decoration params: 27 added to AddDecoration
-22:01:12.000  decoration params: 4 added to AddParticle
-22:01:12.001  decoration params: 4 added to AddText
-22:01:12.001  decoration params: 4 added to AddObject
-22:01:12.007  published 12 event types to the editor
-22:01:13.228  removed 'test.native-families.text' uid=8951cc82aa6741ccb3e8043112e70a52
-22:01:13.605  removed 'test.native-families.particle' uid=70150db790284dfa985f515881b53a5f
-22:01:13.811  removed 'test.native-families.object' uid=3c42e2b2c66140cca8fc6a3488b2de1e
-22:01:14.891  decoration params: 27 added to AddDecoration
-22:01:14.892  decoration params: 4 added to AddParticle
-22:01:14.892  decoration params: 4 added to AddText
-22:01:14.892  decoration params: 4 added to AddObject
-22:01:14.895  published 12 event types to the editor
+23:31:35.151  PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+23:31:35.183  PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-6e340317c0904421983c61fb2392d515\Mods\PEV.Core\
+23:31:35.184  PEV.Host.ADOFAI services installed
+23:31:35.775  PEV.Core 3.0.0 ready
+23:31:43.194  decoration params: 27 added to AddDecoration
+23:31:43.195  decoration params: 4 added to AddParticle
+23:31:43.195  decoration params: 4 added to AddText
+23:31:43.196  decoration params: 4 added to AddObject
+23:31:43.201  published 12 event types to the editor
+23:31:44.468  removed 'test.native-families.text' uid=737f96f04acb4bdc88481e1a32d4a3aa
+23:31:44.861  removed 'test.native-families.particle' uid=a24cf9ca5085403395cce953b6625900
+23:31:45.077  removed 'test.native-families.object' uid=d653e3f5e441430786fc0f651c9a48ce
+23:31:46.185  decoration params: 27 added to AddDecoration
+23:31:46.186  decoration params: 4 added to AddParticle
+23:31:46.186  decoration params: 4 added to AddText
+23:31:46.186  decoration params: 4 added to AddObject
+23:31:46.190  published 12 event types to the editor

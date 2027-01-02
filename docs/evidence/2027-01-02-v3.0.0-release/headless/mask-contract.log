@@ -1,15 +1,15 @@
-
---- STDERR ---
-test_alpha_mask_provider_is_per_target_tags_and_active_only (test_noisefield_mask_contract.ComputeKernelContractTests.test_alpha_mask_provider_is_per_target_tags_and_active_only) ... ok
-test_classic_masks_threshold_before_union (test_noisefield_mask_contract.ComputeKernelContractTests.test_classic_masks_threshold_before_union) ... ok
-test_dispatch_order_follows_edge_tracking_then_final_clip (test_noisefield_mask_contract.ComputeKernelContractTests.test_dispatch_order_follows_edge_tracking_then_final_clip) ... ok
-test_final_keep_mask_clears_every_output_channel (test_noisefield_mask_contract.ComputeKernelContractTests.test_final_keep_mask_clears_every_output_channel) ... ok
-test_final_clip_zeroes_leaked_channels_outside_mask (test_noisefield_mask_contract.CpuMaskModelTests.test_final_clip_zeroes_leaked_channels_outside_mask) ... ok
-test_inside_outside_thresholds_are_complements_inclusive (test_noisefield_mask_contract.CpuMaskModelTests.test_inside_outside_thresholds_are_complements_inclusive) ... ok
-test_low_cutoff_mask_does_not_relax_a_stricter_mask (test_noisefield_mask_contract.CpuMaskModelTests.test_low_cutoff_mask_does_not_relax_a_stricter_mask) ... ok
-test_generated_files_match_generator_output (test_noisefield_mask_contract.GeneratedShaderSyncTests.test_generated_files_match_generator_output) ... ok
+test_alpha_mask_provider_is_per_target_tags_and_active_only (__main__.ComputeKernelContractTests.test_alpha_mask_provider_is_per_target_tags_and_active_only) ... ok
+test_classic_masks_threshold_before_union (__main__.ComputeKernelContractTests.test_classic_masks_threshold_before_union) ... ok
+test_contacts_are_gated_by_final_visible_field_body (__main__.ComputeKernelContractTests.test_contacts_are_gated_by_final_visible_field_body) ... ok
+test_dispatch_order_recomputes_edge_without_post_dilate_clip (__main__.ComputeKernelContractTests.test_dispatch_order_recomputes_edge_without_post_dilate_clip) ... ok
+test_pre_warp_mask_preserves_keep_rule_and_no_post_dilate_hard_clip (__main__.ComputeKernelContractTests.test_pre_warp_mask_preserves_keep_rule_and_no_post_dilate_hard_clip) ... ok
+test_contact_visibility_requires_a_visible_field_body_channel (__main__.CpuMaskModelTests.test_contact_visibility_requires_a_visible_field_body_channel) ... ok
+test_inside_outside_thresholds_are_complements_inclusive (__main__.CpuMaskModelTests.test_inside_outside_thresholds_are_complements_inclusive) ... ok
+test_low_cutoff_mask_does_not_relax_a_stricter_mask (__main__.CpuMaskModelTests.test_low_cutoff_mask_does_not_relax_a_stricter_mask) ... ok
+test_pre_warp_mask_allows_recomputed_outline_glow_and_zeroes_far_outside (__main__.CpuMaskModelTests.test_pre_warp_mask_allows_recomputed_outline_glow_and_zeroes_far_outside) ... ok
+test_generated_files_match_generator_output (__main__.GeneratedShaderSyncTests.test_generated_files_match_generator_output) ... ok
 
 ----------------------------------------------------------------------
-Ran 8 tests in 0.025s
+Ran 10 tests in 0.025s
 
 OK

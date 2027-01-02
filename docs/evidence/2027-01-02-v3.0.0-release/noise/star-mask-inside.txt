@@ -36,18 +36,18 @@ PASS NoiseField compute shader available
 PASS NoiseField render shader variants available
 pixel_layers=PEV.NF.Layer.1:on
 PASS NoiseField preview GPU layer is active (no missing preview)
-PASS baseline(off)/frame(on) captured in the same rendered frame=5072
-pixel_png_baseline=D:\Project\pev-live-nf-fix-noise\star-mask-inside-baseline.png
-pixel_png_frame=D:\Project\pev-live-nf-fix-noise\star-mask-inside.png
-pixel_png_diff=D:\Project\pev-live-nf-fix-noise\star-mask-inside-diff.png
-pixel_changed_total=4198/518400 unstable_baseline_pixels=0 channel_threshold=8
+PASS baseline(off)/frame(on) captured in the same rendered frame=4906
+pixel_png_baseline=D:\Project\pev-contact-final-matrix-20270102\star-mask-inside-baseline.png
+pixel_png_frame=D:\Project\pev-contact-final-matrix-20270102\star-mask-inside.png
+pixel_png_diff=D:\Project\pev-contact-final-matrix-20270102\star-mask-inside-diff.png
+pixel_changed_total=4248/518400 unstable_baseline_pixels=0 channel_threshold=8
 PASS NoiseField changed pixels > 0 (baseline off vs frame on)
 PASS circular mask native sprite renderer available for pixel classification
 pixel_mask_geometry=center=561,270 radiusPx=27.213 radiusWorld=0.5039 marginPx=4 expandPx=63.423 coastWidth=0.5 outlineWidth=0.045 maxCoastPx=27.003 maxRingPx=28.39 compute=240x134 step=1 sprite= spriteBounds=(1.28, 1.28, 0.20) lossyScale=(1.00, 1.00, 1.00) rawMaskScale=(100.00, 100.00)
 PASS circular mask projects visibly into the 960x540 camera frame
-pixel_counts=mode=star-mask-inside masked=True outside=False text=False invert=False inside_changed=466 outside_changed=2599 edge_band_changed=2599 edge_band_total=22768 far_changed=0 far_total=492568 inside_unstable=0 outside_unstable=0 edge_band_unstable=0 far_unstable=0 inside_total=1696 outside_total=515336 boundary_ignored=1368 threshold_gt=24
+pixel_counts=mode=star-mask-inside masked=True outside=False text=False invert=False inside_changed=510 outside_changed=2600 edge_band_changed=2600 edge_band_total=22768 far_changed=0 far_total=492568 inside_unstable=0 outside_unstable=0 edge_band_unstable=0 far_unstable=0 inside_total=1696 outside_total=515336 boundary_ignored=1368 threshold_gt=24
 PASS circular mask classification has inside, outside, edge-band, and far pixels
-PASS inside-mask changed pixels 466 > 24
-PASS recomputed outward edge/glow band changed pixels 2599 > 0
+PASS inside-mask changed pixels 510 > 24
+PASS recomputed outward edge/glow band changed pixels 2600 > 0
 PASS far-outside-mask changed pixels are exactly zero, got 0
 DONE

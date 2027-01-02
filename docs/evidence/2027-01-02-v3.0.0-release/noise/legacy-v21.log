@@ -1,10 +1,10 @@
-Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41/A Dance of Fire and Ice_Data/Managed'
-Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41/MonoBleedingEdge/etc'
+Mono path[0] = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408/A Dance of Fire and Ice_Data/Managed'
+Mono config path = 'C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408/MonoBleedingEdge/etc'
 Input System module state changed to: Initialized.
 [Physics::Module] Initialized fallback backend.
 [Physics::Module] Id: 0xdecafbad
 Initialize engine version: 6000.3.25f1 (e1dba0a9aba4)
-[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41/A Dance of Fire and Ice_Data/UnitySubsystems
+[Subsystems] Discovering subsystems at path C:/Users/Administrator/AppData/Local/Temp/PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408/A Dance of Fire and Ice_Data/UnitySubsystems
 GfxDevice: creating device client; kGfxThreadingModeThreaded
 Direct3D:
     Version:  Direct3D 11.0 [level 11.1]
@@ -24,9 +24,9 @@ Begin MonoManager ReloadAssembly
 [Manager] Game: A Dance of Fire and Ice.
 [Manager] IsSupportOnSessionStart: False.
 [Manager] IsSupportOnSessionStop: False.
-[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods.
+[Manager] Mods path: C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods.
 [Manager] Injection successful.
-- Loaded All Assemblies, in  0.538 seconds
+- Loaded All Assemblies, in  0.612 seconds
 - Finished resetting the current domain, in  0.001 seconds
 [Physics::Module] Selected backend.
 [Physics::Module] Name: PhysX
@@ -36,20 +36,20 @@ Begin MonoManager ReloadAssembly
 [Physics::Module] Threading Mode: Multi-Threaded
 <RI> Initializing input.
 <RI> Input initialized.
-UnloadTime: 0.433500 ms
+UnloadTime: 0.420400 ms
 [Manager] Starting.
 [Manager] Parsing mods.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\Info.json'.
-[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.NoiseProbe\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.Core\Info.json'.
+[Manager] Reading file 'C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.NoiseProbe\Info.json'.
 [Manager] Sorting mods.
 [Manager] Loading mods.
 [PEV.Core] Version '3.0.0'. Loading.
-[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\PEV.Host.ADOFAI.dll
-[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-713ef0ef81004abba37ded298909fc41\Mods\PEV.Core\
+[PEV2] PEV.Host.ADOFAI 3.0.0.0 loaded from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.Core\PEV.Host.ADOFAI.dll
+[PEV2] PEV.Host.ADOFAI services installed from C:\Users\Administrator\AppData\Local\Temp\PEV-NoiseProbe-f9b045acc65c4495b06ae1fe39183408\Mods\PEV.Core\
 [PEV2] PEV.Host.ADOFAI services installed
 [PEV2] PEV.Core 3.0.0 ready
 [PEV.Core] Active.
-[PEV.Core] Loading time 0.61 s.
+[PEV.Core] Loading time 0.65 s.
 [PEV.NoiseProbe] Version '1.0.0'. Loading.
 [PEV.NoiseProbe] Active.
 [PEV.NoiseProbe] Loading time 0.00 s.
@@ -67,7 +67,10 @@ Startup: LoadSaveData
 Startup: SetupSystems
 setting language to: English
 Startup: Initialize Steam SDK
-Has license for 1977570: True
+Failed to initialize steamworks: System.Exception: SteamApi_Init failed with NoSteamClient - error: Cannot create IPC pipe to Steam client process.  Steam is probably not running.
+  at Steamworks.SteamClient.Init (System.UInt32 appid, System.Boolean asyncCallbacks) [0x00110] in <89c79af9c9654818bc4a92ffff82cee5>:0 
+  at ADOFAI.SteamIntegration.SteamController.Init () [0x00000] in <162256db7a5c4444800322fe606d4c38>:0 
+Has license for 1977570: False
 Has license for 2016430: False
 Has license for 0: False
 Startup: FixResolution
@@ -100,21 +103,21 @@ Go to Menu
 Startup: Setup Audio Settings
 Startup: Setup Audio Settings End 
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 3.189800 ms
+UnloadTime: 3.441400 ms
 Unloading 2831 unused Assets to reduce memory usage. Loaded Objects now: 70563.
-Total: 21.925500 ms (FindLiveObjects: 2.786900 ms CreateObjectMapping: 1.519600 ms MarkObjects: 15.477000 ms  DeleteObjects: 2.141700 ms)
+Total: 21.310700 ms (FindLiveObjects: 2.636700 ms CreateObjectMapping: 1.423100 ms MarkObjects: 15.053700 ms  DeleteObjects: 2.196800 ms)
 
 Shader.WarmupAllShaders ();
-Shader warmup: 125 shaders 1373 combinations 0.152s
-Skipping audio break checking. Detected delta time: 1.039774
+Shader warmup: 125 shaders 1373 combinations 0.142s
+Skipping audio break checking. Detected delta time: 1.077385
 Unloading 7 Unused Serialized files (Serialized files now loaded: 0)
-UnloadTime: 27.747200 ms
+UnloadTime: 34.019800 ms
 Unloading 266 unused Assets to reduce memory usage. Loaded Objects now: 19016.
-Total: 65.095800 ms (FindLiveObjects: 0.768000 ms CreateObjectMapping: 0.915300 ms MarkObjects: 61.244400 ms  DeleteObjects: 2.167700 ms)
+Total: 65.499400 ms (FindLiveObjects: 0.838600 ms CreateObjectMapping: 0.535500 ms MarkObjects: 61.550700 ms  DeleteObjects: 2.574200 ms)
 
 Unloading 6 Unused Serialized files (Serialized files now loaded: 0)
 Unloading 5615 unused Assets to reduce memory usage. Loaded Objects now: 49181.
-Total: 32.593900 ms (FindLiveObjects: 2.138800 ms CreateObjectMapping: 0.869900 ms MarkObjects: 24.180300 ms  DeleteObjects: 5.404600 ms)
+Total: 26.345500 ms (FindLiveObjects: 2.979500 ms CreateObjectMapping: 1.316600 ms MarkObjects: 18.004400 ms  DeleteObjects: 4.044700 ms)
 
 Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -123,10 +126,10 @@ Unloading 1 Unused Serialized files (Serialized files now loaded: 0)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 4 unused Assets to reduce memory usage. Loaded Objects now: 184477.
-Total: 51.798000 ms (FindLiveObjects: 12.975200 ms CreateObjectMapping: 2.637800 ms MarkObjects: 35.984300 ms  DeleteObjects: 0.200300 ms)
+Total: 53.237300 ms (FindLiveObjects: 12.950400 ms CreateObjectMapping: 2.807200 ms MarkObjects: 37.162700 ms  DeleteObjects: 0.316400 ms)
 
 [PEV2] encode: written=5, removedStale=5
-[PEV2] Saved pre-migration chart backup: D:\Project\pev-live-nf-fix-noise\legacy-v21\level.adofai.pev3-migration.bak
+[PEV2] Saved pre-migration chart backup: D:\Project\pev-contact-final-matrix-20270102\legacy-v21\level.adofai.pev3-migration.bak
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] decoration params: 4 added to AddParticle
@@ -134,7 +137,7 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184482.
-Total: 49.207300 ms (FindLiveObjects: 11.925000 ms CreateObjectMapping: 1.324400 ms MarkObjects: 35.663300 ms  DeleteObjects: 0.294200 ms)
+Total: 58.808100 ms (FindLiveObjects: 12.687500 ms CreateObjectMapping: 2.609400 ms MarkObjects: 43.302300 ms  DeleteObjects: 0.208400 ms)
 
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
@@ -143,7 +146,7 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184491.
-Total: 48.923900 ms (FindLiveObjects: 9.285900 ms CreateObjectMapping: 3.132800 ms MarkObjects: 36.294800 ms  DeleteObjects: 0.209800 ms)
+Total: 61.381700 ms (FindLiveObjects: 12.841300 ms CreateObjectMapping: 2.910100 ms MarkObjects: 45.337700 ms  DeleteObjects: 0.292300 ms)
 
 [PEV2] encode: written=5, removedStale=5
 System.IO.IOException: PEV migration backup failed; chart was not written: 当文件已存在时，无法创建该文件。 ---> System.IO.IOException: 当文件已存在时，无法创建该文件。
@@ -153,7 +156,7 @@ System.IO.IOException: PEV migration backup failed; chart was not written: 当�
    --- End of inner exception stack trace ---
   at PEV.Loading.ChartSave.Write (System.String path, System.String text, System.Text.Encoding encoding) [0x000db] in <87d24c6f9ba148d8b4f79e5781dc8d01>:0 
   at (wrapper dynamic-method) MonoMod.Utils.DynamicMethodDefinition.scnEditor.SaveLevel_Patch2(scnEditor)
-Failed saving at path D:\Project\pev-live-nf-fix-noise\legacy-v21\legacy-backup-fail.adofai: PEV migration backup failed; chart was not written: 当文件已存在时，无法创建该文件。
+Failed saving at path D:\Project\pev-contact-final-matrix-20270102\legacy-v21\legacy-backup-fail.adofai: PEV migration backup failed; chart was not written: 当文件已存在时，无法创建该文件。
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 27 added to AddDecoration
 [PEV2] decoration params: 4 added to AddParticle
@@ -161,7 +164,7 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184527.
-Total: 48.240500 ms (FindLiveObjects: 10.521500 ms CreateObjectMapping: 1.444600 ms MarkObjects: 36.071500 ms  DeleteObjects: 0.202500 ms)
+Total: 56.714300 ms (FindLiveObjects: 11.575800 ms CreateObjectMapping: 1.974100 ms MarkObjects: 42.991900 ms  DeleteObjects: 0.172100 ms)
 
 [PEV2] encode: written=5, removedStale=5
 Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
@@ -171,5 +174,5 @@ Unloading 0 Unused Serialized files (Serialized files now loaded: 3)
 [PEV2] decoration params: 4 added to AddObject
 [PEV2] published 12 event types to the editor
 Unloading 6 unused Assets to reduce memory usage. Loaded Objects now: 184530.
-Total: 46.930700 ms (FindLiveObjects: 9.033300 ms CreateObjectMapping: 1.496600 ms MarkObjects: 36.135200 ms  DeleteObjects: 0.265100 ms)
+Total: 50.708100 ms (FindLiveObjects: 10.851900 ms CreateObjectMapping: 1.463800 ms MarkObjects: 38.112400 ms  DeleteObjects: 0.279400 ms)
 

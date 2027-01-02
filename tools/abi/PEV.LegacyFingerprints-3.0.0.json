@@ -394,81 +394,81 @@
       "note": "Current candidate rebuilt from source (dist/release-3.0.0). Its own fingerprints are recorded but are not legacy-eligible until this build is superseded.",
       "packages": [
         {
-          "assemblySha256": "5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6",
           "asset": "BlackHole.event",
           "assetPath": "dist/release-3.0.0/BlackHole.event",
           "assetSha256": "339CD18751E4773A4CD07B09DA375E1E1131023096098B759474E7794DE8FC1C",
-          "contentSha256V1": "071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1",
           "manifestSha256": "D01F2F75F817D5219D814CCE48A9F84130D00CF07ABC0B9C49B798D9ACAF05C1",
           "packageId": "pev.black-hole",
           "packageVersion": "2.0.0",
-          "tier": "native"
+          "tier": "native",
+          "contentSha256V1": "071D7AB2C5CF72E46A140E1085AE3FAD5E6A62B2659921AE112F491150646CD1",
+          "assemblySha256": "5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6"
         },
         {
-          "assemblySha256": null,
           "asset": "CameraWarp.event",
           "assetPath": "dist/release-3.0.0/CameraWarp.event",
           "assetSha256": "FF7869B8F8DBA8D8DC4241047F534ABD7114C764C31FAC41FBA703F56B16FD73",
-          "contentSha256V1": "D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA",
           "manifestSha256": "1D3716F001D8582BB8C937E7DC3316B3D7E317E3DBDA15FB14952297D9C6A826",
           "packageId": "pev.camera-warp",
           "packageVersion": "2.0.0",
-          "tier": "script"
+          "tier": "script",
+          "contentSha256V1": "D8CAA934C10529CBCC46758BB20C3C3CD6AC328DB6AB1744425416126395B4BA",
+          "assemblySha256": null
         },
         {
-          "assemblySha256": "419BF8274FC9550A4E5A9222B1445283C0B48088789783E01A9056C1DFA79D19",
           "asset": "ColorGrading.event",
           "assetPath": "dist/release-3.0.0/ColorGrading.event",
           "assetSha256": "4E949E1FA7C95006E6AC1451F56E1879376E74BF2EAB19ED2C25C47AAC94FD13",
-          "contentSha256V1": "A06DD3312BF48E6E2132B5E0B36DF0AEC86FD333A6668D02652A74C956D436AB",
           "manifestSha256": "B38627B19CD3CCD7F940626A4367B1DF5ED89E9C017B31F5B9AC47989DFBAD2A",
           "packageId": "pev.color-grading",
           "packageVersion": "2.0.0",
-          "tier": "native"
+          "tier": "native",
+          "contentSha256V1": "A06DD3312BF48E6E2132B5E0B36DF0AEC86FD333A6668D02652A74C956D436AB",
+          "assemblySha256": "419BF8274FC9550A4E5A9222B1445283C0B48088789783E01A9056C1DFA79D19"
         },
         {
-          "assemblySha256": "9FF219DE73A9448A54347A6F8B60845354783446C4ADCBD9A92E7DFFF1C43120",
           "asset": "NoiseField.event",
           "assetPath": "dist/release-3.0.0/NoiseField.event",
-          "assetSha256": "68F18BB1AA70CAA917412FDBBB0774F8A28603752E029C491B4496563C29E9EF",
-          "contentSha256V1": "9EC51B0A1BCB0C361868D9C70BF585133AAF8092D13830A1367B56563D710EBB",
-          "manifestSha256": "5D2706E5CFD19A1BC33C451F8EE5166AE7D149C1D37237CD85CE898DC96B4D30",
+          "assetSha256": "033117C0AEE6B17209AE3DB5B1F4CE85C0BF45DB2B1C031CE4054768026CD104",
+          "manifestSha256": "D815247C98CC3E3E3D6CC592EDB998C6526993331E2916CD6883528977DA5EFC",
           "packageId": "pev.noise-field",
           "packageVersion": "2.0.0",
-          "tier": "native"
+          "tier": "native",
+          "contentSha256V1": "355C7C82FB6AE2336B5FB5323F1BD524511396E14BBFFD8623F01A5F2CCB65B5",
+          "assemblySha256": "906A129ECA36946582D584F3E6D4605FEF315B755E322D3F95F5C89AE041375A"
         },
         {
-          "assemblySha256": null,
           "asset": "Pulse.event",
           "assetPath": "dist/release-3.0.0/Pulse.event",
           "assetSha256": "223EBB3873CB7DC0CF9ED664FDBB720CA7363D20009B02FAC45A3BE6BF4F47FE",
-          "contentSha256V1": "1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63",
           "manifestSha256": "A0CE8512094EB54198C3C752BEB4AD71E8A90B6F3DABB8A020C5E46921352886",
           "packageId": "pev.pulse",
           "packageVersion": "2.0.0",
-          "tier": "script"
+          "tier": "script",
+          "contentSha256V1": "1753BF89CC887337A27D24E1E41AA48350BAA2FF0520DAB13325C0F875B44D63",
+          "assemblySha256": null
         },
         {
-          "assemblySha256": null,
           "asset": "ScreenShake.event",
           "assetPath": "dist/release-3.0.0/ScreenShake.event",
           "assetSha256": "D269EEB3EB0EBAB2004CE6A2094C88173E40A46DBC21A02EDCEB3E678E3C3B6A",
-          "contentSha256V1": "147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373",
           "manifestSha256": "801FEA1ECE9874D252846F645479B32859085B4680D6AA40CA15C1176FDCA306",
           "packageId": "pev.screen-shake",
           "packageVersion": "2.0.0",
-          "tier": "script"
+          "tier": "script",
+          "contentSha256V1": "147FF908492FCF4B43622032B33A2FA1F6B06ED1B69EF8B0ED3971076612D373",
+          "assemblySha256": null
         },
         {
-          "assemblySha256": "1AD1283DCEA207507A6092FBE4BF72FE2352882271A566876B284BB9F8B70D23",
           "asset": "Video.event",
           "assetPath": "dist/release-3.0.0/Video.event",
           "assetSha256": "85B25AB1AF255E529D2C96FB030F1572FE7D716442902E9AFBAD655977A1C076",
-          "contentSha256V1": "5A36D672C4F7FABF9CC9AAB45806C067270836D96FC82F2E6B264BC617811322",
           "manifestSha256": "162BF1F805681AD19BA0C198CB9FA75FC044B0F87E25464370CEA3A7D00184EB",
           "packageId": "pev.video",
           "packageVersion": "2.0.0",
-          "tier": "native"
+          "tier": "native",
+          "contentSha256V1": "5A36D672C4F7FABF9CC9AAB45806C067270836D96FC82F2E6B264BC617811322",
+          "assemblySha256": "1AD1283DCEA207507A6092FBE4BF72FE2352882271A566876B284BB9F8B70D23"
         }
       ],
       "root": "dist/release-3.0.0",

@@ -1,0 +1,29 @@
+{
+  "schema": 2,
+  "trusted": {
+    "5BCD89B308AFD603242294506EA33288A4ECC52DD481A16DB17642D9095926C6": {
+      "packageId": "pev.black-hole",
+      "eventName": "Black Hole",
+      "fileName": "BlackHole.event",
+      "trustedAtUtc": "2027-01-02T15:24:05Z"
+    },
+    "419BF8274FC9550A4E5A9222B1445283C0B48088789783E01A9056C1DFA79D19": {
+      "packageId": "pev.color-grading",
+      "eventName": "Color Grading",
+      "fileName": "ColorGrading.event",
+      "trustedAtUtc": "2027-01-02T15:24:05Z"
+    },
+    "906A129ECA36946582D584F3E6D4605FEF315B755E322D3F95F5C89AE041375A": {
+      "packageId": "pev.noise-field",
+      "eventName": "pev.noise-field",
+      "fileName": "NoiseField.event",
+      "trustedAtUtc": "2027-01-02T15:24:05Z"
+    },
+    "1AD1283DCEA207507A6092FBE4BF72FE2352882271A566876B284BB9F8B70D23": {
+      "packageId": "pev.video",
+      "eventName": "Video",
+      "fileName": "Video.event",
+      "trustedAtUtc": "2027-01-02T15:24:05Z"
+    }
+  }
+}
