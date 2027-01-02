@@ -7,7 +7,7 @@
 
 ## 结果（本目录可复验）
 
-- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`，退出码 0。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 ac 本次首跑即通过 9 模式；**历史注意**：更早的候选 y 第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因后续候选通过就视为关闭。
+- `compat/*.txt`：`tools/test_game.ps1` 在一次性游戏副本上的 9 个模式全部 `START … DONE`；本次调用观察到的退出码 0 来自运行命令，归档报告文件本身不含退出码。实际游戏为 r152（`Assembly-CSharp` build `3e8c565`, 2026-12-20），UMM 0.33.0.0。候选 ac 本次首跑即通过 9 模式；**历史注意**：更早的候选 y 第 1 次 `test_game` 曾在 `create` 报告写完 `DONE` 后发生 UnityPlayer 退出期崩溃（非零退出码，日志在仓库外 `D:\Project\pev-ingame-evidence-20270106y\create.log`，未入库），重跑通过。该退出期崩溃根因仍未定位，不能因后续候选通过就视为关闭。
 - `noise-mask/all-loaded.txt` 与 `.log`：7 包 / 8 个官方事件全部注册；官方含 `Enum:Ease`、`Choice`、`File` 的原生参数均成功发布（日志无 `publish failed` / 类型拒绝）；`DONE`。
 - `noise-mask/all-roundtrip.txt` 与 `.log`：8 个事件插入 → 保存 → 重开 → 逐个存活 → 导出 `main.adofai` + 7 个事件包，`DONE`。保存谱与导出谱为 `all-roundtrip-level.adofai`、`all-roundtrip-export-main.adofai`。
 - `noise-mask/native-families.txt` 与 `.log`：AddText / AddParticle / AddObject 的自定义 `probeParam` key 注入真实 `GCS.levelEventsInfo`，`DONE`。
@@ -18,7 +18,7 @@
 
 ## 仍未覆盖 / 仍未闭合（重要）
 
-- **没有真实 Inspector 点击/截图**，没有非默认参数的编辑器往返；`all-roundtrip` 的 8 个事件全部为 `"p":{}` 默认空参数，重开只检查 `LevelStorage.TryGetData` 的 Id 存活（placeholder 也可能保留 Id），导出只查文件名。官方 7 包仍全部只用 AddDecoration 载体。
+- **没有真实 Inspector 点击/截图**，没有非默认参数的编辑器往返；`all-roundtrip` 的 8 个事件全部为 `"p":{}` 默认空参数，实际谱面是 5 个 `EditorComment @PEV2` 动作载体 + 3 个 `AddDecoration` 装饰载体；重开只检查 `LevelStorage.TryGetData` 的 Id 存活（placeholder 也可能保留 Id），导出只查文件名。未验证 AddParticle/AddText/AddObject 真实落行。
 - `native-families` 只证明三个合成事件的 `probeParam` key 存在；**没有实际创建 AddText/AddParticle/AddObject 行、编辑、撤销、保存重开、面板/视觉验证**。`NF06` 仍是 headless 合成 `PropertyInfo` 元数据测试（`FormatterServices`，未调用真实游戏构造器）；当前证据没有覆盖 AddParticle `color:MinMaxGradient`、`LongString`、整数/全限定 `Enum:` 默认值的实机行为。官方包实机只证明既有 `Choice`/`Enum:Ease`/`File(fileKind=Video)` 路径可用。
 - NoiseField 实机默认走 legacy SpriteMask 路径；**没有** text mask、multi-tag 同层、不同 per-mask cutoff、glow/coast 外漏、非对称遮罩的像素断言。`test_noisefield_mask_contract.py` 是源码正则 + 手写 CPU 模型，不执行 HLSL。
 - compat 的 `before/after.sha256` 前两项是候选 Core/Contracts DLL 哈希，后七项是 `dist/release-2.0.0` 的旧事件包哈希；它证明候选 Core 与旧包/旧谱兼容，不证明当前七个事件包被 compat 九模式加载。compat 原始 `.log`、保存谱与 `.adozip` 未进入 Git（仅报告/PNG/哈希入库）。NoiseProbe 原始日志已入库，但日志只记录版本/路径，不记录候选 DLL SHA-256；候选绑定依赖 `release-SHA256SUMS.txt`、构建日志、外部冻结副本与实机原件时间线。
@@ -26,6 +26,6 @@
 - Core 边界债务工具口径（排除 Diagnostics）为 **33 个 C# 文件 / 12 个 `using ADOFAI` / 7 个 `using UnityEngine` / 5 个 `using HarmonyLib` / 19 个 HarmonyPatch**；含 Diagnostics 全部 tracked 为 **37 / 16 / 10 / 7**。原约第②条“内核绝对干净”仍未达成。
 - TrustGate 仍为 runtime DLL 集合 TOFU 且撤销不即时停模块；`simulate_script` 默认拒绝但 opt-in 后仍是完整宿主逃逸；NoiseField/Video/脚本缺少全局资源上限；没有游戏版本预检；`-Diagnostics` 旧套件仍无法编译；Core/Studio 计时测试有偶发超时。
 - 公共旧资产：GitHub Latest 仍是 `lts-2.1.0`，它和 `v3.0.0-rc.1` 都带旧版默认启用的 `simulate_script`，尚未下架/公告；4 个官方原生包旧 AssemblySha 与全部旧内容指纹在兼容白名单，但 rc.1 的七包不在。
-- Studio `buildNative` 仍不引用 `PEV.Host.ADOFAI`，AI 规范缺 Host API/HOWTO；CI 只跑 Studio 测试与 JS API；无 SBOM/签名/provenance/Release 自动化。当前证据归档含本机绝对路径/用户名。
+- Studio `buildNative` 在已安装/已构建 Host DLL 时已会引用 `PEV.Host.ADOFAI`（手动探针编译成功），但仍未直接编译依赖 `PEV.EventSDK` helpers 的官方 NoiseField 全量源码；AI 规范缺完整 Host API/HOWTO；CI 只跑 Studio 测试与 JS API；无 SBOM/签名/provenance/Release 自动化。当前证据归档含本机绝对路径/用户名。
 
 因此 **`3.0.0` 仍不发布、不打 tag/Release、不称 LTS**。

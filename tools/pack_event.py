@@ -39,6 +39,10 @@ NATIVE_PASSTHROUGH = {
     "hitboxEventTag", "failHitboxType", "failHitboxScale", "failHitboxOffset", "failHitboxRotation",
 }
 _HOST_ENUMS = None
+KNOWN_SIMPLE_ENUMS = {"DecPlacementType", "LevelEventType", "TileRelativeTo", "DayOfWeek"}
+NATIVE_CONDITION_TYPES = {
+    "rotation": "Float", "opacity": "Float", "depth": "Int", "failHitboxRotation": "Float",
+}
 
 
 def _host_enums():
@@ -54,7 +58,10 @@ def _host_enums():
     if path is None:
         raise ValueError("host enum catalog missing (docs/host-enums.json or host-enums.json)")
     data = json.loads(path.read_text(encoding="utf-8"))
-    if data.get("format") != "pev-host-enums-v1" or not isinstance(data.get("enums"), dict):
+    source = data.get("source") if isinstance(data.get("source"), dict) else {}
+    if (data.get("format") != "pev-host-enums-v1" or not isinstance(data.get("enums"), dict) or
+            source.get("enumCount") != len(data["enums"]) or
+            type(source.get("assembliesScanned")) is not int):
         raise ValueError("invalid host enum catalog")
     _HOST_ENUMS = data["enums"]
     return _HOST_ENUMS
@@ -95,10 +102,10 @@ def _resolve_host_enum(declared: str):
     for key, info in candidates:
         if full_of(key) == type_name:
             return info
-    if "." not in type_name:
-        for _, info in candidates:
-            if info.get("name") == type_name:
-                return info
+    if "." not in type_name and (assembly or type_name in KNOWN_SIMPLE_ENUMS):
+        simple = [info for _, info in candidates if info.get("name") == type_name]
+        if len(simple) == 1:
+            return simple[0]
     return None
 
 
@@ -129,8 +136,10 @@ def _condition_text(value):
         return "true" if value else "false"
     if isinstance(value, str):
         return value
-    if type(value) in (int, float) and math.isfinite(value):
+    if type(value) is int:
         return str(value)
+    if type(value) is float and math.isfinite(value):
+        return str(int(value)) if value.is_integer() else str(value)
     return None
 
 
@@ -193,6 +202,9 @@ def _validate_param(param: dict, kind: str, eid: str):
     ptype = _text(param.get("type", ""))
     effective = "LongString" if ptype == "Text" else ptype
     label = f"{eid}: param {pname!r}"
+    for key in ("unit", "group", "fileKind", "fileType"):
+        if key in param and param[key] is not None and not isinstance(param[key], str):
+            raise ValueError(f"{label} {key} must be a string")
     if "order" in param and param["order"] is not None and not _int32(param["order"]):
         raise ValueError(f"{label} order must be a 32-bit integer")
     if "hidden" in param and param["hidden"] is not None and type(param["hidden"]) is not bool:
@@ -273,6 +285,23 @@ def _validate_conditions(params: list[dict], decoration: bool, eid: str):
                 target = by_name.get(ref)
                 if target is None:
                     if decoration and ref in NATIVE_PASSTHROUGH:
+                        native_type = NATIVE_CONDITION_TYPES.get(ref)
+                        if native_type is not None:
+                            text = _condition_text(value)
+                            if native_type == "Int":
+                                stripped = (text or "").strip()
+                                if not re.fullmatch(r"[+-]?\d+", stripped) or not _int32(int(stripped)):
+                                    raise ValueError(f"{eid}: param {pname!r} {field} requires an Int32 value for native {ref!r}")
+                            elif native_type == "Float":
+                                stripped = (text or "").strip()
+                                if not re.fullmatch(r"[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?", stripped):
+                                    raise ValueError(f"{eid}: param {pname!r} {field} requires a finite float value for native {ref!r}")
+                                try:
+                                    parsed = float(stripped)
+                                except ValueError:
+                                    parsed = math.inf
+                                if not math.isfinite(parsed) or abs(parsed) > FLOAT_MAX:
+                                    raise ValueError(f"{eid}: param {pname!r} {field} requires a finite float value for native {ref!r}")
                         continue
                     raise ValueError(f"{eid}: param {pname!r} {field} references unknown parameter {ref!r}")
                 text = _condition_text(value)
@@ -371,68 +400,46 @@ def collect_files(src_dir: str) -> dict[str, str]:
     files: dict[str, str] = {}
     seen: set[bytes] = set()
     total = 0
-    standard_dirs = {"assets", "script", "runtime", "included"}
     dev_suffixes = (".csproj", ".cs", ".pdb", ".user")
-    secret_suffixes = (".log", ".key", ".pem", ".pfx", ".p12", ".env", ".tmp", ".bak", ".swp")
-    root_suffixes = (".md", ".txt", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".ico")
+    # Arbitrary resource layouts (shaders/, locales/, data/, LICENSE without extension,
+    # Windows casing) remain supported. Only development artifacts, editor/VCS output,
+    # hidden/system entries and known secret/log/package caches are excluded.
+    secret_suffixes = (
+        ".log", ".key", ".pem", ".pfx", ".p12", ".env", ".tmp", ".bak", ".swp", ".swo",
+        ".ulf", ".adofai", ".adozip", ".event", ".zip",
+    )
+    sensitive_names = {
+        "id_rsa", "id_dsa", "id_ecdsa", "id_ed25519", "credentials.json", "secrets.json",
+    }
+    hidden_mask = 0x2 | 0x4  # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM
 
-    # Collect only package-shaped files. The manifest and native build may explicitly
-    # reference files in other directories; those exact paths are admitted too. Stray
-    # gitignored logs/keys or editor backup files in the source tree are never swept in.
-    referenced: set[str] = set()
-    manifest_path = os.path.join(src_dir, "manifest.json")
-    if os.path.isfile(manifest_path):
-        try:
-            manifest_raw = json.loads(_read_entry(manifest_path).decode("utf-8-sig"), object_pairs_hook=_unique_object)
-            items = [manifest_raw] + (manifest_raw.get("events") or [] if isinstance(manifest_raw, dict) else [])
-            for item in items:
-                if not isinstance(item, dict):
-                    continue
-                runtime = item.get("runtime") if isinstance(item.get("runtime"), dict) else {}
-                for value in (item.get("icon"), item.get("script"), runtime.get("script"), runtime.get("assembly")):
-                    if isinstance(value, str) and value.strip():
-                        try:
-                            referenced.add(norm_rel(value.strip()))
-                        except ValueError:
-                            pass
-        except Exception:
-            # Structural manifest errors are reported by _validate with a useful message.
-            pass
-    referenced_dirs = {rel.split("/", 1)[0] for rel in referenced if "/" in rel}
-    allowed_top_dirs = standard_dirs | referenced_dirs
-
-    def candidate(rel: str, is_root: bool) -> bool:
-        parts = rel.split("/")
-        name = parts[-1]
+    def excluded_name(name: str) -> bool:
         lower = name.lower()
-        if name.startswith("."):
-            return False
-        if lower.endswith(dev_suffixes) or lower.endswith(secret_suffixes):
-            return False
-        if rel in referenced:
-            return True
-        if is_root:
-            return lower == "manifest.json" or lower.endswith(root_suffixes)
-        if parts[0] in standard_dirs:
-            return True
-        return False
+        return (name.startswith(".") or lower.endswith(dev_suffixes) or
+                lower.endswith(secret_suffixes) or ".log." in lower or
+                lower in sensitive_names or lower.startswith("unity_lic"))
+
+    def visible(info: os.stat_result) -> bool:
+        return not (getattr(info, "st_file_attributes", 0) & hidden_mask)
 
     def fail(error):
         raise error
 
     for root, dirs, names in os.walk(src_dir, onerror=fail):
-        relroot = os.path.relpath(root, src_dir).replace("\\", "/")
-        at_root = relroot == "."
-        dirs[:] = sorted(d for d in dirs if not d.startswith(".") and d not in ("obj", "bin", ".vs", "__pycache__")
-                         and (not at_root or d in allowed_top_dirs))
-        for directory in dirs:
-            _check_entry(os.path.join(root, directory))
+        kept = []
+        for directory in sorted(dirs):
+            if directory in ("obj", "bin", ".vs", "__pycache__") or excluded_name(directory):
+                continue
+            info = _check_entry(os.path.join(root, directory))
+            if visible(info):
+                kept.append(directory)
+        dirs[:] = kept
         for name in sorted(names):
             full = os.path.join(root, name)
             rel = norm_rel(os.path.relpath(full, src_dir))
-            if not candidate(rel, at_root):
-                continue
             info = _check_entry(full)
+            if excluded_name(name) or not visible(info):
+                continue
             if not stat.S_ISREG(info.st_mode) or info.st_size > 64 * MIB:
                 raise ValueError(f"not a regular file or exceeds 64 MiB: {rel}")
             total += info.st_size
@@ -567,6 +574,16 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
         if ev_script:
             resource(ev_script, f"script for {eid}", 4)
         deco = ev.get("decoration")
+        if deco is not None and not isinstance(deco, dict):
+            raise ValueError(f"{eid}: decoration must be an object")
+        if isinstance(deco, dict):
+            for key in ("defaultColor", "nativeType"):
+                if key in deco and deco[key] is not None and not isinstance(deco[key], str):
+                    raise ValueError(f"{eid}: decoration.{key} must be a string")
+            hide_native = deco.get("hideNative")
+            if hide_native is not None and (not isinstance(hide_native, list) or
+                                             any(not isinstance(x, str) for x in hide_native)):
+                raise ValueError(f"{eid}: decoration.hideNative must be an array of strings")
         if isinstance(deco, dict) and deco.get("defaultTag") not in (None, ""):
             raise ValueError(f"{eid}: decoration.defaultTag must be empty string")
         if isinstance(deco, dict) and "nativeType" in deco and deco.get("nativeType") not in NATIVE_DECORATION_TYPES:
@@ -599,7 +616,7 @@ def _validate(files: dict[str, str], read, size) -> tuple[dict, dict[str, str], 
                 raise ValueError(f"{eid}: missing or incompatible type for {pname!r}")
             _validate_param(param, kind, eid)
             for field in ("showIf", "hideIf"):
-                if field in param and (not isinstance(param[field], list) or len(param[field]) % 2):
+                if field in param and param[field] is not None and (not isinstance(param[field], list) or len(param[field]) % 2):
                     raise ValueError(f"{eid}: {field} requires name/value pairs")
         _validate_conditions(params, kind == "decoration", eid)
 

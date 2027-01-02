@@ -212,7 +212,12 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'easeNumericString', type: 'Enum:Ease', default: '6' },
     { name: 'enumMissing', type: 'Enum:NoSuchEnum', default: 'A' },
     { name: 'enumAssembly', type: 'Enum:NoSuch.Type, NoSuchAssembly', default: 'A' },
+    { name: 'ambiguousType', type: 'Enum:Type', default: 'All' },
+    { name: 'ambiguousPropertyType', type: 'Enum:PropertyType', default: 'Bool' },
     { name: 'floatPairMissing', type: 'FloatPair' },
+    { name: 'badUnit', type: 'Float', default: 0, unit: { x: 1 } },
+    { name: 'badGroup', type: 'Float', default: 0, group: ['g'] },
+    { name: 'badFileKind', type: 'File', default: '', fileKind: { k: 1 } },
   ]
   for (const param of invalid) {
     assert.ok(errors(project({ params: [param] })).length > 0, 'invalid parameter passed validate: ' + JSON.stringify(param))
@@ -227,6 +232,7 @@ test('strict host-contract parity: enum, rating, bounds, tile direction and miss
     { name: 'levelType', type: 'Enum:LevelEventType', default: 'SetSpeed' },
     { name: 'day', type: 'Enum:System.DayOfWeek', default: 1 },
     { name: 'day2', type: 'Enum:DayOfWeek', default: 'Monday' },
+    { name: 'http', type: 'Enum:System.Net.HttpStatusCode', default: 'Processing' },
     { name: 'pair', type: 'FloatPair', default: [1, 2], min: -4, max: 4 },
   ]
   assert.deepEqual(validate(project({ params: valid })), [])
@@ -245,6 +251,15 @@ test('visibility comparison values match host Int/Float/Bool conversion rules', 
   }
   for (const [target, value] of [['n', '1'], ['r', 2], ['f', '0.5'], ['b', true], ['b', 'Enabled']] as const) {
     assert.deepEqual(validate(condition(target, value)), [], `valid condition rejected: ${target}=${value}`)
+  }
+  const native = (field: string, value: unknown) => project({ kind: 'decoration', params: [
+    { name: 'guard', type: 'Int', default: 0, showIf: [field, value] },
+  ] })
+  for (const [field, value] of [['rotation', 'abc'], ['depth', 'abc'], ['depth', '1.5'], ['opacity', 'NaN']] as const) {
+    assert.ok(errors(native(field, value)).length > 0, `invalid native condition passed: ${field}=${value}`)
+  }
+  for (const [field, value] of [['rotation', '45.5'], ['depth', '5'], ['opacity', 0]] as const) {
+    assert.deepEqual(validate(native(field, value)), [], `valid native condition rejected: ${field}=${value}`)
   }
 })
 

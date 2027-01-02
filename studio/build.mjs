@@ -16,7 +16,10 @@ const contracts = (await readdir('../src/PEV.Contracts', { recursive: true }))
 const declarations = await Promise.all(contracts.map(async path =>
   (await readFile(join('../src/PEV.Contracts', path), 'utf8')).trim().replace(/\r\n/g, '\n')))
 const hostEnumsText = await readFile(resolve('../docs/host-enums.json'), 'utf8')
-if (JSON.parse(hostEnumsText).format !== 'pev-host-enums-v1') throw new Error('invalid docs/host-enums.json')
+const hostEnums = JSON.parse(hostEnumsText)
+if (hostEnums.format !== 'pev-host-enums-v1' || !hostEnums.enums || !hostEnums.source ||
+    hostEnums.source.enumCount !== Object.keys(hostEnums.enums).length ||
+    !Number.isInteger(hostEnums.source.assembliesScanned)) throw new Error('invalid docs/host-enums.json')
 await build({
   define: {
     PEV_CONTRACT_TEXT: JSON.stringify(declarations.join('\n\n')),

@@ -23,7 +23,7 @@
 
 - **内核彻底零具体功能**：`PEV.Core` 不认识什么是噪域、视频、FFmpeg、全屏调色、LUT、曲线或黑洞；所有具体功能 100% 封装在各自的 `.event` 包内部。
 - **原生优先寄生**：自定义可视化对象直接寄生为原版 `AddDecoration`（天然继承拖动、缩放、旋转、深度、`MoveDecorations`、多选、批量复制与 `Ctrl+Z` / `Ctrl+Y` 撤销重做）；自定义控制事件以原版安全格式寄生于轨道事件。
-- **面板洁净、原生字段归还玩家**：四类对象都把唯一 `pev3:<base64url>` 令牌放在原生 `tag` 末尾；PEV 从标签输入框、装饰列表、`decorationTag`、`gameObject.name`、标签筛选和 `IParamSnapshot.Tag` 中彻底剥离它。`decorationImage` 与 `maskingTarget` 完全归玩家所有（不用时留空）。旧 `pev2:` + `pev/<id>` 谱面只读兼容并在保存时自动迁移。
+- **面板洁净、原生字段归还玩家**：四类对象都把唯一 `pev3:<base64url>` 令牌放在原生 `tag` 末尾；PEV 从标签输入框、装饰列表、`decorationTag`、`gameObject.name`、标签筛选和 `IParamSnapshot.Tag` 中彻底剥离它。PEV 宿主已不再强制隐藏 `decorationImage` 或 `maskingTarget`（探针 `shown_when_Mask=True`）；**但部分官方包仍通过 `hideNative` 隐藏原生字段**（BlackHole：`blendMode/maskingType/maskingTarget`；Video：`maskingType/maskingTarget/syncFloorDepth`；NoiseField：`blendMode`）——这与“完全归还玩家”的冲突已记入 [KNOWN-ISSUES.md](./docs/KNOWN-ISSUES.md)，仍需实现或主创明确豁免。旧 `pev2:` + `pev/<id>` 谱面只读兼容并在保存时自动迁移。
 - **按谱加载**：从当前谱面目录读取 `.event`。外部文件要显式声明，导出时逐谱收集。缺包时保留只读数据。
 - **双档 `.event` 架构**：
   - **轻量档（`JSON + JS`）**：零编译、仅几 KB，在受限 Jint 沙箱内静默运行，零信任弹窗。
@@ -88,7 +88,7 @@ docs/                     # 架构基线报告、2.0 开发指南与第三方许
 
 ## 从源码构建与测试
 
-环境要求：.NET SDK（`net48`）、Python 3.11+、Node.js 22.18+ 与 npm、本地已安装 UMM 的 ADOFAI r152。
+环境要求：.NET SDK（`net48`）、Python 3.11+、Node.js 22.18+ 与 npm、本地已安装 UMM 0.33.0.0（实测版本）的 ADOFAI r152。
 
 ```powershell
 # 1. 还原 Jint / Acornima 依赖

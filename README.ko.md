@@ -18,11 +18,11 @@
 
 - **코어 내 구체 기능 제로**: `PEV.Core` 는 노이즈 필드, 비디오 디코딩, FFmpeg, 컬러 그레이딩, LUT, 커브, 블랙홀 등의 개념을 전혀 알지 못합니다. 모든 개별 기능은 각 `.event` 패키지 내부에 100% 독립적으로 구현됩니다.
 - **네이티브 우선 기생**: 커스텀 시각 오브젝트는 공식 `AddDecoration` 항목으로 동작하므로 드래그, 크기 조절, 회전, 깊이, `MoveDecorations`, 다중 선택, 일괄 복제, `Ctrl+Z` / `Ctrl+Y`(실행 취소/다시 실행)를 그대로 지원합니다. 제어 이벤트 역시 바닐라 호환 형식으로 안전하게 저장됩니다.
-- **깔끔한 패널과 플레이어 소유 네이티브 속성**: 네 가지 오브젝트 모두 네이티브 `tag` 끝에 `pev3:<base64url>` 토큰을 저장하며, PEV 는 입력창·목록·`decorationTag`·`gameObject.name`·`IParamSnapshot.Tag` 에서 이를 완전히 제거합니다. `decorationImage` 와 `maskingTarget` 은 플레이어의 것입니다. 이전 `pev2:` 는 읽기 호환되며 저장 시 자동 이전됩니다.
+- **깔끔한 패널과 플레이어 소유 네이티브 속성**: 네 가지 오브젝트 모두 네이티브 `tag` 끝에 `pev3:<base64url>` 토큰을 저장하며, PEV 는 입력창·목록·`decorationTag`·`gameObject.name`·`IParamSnapshot.Tag` 에서 이를 완전히 제거합니다. PEV 호스트는 더 이상 `decorationImage` / `maskingTarget` 을 강제로 숨기지 않지만(프로브 `shown_when_Mask=True`), **일부 공식 매니페스트는 여전히 `hideNative` 로 네이티브 속성을 숨깁니다** (BlackHole: `blendMode/maskingType/maskingTarget`, Video: `maskingType/maskingTarget/syncFloorDepth`, NoiseField: `blendMode`). 이 “완전 반환”과의 알려진 충돌은 [KNOWN-ISSUES.md](./docs/KNOWN-ISSUES.md) 에 기록되어 있으며 구현 또는 명시적 예외 승인이 필요합니다. 이전 `pev2:` 는 읽기 호환되며 저장 시 자동 이전됩니다.
 - **채보별 로드**: `.event` 파일은 채보 폴더에 두고 외부 파일은 내보내기 목록에 명시합니다.
 - **이중 티어 `.event` 구조**:
   - **라이트 티어 (`JSON + JS`)**: 컴파일 불필요, 수 KB 크기이며 보안 샌드박스(Jint)에서 확인 창 없이 즉시 실행됩니다.
-  - **네이티브 티어(C# `.dll`)**: 승인된 코드는 게임과 같은 프로세스에서 실행됩니다. 신뢰하는 출처의 지문만 승인하세요.
+  - **네이티브 티어(C# `.dll`)**: 승인된 코드는 게임과 같은 프로세스에서 실행됩니다. 신뢰하는 출처의 지문만 승인하세요. **현재 신뢰는 로컬 SHA-256 지문 TOFU 허용 목록이며 발행자 서명이 아니고 스크립트·에셋·엔트리 선언을 포함하지 않습니다**([SECURITY.md](./SECURITY.md) 참조).
 
 ---
 
@@ -83,7 +83,7 @@ docs/                     # 아키텍처 베이스라인, 개발 가이드, 서�
 
 ## 소스 빌드 및 테스트
 
-요구 환경: .NET SDK (`net48`), Python 3.11+, Node.js 22.18+ 및 npm, UMM이 설치된 ADOFAI r152.
+요구 환경: .NET SDK (`net48`), Python 3.11+, Node.js 22.18+ 및 npm, UMM 0.33.0.0(검증된 버전)이 설치된 ADOFAI r152.
 
 ```powershell
 # 1. Jint / Acornima 의존성 복원

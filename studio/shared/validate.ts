@@ -196,13 +196,20 @@ const ratingDefault = (v: unknown): v is number => finite(v) && v >= -2147483648
 type HostEnum = { name: string; members: Record<string, string> }
 declare const PEV_HOST_ENUMS_TEXT: string
 let enumEntries: [string, HostEnum][] | null = null
+// Core's unqualified simple-name scan depends on runtime assembly order and can hit
+// non-enum types first (e.g. System.Type). Only stable, well-known host simple names
+// are accepted unqualified; everything else must be namespace/assembly qualified.
+const knownSimpleEnums = new Set(['DecPlacementType', 'LevelEventType', 'TileRelativeTo', 'DayOfWeek'])
 function hostEnums(): [string, HostEnum][] {
   if (!enumEntries) {
     const text = typeof PEV_HOST_ENUMS_TEXT !== 'undefined'
       ? PEV_HOST_ENUMS_TEXT
       : readFileSync(new URL('../../docs/host-enums.json', import.meta.url), 'utf8')
-    const parsed = JSON.parse(text) as { format?: string; enums?: Record<string, HostEnum> }
-    if (parsed.format !== 'pev-host-enums-v1' || !parsed.enums) throw new Error('invalid host enum catalog')
+    const parsed = JSON.parse(text) as { format?: string; enums?: Record<string, HostEnum>;
+      source?: { enumCount?: number; assembliesScanned?: number } }
+    if (parsed.format !== 'pev-host-enums-v1' || !parsed.enums || !parsed.source ||
+        parsed.source.enumCount !== Object.keys(parsed.enums).length ||
+        !Number.isInteger(parsed.source.assembliesScanned)) throw new Error('invalid host enum catalog')
     enumEntries = Object.entries(parsed.enums)
   }
   return enumEntries
@@ -239,7 +246,10 @@ function resolveHostEnum(declared: string): ResolvedHostEnum | undefined {
   const candidates = assemblyName ? entries.filter(([key]) => same(assemblyOf(key), assemblyName)) : entries
   const direct = candidates.find(([key]) => fullNameOf(key) === typeName)
   if (direct) return direct[1]
-  if (!typeName.includes('.')) return candidates.find(([, info]) => info.name === typeName)?.[1]
+  if (!typeName.includes('.') && (assemblyName || knownSimpleEnums.has(typeName))) {
+    const simple = candidates.filter(([, info]) => info.name === typeName)
+    return simple.length === 1 ? simple[0][1] : undefined
+  }
   return undefined
 }
 
@@ -319,6 +329,10 @@ const passthrough = new Set([
   'tile', 'color', 'opacity', 'depth', 'parallax', 'parallaxOffset', 'tag', 'hitbox',
   'hitboxEventTag', 'failHitboxType', 'failHitboxScale', 'failHitboxOffset', 'failHitboxRotation',
 ])
+// Native carrier fields whose host ValueMatch branch calls Convert.ToInt32/ToSingle.
+const nativeConditionTypes: Record<string, string> = {
+  rotation: 'Float', opacity: 'Float', depth: 'Int', failHitboxRotation: 'Float',
+}
 
 type Parameter = { type: string; keys: Set<string> }
 
@@ -338,7 +352,7 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
   for (const key of ['showIf', 'hideIf']) {
     const pairs = p[key]
     const at = path + '/' + key
-    if (pairs === undefined) continue
+    if (pairs === undefined || pairs === null) continue
     if (!Array.isArray(pairs) || pairs.length % 2) {
       report('condition.pairs', at, `${key} 须按参数名、比较值成对填写，例如 ["enabled", true]。`)
       continue
@@ -362,6 +376,13 @@ function conditions(p: Fields, path: string, params: Map<string, Parameter>, dec
         if (!conditionFloat(value)) report('condition.float', target, `「${name}」是 Float 参数，比较值须为有限数值字符串。`)
       } else if (ref?.type === 'Bool' && !/^(true|false|Enabled)$/.test(conditionText(value))) {
         report('condition.bool', target, `「${name}」是布尔参数，请与 true 或 false 比较。`)
+      } else if (!ref && decoration && passthrough.has(name)) {
+        const nativeType = nativeConditionTypes[name]
+        if (nativeType === 'Int' && !conditionInt(value)) {
+          report('condition.int', target, `原生字段「${name}」比较值须为 32 位整数。`)
+        } else if (nativeType === 'Float' && !conditionFloat(value)) {
+          report('condition.float', target, `原生字段「${name}」比较值须为有限数值。`)
+        }
       }
     }
   }
@@ -390,7 +411,10 @@ function parameters(value: unknown, path: string, decoration: boolean, report: R
       report('param.unknown', at + '/type', `「${type}」不是可用的参数类型；仅支持文档列出的类型与 Enum:<Name>（Text 为 LongString 的旧别名）。`)
     }
     if (p.order != null && !int32(p.order)) report('param.order', at + '/order', '排序值须为 32 位整数。')
-    if (p.hidden !== undefined && typeof p.hidden !== 'boolean') report('boolean', at + '/hidden', 'hidden 须为 true 或 false。')
+    if (p.hidden != null && typeof p.hidden !== 'boolean') report('boolean', at + '/hidden', 'hidden 须为 true 或 false。')
+    for (const key of ['unit', 'group'] as const) {
+      if (p[key] != null && typeof p[key] !== 'string') report('param.string', at + '/' + key, `${key} 须为字符串，不能是对象、数组或数字。`)
+    }
     localized(p.label, at + '/label', report)
     if (type === 'Note') {
       const field = p.text === undefined ? 'note' : 'text'

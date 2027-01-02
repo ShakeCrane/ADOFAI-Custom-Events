@@ -586,6 +586,27 @@ namespace PEV.Core.Tests
                     Assert(EventManifest.ParsePackage(
                               defaultJson("Int", "0").Replace("\"default\": 0", "\"default\": 0, \"hidden\": \"yes\""),
                               "defaults.event", out _) == null, "non-boolean hidden accepted");
+                    foreach (string badMeta in new[] {
+                        "\"unit\": {\"x\": 1}", "\"unit\": [1]", "\"unit\": 12",
+                        "\"group\": {\"x\": 1}", "\"group\": [\"g\"]", "\"fileKind\": {\"k\": 1}",
+                        "\"fileType\": [\"Video\"]" })
+                    {
+                        Assert(EventManifest.ParsePackage(
+                                  defaultJson("Float", "0").Replace("\"default\": 0", "\"default\": 0, " + badMeta),
+                                  "defaults.event", out _) == null,
+                            "malformed parameter metadata accepted: " + badMeta);
+                    }
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"kind\": \"decoration\",",
+                                  "\"kind\": \"decoration\", \"decoration\": { \"hideNative\": [{\"a\":1}] },"),
+                              "defaults.event", out _) == null, "malformed hideNative entry accepted");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"kind\": \"decoration\",", "\"kind\": {\"x\":1},"),
+                              "defaults.event", out _) == null, "non-string kind accepted");
+                    Assert(EventManifest.ParsePackage(
+                              defaultJson("Int", "0").Replace("\"packageId\": \"com.test.defaults\",",
+                                  "\"packageId\": {\"x\":1},"),
+                              "defaults.event", out _) == null, "non-string packageId accepted");
                     string ConditionManifest(string extra) =>
                         @"{ ""schema"": 2, ""packageId"": ""com.test.conditions"", ""version"": ""1.0.0"",
                           ""runtime"": { ""tier"": ""script"", ""script"": ""main.js"" },
@@ -603,12 +624,30 @@ namespace PEV.Core.Tests
                         @"""hideIf"": [""amount"", ""abc""]",
                         @"""hideIf"": [""amount"", ""NaN""]",
                         @"""showIf"": ""mode""",
-                        @"""showIf"": [""mode"", [""1""]]" })
+                        @"""showIf"": [""mode"", [""1""]]",
+                        @"""showIf"": [""mode"", null]" })
                     {
                         var badConditions = EventManifest.ParsePackage(ConditionManifest(badCondition),
                             "conditions.event", out string conditionError);
                         Assert(badConditions == null && !string.IsNullOrEmpty(conditionError),
                             "invalid visibility condition accepted: " + badCondition);
+                    }
+
+                    string DecorationConditionManifest(string extra) =>
+                        ConditionManifest(extra).Replace("\"kind\": \"action\"", "\"kind\": \"decoration\"");
+                    Assert(EventManifest.ParsePackage(
+                              DecorationConditionManifest(@"""showIf"": [""rotation"", ""45.5"", ""depth"", ""5"", ""opacity"", ""0""]"),
+                              "conditions.event", out string validNativeConditionError) != null,
+                        "valid native decoration conditions rejected: " + validNativeConditionError);
+                    foreach (string badNativeCondition in new[] {
+                        @"""showIf"": [""rotation"", ""abc""]",
+                        @"""showIf"": [""depth"", ""1.5""]",
+                        @"""hideIf"": [""opacity"", ""NaN""]",
+                        @"""hideIf"": [""failHitboxRotation"", ""bad""]" })
+                    {
+                        Assert(EventManifest.ParsePackage(DecorationConditionManifest(badNativeCondition),
+                                  "conditions.event", out _) == null,
+                            "invalid native decoration condition accepted: " + badNativeCondition);
                     }
 
                     var textSpec = new ParamSpec { Name = "notes", Type = "LongString", Default = "" };

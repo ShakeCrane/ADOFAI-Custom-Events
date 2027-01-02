@@ -102,6 +102,26 @@ namespace PEV.Registry
         internal static bool IsNativeConditionReference(string name) =>
             !string.IsNullOrEmpty(name) && NativePassthroughWhitelist.Contains(name);
 
+        /// <summary>
+        /// ValueMatch converts these undeclared native carrier fields with
+        /// Convert.ToInt32/ToSingle before comparing; a malformed comparison text would
+        /// throw from the real PropertyInfo.CheckIfShown evaluator.
+        /// </summary>
+        internal static string NativeConditionValueType(string name)
+        {
+            switch (name)
+            {
+                case "rotation":
+                case "opacity":
+                case "failHitboxRotation":
+                    return "Float";
+                case "depth":
+                    return "Int";
+                default:
+                    return null;
+            }
+        }
+
         private static string GeneratedKey(EventManifest manifest, string name)
         {
             var type = EventRegistry.GetVirtualType(manifest.Id);

@@ -23,7 +23,7 @@
 
 - **Zero concrete features in Core**: `PEV.Core` knows nothing about noise fields, video decoding, color grading, LUTs, curves, or black holes. Every feature lives 100% inside its own `.event` package.
 - **Native-first parasitism**: Custom visual objects attach directly to native `AddDecoration` rows (inheriting dragging, scaling, rotation, depth, `MoveDecorations`, multi-selection, duplication, and `Ctrl+Z` / `Ctrl+Y`). Custom control actions attach cleanly to native tile events with vanilla-safe persistence.
-- **Clean panels & player-owned native fields**: All four object families persist a single `pev3:<base64url>` token at the end of native `tag`; PEV strips it from the tag input, decoration list, `decorationTag`, `gameObject.name`, tag filters, and `IParamSnapshot.Tag`. `decorationImage` and `maskingTarget` are completely player-owned (empty unless the event uses an image/mask). Legacy `pev2:` + `pev/<id>` charts are read-only compatible and migrate automatically on save.
+- **Clean panels & player-owned native fields**: All four object families persist a single `pev3:<base64url>` token at the end of native `tag`; PEV strips it from the tag input, decoration list, `decorationTag`, `gameObject.name`, tag filters, and `IParamSnapshot.Tag`. The PEV host no longer forcibly hides `decorationImage` or `maskingTarget` (probe `shown_when_Mask=True`); **however some bundled official manifests still hide native fields via `hideNative`** (BlackHole: `blendMode/maskingType/maskingTarget`; Video: `maskingType/maskingTarget/syncFloorDepth`; NoiseField: `blendMode`) — this known conflict with unconditional field return is disclosed in [KNOWN-ISSUES.md](./docs/KNOWN-ISSUES.md) and requires implementation or an explicit maintainer waiver. Legacy `pev2:` + `pev/<id>` charts are read-only compatible and migrate automatically on save.
 - **Chart-local packages**: Keep the required `.event` files next to each chart. Declare external assets explicitly for export. Missing packages leave read-only records.
 - **Dual-tier `.event` architecture**:
   - **Light Tier (`JSON + JS`)**: Zero compilation, a few KB, runs silently in a hardened Jint sandbox with zero trust prompts.
@@ -88,7 +88,7 @@ docs/                     # Architecture baseline, development guide, and third-
 
 ## Building & Testing
 
-Prerequisites: .NET SDK (net48), Python 3.11+, Node.js 22.18+ with npm, and a local ADOFAI r152 installation with UMM.
+Prerequisites: .NET SDK (net48), Python 3.11+, Node.js 22.18+ with npm, and a local ADOFAI r152 installation with UMM 0.33.0.0 (tested version).
 
 ```powershell
 # 1. Restore Jint / Acornima dependencies

@@ -227,25 +227,35 @@ namespace PEV.Model
             try { root = JObject.Parse(json); }
             catch (Exception e) { error = "manifest.json parse error: " + e.Message; return null; }
 
-            int schema = root.Value<int?>("schema") ?? 0;
+            int schema = 0;
+            JToken schemaToken = root["schema"];
+            if (schemaToken != null && schemaToken.Type == JTokenType.Integer)
+            {
+                try { schema = schemaToken.Value<int>(); } catch { schema = 0; }
+            }
             if (schema != SupportedSchema)
             {
                 error = $"unsupported manifest schema {schema} (expected {SupportedSchema})";
                 return null;
             }
 
-            string packageId = TrimOrNull(root.Value<string>("packageId") ?? root.Value<string>("id"));
-            string version = TrimOrNull(root.Value<string>("version"));
+            if (!TryText(root["packageId"], out string packageId) || !TryText(root["id"], out string idFallback) ||
+                !TryText(root["version"], out string version))
+            { error = "packageId/id/version must be strings"; return null; }
+            if (packageId == null) packageId = idFallback;
             if (!IsValidPackageId(packageId)) { error = $"invalid packageId '{packageId}'"; return null; }
             if (string.IsNullOrEmpty(version)) { error = "missing version"; return null; }
 
             var runtimeObj = root["runtime"] as JObject;
-            RuntimeTier tier = ParseTier(runtimeObj?.Value<string>("tier"), out bool validTier);
+            if (root["runtime"] != null && root["runtime"].Type != JTokenType.Null && runtimeObj == null)
+            { error = "runtime must be an object"; return null; }
+            if (!TryText(runtimeObj?["tier"], out string tierRaw) ||
+                !TryText(runtimeObj?["script"], out string scriptEntry) ||
+                !TryText(runtimeObj?["assembly"], out string assemblyPath) ||
+                !TryText(runtimeObj?["entryType"], out string entryType))
+            { error = "runtime.tier/script/assembly/entryType must be strings"; return null; }
+            RuntimeTier tier = ParseTier(tierRaw, out bool validTier);
             if (!validTier) { error = "invalid runtime.tier (expected script, native, or hybrid)"; return null; }
-
-            string scriptEntry = TrimOrNull(runtimeObj?.Value<string>("script"));
-            string assemblyPath = TrimOrNull(runtimeObj?.Value<string>("assembly"));
-            string entryType = TrimOrNull(runtimeObj?.Value<string>("entryType"));
 
             if ((tier == RuntimeTier.Script || tier == RuntimeTier.Hybrid) && string.IsNullOrEmpty(scriptEntry))
             {
@@ -329,7 +339,8 @@ namespace PEV.Model
             out string error)
         {
             error = null;
-            string id = TrimOrNull(evObj.Value<string>("id"));
+            if (!TryText(evObj["id"], out string id))
+            { error = "event id must be a string"; return null; }
             if (string.IsNullOrEmpty(id)) { error = "event entry missing id"; return null; }
             if (id == Registry.PlaceholderEvent.Id || id.Any(c => char.IsWhiteSpace(c) || char.IsControl(c) || c == '/' || c == '\\' || c == ':'))
             {
@@ -337,7 +348,9 @@ namespace PEV.Model
                 return null;
             }
 
-            string kindRaw = TrimOrNull(evObj.Value<string>("kind")) ?? "action";
+            if (!TryText(evObj["kind"], out string kindRaw))
+            { error = "event kind must be a string"; return null; }
+            kindRaw = kindRaw ?? "action";
             EventKind kind;
             if (string.Equals(kindRaw, "action", StringComparison.OrdinalIgnoreCase)) kind = EventKind.Action;
             else if (string.Equals(kindRaw, "decoration", StringComparison.OrdinalIgnoreCase)) kind = EventKind.Decoration;
@@ -350,6 +363,10 @@ namespace PEV.Model
             if (first != null && first.Type != JTokenType.Boolean)
             { error = $"{id}: allowFirstFloor must be a boolean"; return null; }
 
+            if (!TryText(evObj["category"], out string category) ||
+                !TryText(evObj["icon"], out string eventIcon) || !TryText(root["icon"], out string rootIcon) ||
+                !TryText(evObj["script"], out string eventScript))
+            { error = $"{id}: category/icon/script must be strings"; return null; }
             var m = new EventManifest
             {
                 Schema = SupportedSchema,
@@ -357,12 +374,12 @@ namespace PEV.Model
                 Id = id,
                 Version = version,
                 Kind = kind,
-                Category = TrimOrNull(evObj.Value<string>("category")) ?? "Visual",
+                Category = category ?? "Visual",
                 PreferredSlot = (int?)slot,
                 AllowFirstFloor = (bool?)first ?? true,
-                Icon = TrimOrNull(evObj.Value<string>("icon")) ?? TrimOrNull(root.Value<string>("icon")),
+                Icon = eventIcon ?? rootIcon,
                 Tier = tier,
-                ScriptEntry = TrimOrNull(evObj.Value<string>("script")) ?? scriptEntry,
+                ScriptEntry = eventScript ?? scriptEntry,
                 AssemblyPath = assemblyPath,
                 EntryType = entryType,
                 SourcePath = sourcePath
@@ -371,6 +388,9 @@ namespace PEV.Model
             ParseLocaleMap(evObj["name"] ?? root["name"], m.Names);
             if (m.Names.Count == 0) m.Names["English"] = id;
 
+            JToken decorationToken = evObj["decoration"];
+            if (decorationToken != null && decorationToken.Type != JTokenType.Null && !(decorationToken is JObject))
+            { error = $"{id}: decoration must be an object"; return null; }
             if (evObj["decoration"] is JObject deco)
             {
                 var defTagTok = deco["defaultTag"];
@@ -383,8 +403,10 @@ namespace PEV.Model
                         return null;
                     }
                 }
-                m.DecorationDefaultColor = TrimOrNull(deco.Value<string>("defaultColor"));
-                string nativeType = TrimOrNull(deco.Value<string>("nativeType"));
+                if (!TryText(deco["defaultColor"], out string defaultColor) ||
+                    !TryText(deco["nativeType"], out string nativeType))
+                { error = $"{id}: decoration.defaultColor/nativeType must be strings"; return null; }
+                m.DecorationDefaultColor = defaultColor;
                 if (!string.IsNullOrEmpty(nativeType))
                 {
                     if (!Enum.TryParse<ADOFAI.LevelEventType>(nativeType, true, out var parsed) ||
@@ -397,10 +419,15 @@ namespace PEV.Model
                     m.NativeDecorationType = parsed;
                 }
                 ParseLocaleMap(deco["listName"], m.DecorationListNames);
-                if (deco["hideNative"] is JArray hideArr)
+                JToken hideToken = deco["hideNative"];
+                if (hideToken != null && hideToken.Type != JTokenType.Null && !(hideToken is JArray))
+                { error = $"{id}: decoration.hideNative must be an array of strings"; return null; }
+                if (hideToken is JArray hideArr)
                 {
                     foreach (var h in hideArr)
                     {
+                        if (h == null || h.Type != JTokenType.String)
+                        { error = $"{id}: decoration.hideNative entries must be strings"; return null; }
                         string field = TrimOrNull(h.Value<string>());
                         if (!string.IsNullOrEmpty(field)) m.HiddenDecorationProperties.Add(field);
                     }
@@ -411,14 +438,23 @@ namespace PEV.Model
             {
                 foreach (var gToken in groupsArr.OfType<JObject>())
                 {
-                    string gName = TrimOrNull(gToken.Value<string>("name"));
+                    if (!TryText(gToken["name"], out string gName))
+                    { error = $"{id}: group name must be a string"; return null; }
                     if (string.IsNullOrEmpty(gName)) continue;
                     var gs = new GroupSpec
                     {
-                        Name = gName,
-                        Icon = TrimOrNull(gToken.Value<string>("icon")) ?? "Misc",
-                        IsDefault = gToken.Value<bool?>("default") ?? false
+                        Name = gName
                     };
+                    if (!TryText(gToken["icon"], out string groupIcon))
+                    { error = $"{id}: group icon must be a string"; return null; }
+                    gs.Icon = groupIcon ?? "Misc";
+                    JToken groupDefault = gToken["default"];
+                    if (groupDefault != null && groupDefault.Type != JTokenType.Null)
+                    {
+                        if (groupDefault.Type != JTokenType.Boolean)
+                        { error = $"{id}: group default must be a boolean"; return null; }
+                        gs.IsDefault = groupDefault.Value<bool>();
+                    }
                     ParseLocaleMap(gToken["label"], gs.Labels);
                     m.Groups.Add(gs);
                 }
@@ -478,7 +514,16 @@ namespace PEV.Model
                         if (!byName.TryGetValue(reference, out var target))
                         {
                             if (manifest.DecorationBacked &&
-                                Registry.DecorationParams.IsNativeConditionReference(reference)) continue;
+                                Registry.DecorationParams.IsNativeConditionReference(reference))
+                            {
+                                string nativeType = Registry.DecorationParams.NativeConditionValueType(reference);
+                                if (nativeType != null && !IsSafeConditionValue(nativeType, expected, out string nativeReason))
+                                {
+                                    error = $"{manifest.Id}: '{spec.Name}' {pair.Item1} value '{expected}' is invalid for native {nativeType} '{reference}': {nativeReason}";
+                                    return false;
+                                }
+                                continue;
+                            }
                             error = $"{manifest.Id}: '{spec.Name}' {pair.Item1} references unknown parameter '{reference}'";
                             return false;
                         }
@@ -574,14 +619,26 @@ namespace PEV.Model
                 try { order = orderToken.Value<int>(); }
                 catch { error = $"{owner.Id}: '{name}' order is outside Int32 range"; return null; }
             }
-            string OptionalText(string key)
+            string metadataError = null;
+            string ReadOptionalText(string key)
             {
                 JToken token = obj[key];
-                return token == null || token.Type == JTokenType.Null ? null : TrimOrNull(token.Value<string>());
+                if (token == null || token.Type == JTokenType.Null) return null;
+                if (token.Type != JTokenType.String)
+                {
+                    metadataError = $"{owner.Id}: '{name}' {key} must be a string";
+                    return null;
+                }
+                return TrimOrNull(token.Value<string>());
             }
-            string unit = OptionalText("unit");
-            string fileKind = OptionalText("fileKind") ?? OptionalText("fileType");
-            string group = OptionalText("group");
+            string unit = ReadOptionalText("unit"); if (metadataError != null) { error = metadataError; return null; }
+            string fileKind = ReadOptionalText("fileKind"); if (metadataError != null) { error = metadataError; return null; }
+            if (fileKind == null)
+            {
+                fileKind = ReadOptionalText("fileType");
+                if (metadataError != null) { error = metadataError; return null; }
+            }
+            string group = ReadOptionalText("group"); if (metadataError != null) { error = metadataError; return null; }
 
             var p = new ParamSpec
             {
@@ -615,7 +672,8 @@ namespace PEV.Model
                     }
                     else if (item is JObject oObj)
                     {
-                        string val = TrimOrNull(oObj.Value<string>("value"));
+                        if (!TryText(oObj["value"], out string val))
+                        { error = $"{owner.Id}: '{name}' option value must be a string"; return null; }
                         if (string.IsNullOrEmpty(val)) continue;
                         p.Options.Add(val);
                         var opt = new OptionSpec { Key = val };
@@ -640,7 +698,7 @@ namespace PEV.Model
                 JToken token = obj[conditionName];
                 if (token == null || token.Type == JTokenType.Null) continue;
                 if (!(token is JArray conditionArray) ||
-                    conditionArray.Any(t => t.Type == JTokenType.Object || t.Type == JTokenType.Array))
+                    conditionArray.Any(t => t.Type == JTokenType.Object || t.Type == JTokenType.Array || t.Type == JTokenType.Null))
                 { error = $"{owner.Id}: '{name}' {conditionName} must be an array of scalar name/value pairs"; return null; }
                 var values = conditionArray.Select(t => t.Type == JTokenType.Boolean
                     ? (t.Value<bool>() ? "true" : "false") : t.ToString()).ToList();
@@ -982,13 +1040,15 @@ namespace PEV.Model
             if (arr == null) return list;
             foreach (var obj in arr.OfType<JObject>())
             {
-                string name = TrimOrNull(obj.Value<string>("name"));
+                if (!TryText(obj["name"], out string name)) continue;
                 if (string.IsNullOrEmpty(name)) continue;
-                var spec = new GlobalSettingSpec
+                var spec = new GlobalSettingSpec { Name = name };
+                JToken defaultToken = obj["default"];
+                if (defaultToken != null && defaultToken.Type != JTokenType.Null)
                 {
-                    Name = name,
-                    Default = obj.Value<bool?>("default") ?? false
-                };
+                    if (defaultToken.Type != JTokenType.Boolean) continue;
+                    spec.Default = defaultToken.Value<bool>();
+                }
                 ParseLocaleMap(obj["label"], spec.Labels);
                 list.Add(spec);
             }
@@ -1062,6 +1122,15 @@ namespace PEV.Model
         {
             if (string.IsNullOrWhiteSpace(s)) return null;
             return s.Trim();
+        }
+
+        private static bool TryText(JToken token, out string value)
+        {
+            value = null;
+            if (token == null || token.Type == JTokenType.Null) return true;
+            if (token.Type != JTokenType.String) return false;
+            value = TrimOrNull(token.Value<string>());
+            return true;
         }
     }
 

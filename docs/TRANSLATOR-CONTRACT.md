@@ -61,6 +61,18 @@
 6. 会改变已存行数据的含义或需要迁移的事件包内容变化，必须伴随**事件数据版本**上升；纯包装/实现修复（不含参数或存储语义变化）可以保持数据版本，但 manifest **必须**用 `legacyContentSha256V1` 列出被替换的官方内容指纹，使旧 chart 的 content-hash / package lock 仍可解析。不得无白名单地同版本换内容。
 7. 数据迁移必须可恢复：迁移前保留可回滚副本（至少自动备份/恢复说明）；不得无提示清掉玩家旧字段。
 
+### 2.3 参数、条件与校验的规范性澄清（Contract 1，2027-01-02 起适用）
+
+以下是对既有 manifest schema 2 语义的 fail-closed 澄清和规范化，不新增或改名公开类型/参数类型：
+
+1. **参数默认值**：`Float` 为 Single 范围内有限数；`Int` 为 JSON 整数且 Int32 范围；`Rating` 为 Single 范围有限数且宿主 `Convert.ToInt32` 可转入 Int32；`Bool` 为布尔；`String`/`LongString`/`Color`/`File` 为字符串（`Text` 仍是 `LongString` 旧别名）；`Vector2`/`FloatPair` 为两个 Single 范围有限数组成的数组，其中 `FloatPair` 默认值**必须**提供；`Tile` 为 `[Int32, "Start"|"ThisTile"|"End"]` 且方向大小写精确；`Note` 不限制值。
+2. **数值边界**：`min`/`max` 仅允许用于 `Int`/`Rating`/`Tile`（精确 Int32）与 `Float`/`FloatPair`（有限 Single 范围），且标量数、`min <= max`；对 `Choice`、`Bool`、`String`、`Vector2`、枚举等其他类型出现边界会拒绝。`min`/`max` 不会替代默认值校验。
+3. **Choice 资源预算**：`Choice` 必须有 1..64 个唯一合法选项键（`[A-Za-z_][A-Za-z0-9_]{0,62}`，不得为 `value__`）及与某键完全匹配的默认值。每个不同的“选项键+本地化标签”组合对应一个进程级动态 CLR 枚举，缓存可复用，但进程累计最多 4096 个且 Mono 不回收已发射类型。图表发布前按当前剩余预算逐包预留；放不下的包在发布前被隔离并记录问题（其事件按缺包只读保留），不消耗配额、不影响同谱其他包或后续谱面。达到上限后，新 Choice 包可能被隔离到编辑器重启；直接调用公开底层 API 不属于不可信包隔离路径。
+4. **显式枚举**：`Enum:<Name>` 按运行中已加载程序集解析（内建别名 `Ease`→`DG.Tweening.Ease`、`ParticleArcMode`→`UnityEngine.ParticleSystemShapeMultiModeValue` 优先；支持全名、部分程序集限定与 AQN）。默认值必须是精确成员名或已定义整数值；数字字符串、浮点、组合字符串拒绝；省略默认仅当该枚举定义了 0 值。不可解析的旧式 AQN 只有在带有效 `options`/`default` 时按数据型 fallback Choice 接受。未限定简单名依赖运行时程序集扫描顺序，不能解析到枚举或被非枚举类型遮蔽时拒绝。
+5. **可见性条件**：`showIf`/`hideIf` 为偶数长度标量数组；引用必须指向本事件已声明参数，装饰 manifest 另可引用白名单原生载体字段。已声明目标为 `Int`/`Rating` 时比较文本须可解析为 Int32；`Float` 须为有限数；`Bool` 仅接受精确 `true`/`false`/`Enabled`（JSON 布尔值规范化为小写文本）；其他类型按文本比较。未声明原生字段中宿主执行数值转换的 `rotation`/`opacity`/`failHitboxRotation` 按 Float、`depth` 按 Int 校验。显式 `null` 条件字段视为省略；数组中 `null`/对象/数组元素拒绝。
+6. **元数据字段**：`order` 为 Int32 整数或 null；`hidden` 为布尔或 null；`unit`/`group`/`fileKind`/`fileType` 为字符串或 null；`decoration.nativeType`/`defaultColor` 为字符串，`decoration.hideNative` 为字符串数组。类型不符的畸形元数据返回 manifest 错误，不再以未捕获转换异常拒绝或静默字符串化。
+7. **工具链边界**：Studio `validate` 与 `tools/pack_event.py` 对上述规则提供保守静态检查，并共享 r152 原始 CLR 元数据生成的宿主枚举目录（`docs/host-enums.json`，见 `docs/HOST-ENUM-CATALOG.md`）。它们不是运行时反射的逐字节等价物：自定义/未来程序集、运行时特定加载顺序、部分数值 JSON 表示和 Studio 额外的 Color/File 路径/颜色格式检查会造成偏严或偏宽的差异；Core 运行时解析仍是最终门禁，差异必须记入 `KNOWN-ISSUES.md`。
+
 ## 3. 兼容等级：我们不承诺“所有层永远稳定”，但承诺这些
 
 | 等级 | 承诺 | 例子 |

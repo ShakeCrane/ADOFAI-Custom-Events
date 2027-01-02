@@ -231,6 +231,10 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 {"name": "fp", "type": "FloatPair"},
                 {"name": "x", "type": "Int", "default": 0, "order": 1.5},
                 {"name": "x", "type": "Int", "default": 0, "hidden": "yes"},
+                {"name": "x", "type": "Float", "default": 0, "unit": {"x": 1}},
+                {"name": "x", "type": "Float", "default": 0, "group": ["g"]},
+                {"name": "x", "type": "File", "default": "", "fileKind": {"k": 1}},
+                {"name": "x", "type": "Enum:Type", "default": "All"},
                 {"name": "guard", "type": "Int", "default": 0, "showIf": ["missing", "1"]},
                 [{"name": "n", "type": "Int", "default": 0},
                  {"name": "guard", "type": "Int", "default": 0, "showIf": ["n", "1.5"]}],
@@ -255,6 +259,7 @@ class V2PurityAndPackagingTests(unittest.TestCase):
                 {"name": "e4", "type": "Enum:DecPlacementType", "default": 0},
                 {"name": "e5", "type": "Enum:LevelEventType", "default": "SetSpeed"},
                 {"name": "e6", "type": "Enum:DayOfWeek", "default": "Monday"},
+                {"name": "e7", "type": "Enum:System.Net.HttpStatusCode", "default": "Processing"},
                 {"name": "fp", "type": "FloatPair", "default": [1, 2], "min": -4, "max": 4},
                 {"name": "n", "type": "Int", "default": 0},
                 {"name": "f", "type": "Float", "default": 0},
@@ -266,39 +271,58 @@ class V2PurityAndPackagingTests(unittest.TestCase):
             # Decoration manifests may reference undeclared native carrier fields.
             self.assertTrue(check([{"name": "x", "type": "Float", "default": 1,
                                      "hideIf": ["opacity", 0]}], kind="decoration")[0]["params"])
+            self.assertTrue(check([{"name": "x", "type": "Float", "default": 1,
+                                     "showIf": ["rotation", "45.5", "depth", "5"]}], kind="decoration")[0]["params"])
+            for field, value in (("rotation", "abc"), ("depth", "abc"), ("depth", "1.5")):
+                with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                    check([{"name": "x", "type": "Float", "default": 1,
+                            "showIf": [field, value]}], kind="decoration")
+            for bad_decoration in (
+                {"defaultColor": {"x": 1}}, {"nativeType": ["AddText"]}, {"hideNative": [{"a": 1}]},
+            ):
+                with self.subTest(decoration=bad_decoration), self.assertRaises(ValueError):
+                    (p / "manifest.json").write_text(json.dumps({
+                        "schema": 2, "id": "test.deco", "version": "1.0.0", "kind": "decoration",
+                        "decoration": bad_decoration,
+                        "runtime": {"tier": "script", "script": "script/main.js"},
+                    }), encoding="utf-8")
+                    pack_event.validate_package(str(p))
 
     def test_collect_files_uses_package_allowlist(self):
         with tempfile.TemporaryDirectory() as td:
             p = Path(td)
-            for directory in ("script", "assets", "src", "notes", "included"):
+            for directory in ("script", "assets", "src", "notes", "included", "shaders", "locales", "data",
+                              "assets/dir.log", "assets/private.key", "assets/leak.env"):
                 (p / directory).mkdir(parents=True, exist_ok=True)
             files = {
                 "manifest.json": json.dumps({
                     "schema": 2, "id": "test.allowlist", "version": "1.0.0",
+                    "icon": "icon.png",
                     "runtime": {"tier": "script", "script": "script/main.js"},
                 }),
-                "README.md": "docs", "LICENSE.txt": "license", "icon.png": "png",
+                "README.md": "docs", "LICENSE.txt": "license", "icon.PNG": "png",
                 "script/main.js": "onStart(){}", "assets/data.txt": "asset",
+                "shaders/fx.bundle": "bundle", "locales/en.json": "{}", "data/table.bin": "bin",
+                "LICENSE": "license", "NOTICE": "notice",
                 "included/extra.png": "png", "audit-leak.log": "secret", "audit-leak.key": "secret",
-                "assets/audit-leak.log": "secret", ".env": "secret", "notes/leak.txt": "secret",
+                "assets/audit-leak.log": "secret", ".env": "secret", "notes/data.txt": "payload",
+                "assets/dir.log/inner.txt": "secret", "assets/private.key/id_rsa": "secret",
+                "assets/leak.env/payload.json": "secret", "assets/id_rsa": "secret",
+                "assets/credentials.json": "secret", "assets/audit-leak.log.1": "secret",
+                "assets/Unity_lic.ulf": "secret", "assets/chart-cache.adofai": "secret",
+                "assets/private.adozip": "secret", "assets/old.zip": "secret", "included/old.event": "secret",
             }
             for name, data in files.items():
                 (p / name).write_text(data, encoding="utf-8")
             collected = set(pack_event.collect_files(str(p)))
-            self.assertEqual(collected, {"manifest.json", "README.md", "LICENSE.txt", "icon.png",
-                                         "script/main.js", "assets/data.txt", "included/extra.png"})
-            # A non-standard directory is admitted only for exact manifest references.
-            files["manifest.json"] = json.dumps({
-                "schema": 2, "id": "test.allowlist", "version": "1.0.0",
-                "runtime": {"tier": "script", "script": "src/main.js"},
-            })
-            (p / "manifest.json").write_text(files["manifest.json"], encoding="utf-8")
-            (p / "src" / "main.js").write_text("", encoding="utf-8")
-            (p / "src" / "notes.txt").write_text("not referenced", encoding="utf-8")
-            collected = set(pack_event.collect_files(str(p)))
-            self.assertIn("src/main.js", collected)
-            self.assertNotIn("src/notes.txt", collected)
-            self.assertFalse(any(name.endswith((".log", ".key")) or name.startswith(".env") for name in collected))
+            self.assertEqual(collected, {"manifest.json", "README.md", "LICENSE.txt", "icon.PNG",
+                                         "script/main.js", "assets/data.txt",
+                                         "shaders/fx.bundle", "locales/en.json", "data/table.bin",
+                                         "LICENSE", "NOTICE", "included/extra.png", "notes/data.txt"})
+            # The real validator resolves manifest resource paths case-insensitively.
+            self.assertTrue(pack_event.validate_package(str(p))[0]["id"] == "test.allowlist")
+            self.assertFalse(any(name.endswith((".log", ".key", ".ulf", ".zip", ".event")) or
+                                 name.startswith(".env") for name in collected))
 
 
     def test_colorgrading_gamma_clamp_matches_manifest(self):

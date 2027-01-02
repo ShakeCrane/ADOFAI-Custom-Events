@@ -18,11 +18,11 @@
 
 - **コアは完全に機能非依存**：`PEV.Core` にはノイズフィールド、動画再生、FFmpeg、カラーグレーディング、LUT、カーブ、ブラックホールといった個別機能のコードが一切ありません。すべての機能は各 `.event` パッケージ内で 100% 完結します。
 - **ネイティブ優先の統合**：カスタム視覚オブジェクトは公式の `AddDecoration` 行にそのまま紐づくため、移動・拡大縮小・回転・深度・`MoveDecorations`・複数選択・一括複製・`Ctrl+Z` / `Ctrl+Y`（元に戻す／やり直し）をそのまま利用できます。制御イベントもバニラ互換の形式で保存されます。
-- **クリーンなパネルとプレイヤー所有のネイティブ項目**：4 種類のオブジェクトはいずれも末尾の `pev3:<base64url>` トークンをネイティブ `tag` に保存し、PEV が入力欄・一覧・`decorationTag`・`gameObject.name`・`IParamSnapshot.Tag` から完全に取り除きます。`decorationImage` と `maskingTarget` はプレイヤーのものです。旧 `pev2:` は読み取り互換で、保存時に自動移行します。
+- **クリーンなパネルとプレイヤー所有のネイティブ項目**：4 種類のオブジェクトはいずれも末尾の `pev3:<base64url>` トークンをネイティブ `tag` に保存し、PEV が入力欄・一覧・`decorationTag`・`gameObject.name`・`IParamSnapshot.Tag` から完全に取り除きます。PEV ホストは `decorationImage` / `maskingTarget` を強制非表示にしなくなりました（プローブ `shown_when_Mask=True`）が、**一部の公式マニフェストは今も `hideNative` でネイティブ項目を隠します**（BlackHole: `blendMode/maskingType/maskingTarget`、Video: `maskingType/maskingTarget/syncFloorDepth`、NoiseField: `blendMode`）。この「完全返却」との既知の矛盾は [KNOWN-ISSUES.md](./docs/KNOWN-ISSUES.md) に記載され、実装または明示的な例外承認が必要です。旧 `pev2:` は読み取り互換で、保存時に自動移行します。
 - **譜面単位の読み込み**：`.event` は譜面のフォルダに置き、外部ファイルは書き出し用に明示します。
 - **2 階層 `.event` アーキテクチャ**：
   - **ライト層（`JSON + JS`）**：コンパイル不要・数 KB、制限付き Jint サンドボックス内で確認ダイアログなしに即座に実行されます。
-  - **ネイティブ層（C# `.dll`）**：承認したコードはゲームと同じプロセスで動作します。信頼できる配布元の指紋だけを承認してください。
+  - **ネイティブ層（C# `.dll`）**：承認したコードはゲームと同じプロセスで動作します。信頼できる配布元の指紋だけを承認してください。**現在の信頼はローカル SHA-256 指紋の TOFU 許可リストであり、発行元署名ではなく、スクリプト・素材・エントリ宣言を対象にしません**（[SECURITY.md](./SECURITY.md) 参照）。
 
 ---
 
@@ -83,7 +83,7 @@ docs/                     # アーキテクチャ基準・開発ガイド・サ�
 
 ## ビルドとテスト
 
-必要環境：.NET SDK（`net48`）、Python 3.11 以上、Node.js 22.18 以上と npm、UMM 導入済み ADOFAI r152。
+必要環境：.NET SDK（`net48`）、Python 3.11 以上、Node.js 22.18 以上と npm、UMM 0.33.0.0（検証済みバージョン）導入済み ADOFAI r152。
 
 ```powershell
 # 1. Jint / Acornima 依存ライブラリを復元
