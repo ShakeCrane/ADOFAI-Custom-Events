@@ -557,6 +557,21 @@ namespace PEV.Core.Tests
                     }
                     catch (ArgumentException) { choiceBoundsRejected = true; }
                     Assert(choiceBoundsRejected, "Choice min/max bounds were not rejected by ToPropertyDict");
+                    var directChoice = new ParamSpec { Name = "c", Type = "Choice",
+                        Options = new List<string> { "A" }, Default = "A" };
+                    var directChoiceDict = directChoice.ToPropertyDict();
+                    Assert(!string.IsNullOrEmpty(directChoice.ResolvedType) &&
+                           (directChoiceDict["type"] as string ?? "").StartsWith("Enum:", StringComparison.Ordinal) &&
+                           (directChoiceDict["type"] as string) != "Choice",
+                        "direct Choice ParamSpec was not resolved to a host enum type");
+                    var fallbackEnum = new ParamSpec { Name = "old", Type = "Enum:Old.Gone, OldAssembly",
+                        Options = new List<string> { "One" }, Default = "One" };
+                    fallbackEnum.OptionLabels.Add(new OptionSpec { Key = "One" });
+                    var fallbackDict = fallbackEnum.ToPropertyDict();
+                    Assert(!string.IsNullOrEmpty(fallbackEnum.ResolvedType) &&
+                           (fallbackDict["type"] as string ?? "").StartsWith("Enum:", StringComparison.Ordinal) &&
+                           ((string)fallbackDict["type"]).Contains("PEV.DynamicChoices"),
+                        "direct fallback Enum ParamSpec leaked unresolvable raw type");
                     var missingFloatPair = EventManifest.ParsePackage(
                         defaultJson("Vector2", "[0,0]").Replace("\"type\": \"Vector2\", \"default\": [0,0]", "\"type\": \"FloatPair\""),
                         "defaults.event", out string missingFloatPairError);

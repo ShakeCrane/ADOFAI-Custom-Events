@@ -76,6 +76,9 @@ namespace PEV.Model
             // this boundary too so the real PropertyInfo never receives malformed metadata.
             if (!EventManifest.EnsureHostReady(this, out string metadataError))
                 throw new ArgumentException(metadataError ?? "invalid parameter metadata", Name);
+            // Direct ParamSpec callers (including fallback Enum declarations whose original
+            // type disappeared) still need a host-resolvable generated Choice enum type.
+            PEV.Registry.ChoiceEnumFactory.Prepare(new EventManifest { Id = "param" }, this);
             // ADOFAI's PropertyInfo constructor spells the multi-line type "Text" and maps
             // it to PropertyType.LongString; passing the enum name "LongString" leaves it
             // NotAssigned. Keep the public manifest name, translate at the host boundary.
