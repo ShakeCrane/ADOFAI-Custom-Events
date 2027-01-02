@@ -265,6 +265,11 @@ def build_release(version: str, game_dir: str, out_dir: Path, replace: bool = Fa
 def _build_into(version: str, game_dir: str, out_dir: Path, sync_templates: bool, npm: str,
                 template_backup: dict[Path, bytes | None]) -> None:
 
+    # Reinstall Studio dependencies from package-lock before every build. node_modules is
+    # gitignored, so a clean git status cannot prove it is untampered; npm ci removes the
+    # tree and restores the lockfile-pinned packages before they can influence Studio ZIP.
+    run([npm, "ci", "--no-audit", "--no-fund"], cwd=REPO / "studio")
+
     run([
         "dotnet", "build", str(CORE_PROJECT),
         "-c", "Release", f"-p:GameDir={game_dir}", "-p:NuGetAudit=false", "--nologo",
